@@ -23,7 +23,8 @@ Read `README.md` first for what the product is, then `VISION.md` for what a chan
 
 - Work in a numbered worktree under `.wt/` (for example `.wt/wt-01`), on a branch. Keep the primary checkout on `main`.
 - Commit and push as you work, and open a pull request early.
-- Merge your own pull requests as needed, squashed. Hold a pull request for the owner only when it needs a discussion: a product decision that is not already in `planning/decided.md`, or something you could not verify that the owner has to try.
+- Merge your own pull requests as needed, squashed. Hold a pull request for the owner only when it needs a discussion: a product decision that is not already in `planning/decided.md`.
+- Behavior that only the running app can show, such as motion or how a window acts, is not a reason to hold a pull request. While the owner is the app's only user, confirm a change as far as you can locally (the build, the tests, a read of the code, windowless renders), merge it, and leave the rest to testing in the installed build. List what is left to try in the pull request body (owner's direction, 2026-11-28). This is a default tied to there being one user, not a lasting rule.
 - A pull request that changes anything visible includes evidence of how it looks. For a change to something that exists, show before and after. Make it this way, as part of opening the pull request, not as a later step:
   1. List the states the change touches: each panel state and Settings section a person would see differently, including waiting, error, and empty states.
   2. If no stand-in state shows the change, add one in the same pull request: a case in `PanelPreview.session(named:)` or the matching `*Preview.swift`, or a `--preview-item` for Settings. Use placeholder people and data. A new feature without a state cannot be shown, so the state is part of the feature.
