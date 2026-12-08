@@ -65,6 +65,21 @@ MainActor.assumeIsolated {
         return
     }
     if let index = arguments.firstIndex(of: "--preview-panel"), index + 1 < arguments.count,
+       let model = LauncherPreview.model(named: arguments[index + 1])
+    {
+        // The launcher in a stand-in state, drawn offscreen or shown without taking focus.
+        if let index = arguments.firstIndex(of: "--appearance"), index + 1 < arguments.count {
+            app.appearance = NSAppearance(named: arguments[index + 1] == "light" ? .aqua : .darkAqua)
+        }
+        let launcher = LauncherPreview.show(model)
+        Timer.scheduledTimer(withTimeInterval: 4, repeats: false) { _ in
+            _ = launcher
+            exit(0)
+        }
+        app.run()
+        return
+    }
+    if let index = arguments.firstIndex(of: "--preview-panel"), index + 1 < arguments.count,
        let session = PanelPreview.session(named: arguments[index + 1])
     {
         // Shows the panel with stand-in data and nothing else: no menu bar item, no hotkey,

@@ -1,0 +1,358 @@
+import CoreGraphics
+import Foundation
+import Testing
+@testable import MacOSAgentCore
+
+@Suite struct LauncherLayoutTests {
+    @Test func piecesSitWhereTheMockupsPutThem() {
+        #expect(LauncherLayout.barFrame == CGRect(x: 0, y: 0, width: 760, height: 108))
+        let results = LauncherLayout.resultsFrame(rows: 4)
+        #expect(results.origin == CGPoint(x: 0, y: 122))
+        #expect(results.width == 760)
+        #expect(results.height == 4 * LauncherLayout.rowHeight + 2 * LauncherLayout.panelPadding)
+        // One level open: at x 300, 12 lower than the results, hanging 160 past the bar.
+        let level = LauncherLayout.levelFrame(1, depth: 1, rows: 3)
+        #expect(level.origin == CGPoint(x: 300, y: 134))
+        #expect(level.width == 620)
+        #expect(level.maxX - LauncherLayout.barSize.width == 160)
+    }
+
+    @Test func theNewestLevelLandsInTheSamePlaceAndOlderOnesSlideLeft() {
+        // Two levels open: the newest lands where the first was, 12 lower, and the first slides
+        // left to x 120. The right edge of the stack does not move.
+        let older = LauncherLayout.levelFrame(1, depth: 2, rows: 5)
+        let newest = LauncherLayout.levelFrame(2, depth: 2, rows: 3)
+        #expect(newest.origin == CGPoint(x: 300, y: 146))
+        #expect(older.origin == CGPoint(x: 120, y: 134))
+        #expect(newest.maxX == LauncherLayout.levelFrame(1, depth: 1, rows: 3).maxX)
+        #expect(newest.maxX == LauncherLayout.stackRight)
+        // Covered panels keep their full width.
+        #expect(older.width == 620)
+        #expect(newest.width == 620)
+    }
+
+    @Test func aPanelGrowsWithItsRowsUpToALimit() {
+        #expect(LauncherLayout.panelHeight(rows: 0) == LauncherLayout.panelHeight(rows: 1))
+        #expect(LauncherLayout.panelHeight(rows: 3) < LauncherLayout.panelHeight(rows: 4))
+        #expect(LauncherLayout.panelHeight(rows: 30) == LauncherLayout.panelHeight(rows: LauncherLayout.maximumVisibleRows))
+    }
+
+    @Test func theWindowHoldsTheDeepestTallestStack() {
+        let size = LauncherLayout.windowSize
+        let deepest = LauncherLayout.levelFrame(2, depth: 2, rows: 100)
+        #expect(size.width == LauncherLayout.stackRight + LauncherLayout.margin * 2)
+        #expect(size.height == deepest.maxY + LauncherLayout.margin * 2)
+    }
+
+    @Test func theBarIsCenteredInTheUpperPartOfTheScreen() {
+        let visible = CGRect(x: 0, y: 0, width: 1800, height: 1100)
+        let corner = LauncherLayout.barTopLeft(in: visible)
+        #expect(corner.x == CGFloat(520))
+        #expect(corner.y == CGFloat(880))
+        // The window puts the bar's corner at its margin.
+        let window = LauncherLayout.windowFrame(barTopLeft: corner)
+        #expect(window.minX == corner.x - LauncherLayout.margin)
+        #expect(window.maxY == corner.y + LauncherLayout.margin)
+    }
+
+    @Test func aNarrowScreenMovesTheBarLeftSoTheStackFits() {
+        let visible = CGRect(x: 0, y: 0, width: 1000, height: 900)
+        let corner = LauncherLayout.barTopLeft(in: visible)
+        #expect(corner.x + LauncherLayout.stackRight <= visible.maxX - LauncherLayout.screenInset)
+        #expect(corner.x >= visible.minX)
+    }
+
+    @Test func aShortScreenMovesTheBarUpSoTheDeepestLevelFits() {
+        let visible = CGRect(x: 100, y: 50, width: 1600, height: 600)
+        let corner = LauncherLayout.barTopLeft(in: visible)
+        let stackHeight = LauncherLayout.windowSize.height - LauncherLayout.margin * 2
+        #expect(corner.y - stackHeight >= visible.minY + LauncherLayout.screenInset)
+        #expect(corner.y <= visible.maxY)
+    }
+
+    @Test func aSecondScreenToTheLeftIsUsedInItsOwnCoordinates() {
+        let visible = CGRect(x: -1440, y: 0, width: 1440, height: 875)
+        let corner = LauncherLayout.barTopLeft(in: visible)
+        #expect(corner.x >= visible.minX)
+        #expect(corner.x + LauncherLayout.stackRight <= visible.maxX)
+    }
+}
+
+@MainActor
+@Suite struct LauncherNavigationTests {
+    static let safari = InstalledApplication(
+        name: "Safari", bundleIdentifier: "com.example.safari", url: URL(filePath: "/Applications/Safari.app"))
+    static let calendar = InstalledApplication(
+        name: "Calendar", bundleIdentifier: "com.example.calendar", url: URL(filePath: "/Applications/Calendar.app"))
+
+    final class Source: LauncherSource {
+        var windows: LauncherWindowList = .listed([
+            LauncherWindow(index: 0, title: "Example Domain"),
+            LauncherWindow(index: 1, title: "Project notes"),
+            LauncherWindow(index: 2, title: "Release checklist", isMinimized: true),
+        ])
+        var running: Set<String> = ["Safari"]
+        var asked: [String] = []
+
+        func matches(for text: String) -> [InstantActionCandidate] {
+            asked.append(text)
+            let all: [InstantActionCandidate] = [
+                .init(id: "application:safari", title: "Safari", strength: .prefix, score: 10, target: .application(safari)),
+                .init(id: "application:calendar", title: "Calendar", strength: .prefix, score: 9, target: .application(calendar)),
+                .init(id: "action:dark", title: "Dark Mode", detail: "Turn on dark mode", strength: .prefix, score: 8,
+                      target: .quickAction(id: "dark")),
+            ]
+            let query = text.lowercased()
+            guard !query.isEmpty else { return [] }
+            return all.filter { $0.title.lowercased().hasPrefix(query) }
+        }
+
+        func state(of application: InstalledApplication) -> LauncherApplicationState {
+            running.contains(application.name) ? .running(isHidden: false) : .notRunning
+        }
+
+        func windows(of application: InstalledApplication) -> LauncherWindowList {
+            running.contains(application.name) ? windows : .notRunning
+        }
+    }
+
+    @Test func startsWithNothingTypedAndNoResults() {
+        let source = Source()
+        let navigation = LauncherNavigation(source: source)
+        #expect(navigation.depth == 0)
+        #expect(navigation.top.rows.isEmpty)
+        #expect(navigation.breadcrumbs.isEmpty)
+    }
+
+    @Test func typingListsTheMatchesAndALastRowThatAsksTheAgent() {
+        let source = Source()
+        var navigation = LauncherNavigation(source: source)
+        navigation.type("sa")
+        #expect(navigation.top.rows.map(\.title) == ["Safari", "Ask the Agent"])
+        let ask = navigation.top.rows.last
+        #expect(ask?.action == .askAgent("sa"))
+        #expect(ask?.detail == "\u{201C}sa\u{201D}")
+        // A request that matches nothing still has its row.
+        navigation.type("what's on today")
+        #expect(navigation.top.rows.map(\.title) == ["Ask the Agent"])
+        // Only spaces is nothing typed.
+        navigation.type("   ")
+        #expect(navigation.top.rows.isEmpty)
+    }
+
+    @Test func returnOnAResultTakesItWithTheTypedText() {
+        let source = Source()
+        var navigation = LauncherNavigation(source: source)
+        navigation.type("d")
+        guard case .takeInstant(let candidate, let typed)? = navigation.submit() else {
+            Issue.record("Return should take the quick action")
+            return
+        }
+        #expect(candidate.id == "action:dark")
+        #expect(typed == "d")
+    }
+
+    @Test func upAndDownMoveTheSelectionAndStopAtTheEnds() {
+        let source = Source()
+        var navigation = LauncherNavigation(source: source)
+        navigation.type("ca")
+        #expect(navigation.top.rows.count == 2)
+        #expect(navigation.top.selection == 0)
+        navigation.move(by: -1)
+        #expect(navigation.top.selection == 0)
+        navigation.move(by: 1)
+        navigation.move(by: 1)
+        #expect(navigation.top.selection == 1)
+        // A change to the text starts at the top again.
+        navigation.type("c")
+        #expect(navigation.top.selection == 0)
+    }
+
+    @Test func rightOnAnAppOpensItsLevelAndLeftComesBack() {
+        let source = Source()
+        var navigation = LauncherNavigation(source: source)
+        navigation.type("saf")
+        let result1 = navigation.openSelected()
+        #expect(result1)
+        #expect(navigation.depth == 1)
+        #expect(navigation.breadcrumbs == ["Safari"])
+        #expect(navigation.top.rows.map(\.title) == [
+            "Open", "Show Windows", "Hide", "Quit", "Show in Finder", "Ask the Agent About Safari",
+        ])
+        // The new level starts with nothing typed, and the results keep theirs.
+        #expect(navigation.text == "")
+        #expect(navigation.levels[0].query == "saf")
+        let result2 = navigation.goBack()
+        #expect(result2)
+        #expect(navigation.depth == 0)
+        #expect(navigation.text == "saf")
+        #expect(navigation.top.rows.first?.title == "Safari")
+        // Nothing more to close.
+        let result3 = navigation.goBack()
+        #expect(!result3)
+    }
+
+    @Test func anAppThatIsNotRunningOffersOnlyWhatItCanDo() {
+        let source = Source()
+        var navigation = LauncherNavigation(source: source)
+        navigation.type("cal")
+        navigation.openSelected()
+        #expect(navigation.top.rows.map(\.title) == ["Open", "Show in Finder", "Ask the Agent About Calendar"])
+    }
+
+    @Test func aQuickActionHasNoLevel() {
+        let source = Source()
+        var navigation = LauncherNavigation(source: source)
+        navigation.type("dark")
+        let result4 = navigation.openSelected()
+        #expect(!result4)
+        #expect(navigation.depth == 0)
+    }
+
+    @Test func theAppsWindowsAreTheThirdLevel() {
+        let source = Source()
+        var navigation = LauncherNavigation(source: source)
+        navigation.type("saf")
+        navigation.openSelected()
+        navigation.move(by: 1)
+        #expect(navigation.top.selectedRow?.title == "Show Windows")
+        let result5 = navigation.openSelected()
+        #expect(result5)
+        #expect(navigation.depth == 2)
+        #expect(navigation.breadcrumbs == ["Safari", "Windows"])
+        #expect(navigation.top.rows.map(\.title) == ["Example Domain", "Project notes", "Release checklist"])
+        #expect(navigation.top.rows[2].detail == "Minimized")
+        navigation.move(by: 1)
+        let result6 = navigation.submit()
+        #expect(result6 == .raise(LauncherWindow(index: 1, title: "Project notes"), of: Self.safari))
+        // The deepest level opens nothing more.
+        let result7 = navigation.openSelected()
+        #expect(!result7)
+        // Escape goes back one level at a time, and closes with only the results open.
+        let result8 = navigation.escape()
+        #expect(result8 == .wentBack)
+        #expect(navigation.top.selectedRow?.title == "Show Windows")
+        let result9 = navigation.escape()
+        #expect(result9 == .wentBack)
+        let result10 = navigation.escape()
+        #expect(result10 == .close)
+    }
+
+    @Test func returnOnShowWindowsOpensItsLevel() {
+        let source = Source()
+        var navigation = LauncherNavigation(source: source)
+        navigation.type("saf")
+        navigation.openSelected()
+        navigation.move(by: 1)
+        let result11 = navigation.submit()
+        #expect(result11 == nil)
+        #expect(navigation.depth == 2)
+    }
+
+    @Test func typingAtADeeperLevelFiltersItsRowsAndKeepsTheAskRow() {
+        let source = Source()
+        var navigation = LauncherNavigation(source: source)
+        navigation.type("saf")
+        navigation.openSelected()
+        let asked = source.asked.count
+        navigation.type("qu")
+        #expect(navigation.top.rows.map(\.title) == ["Quit", "Ask the Agent About Safari"])
+        // The results are not matched again for text typed at a deeper level.
+        #expect(source.asked.count == asked)
+        #expect(navigation.levels[0].query == "saf")
+        navigation.type("is it up to date")
+        #expect(navigation.top.rows.map(\.title) == ["Ask the Agent About Safari"])
+        let result12 = navigation.submit()
+        #expect(result12 == .askAgent(LauncherNavigation.requestAbout(Self.safari, query: "is it up to date")))
+        // The question names the app, so the agent knows which.
+        #expect(LauncherNavigation.requestAbout(Self.safari, query: "is it up to date").contains("Safari"))
+        navigation.type("")
+        #expect(navigation.top.rows.count == 6)
+    }
+
+    @Test func askingAboutAnAppWithNothingTypedSaysWhereTheWordsGo() {
+        let source = Source()
+        var navigation = LauncherNavigation(source: source)
+        navigation.type("saf")
+        navigation.openSelected()
+        navigation.move(by: 10)
+        let ask = navigation.top.selectedRow
+        #expect(ask?.title == "Ask the Agent About Safari")
+        #expect(ask?.detail == "Type a question in the bar")
+        let result13 = navigation.submit()
+        #expect(result13 == nil)
+        #expect(navigation.depth == 1)
+    }
+
+    @Test func filteringTheWindowsMatchesWordsInTheirTitles() {
+        let source = Source()
+        var navigation = LauncherNavigation(source: source)
+        navigation.type("saf")
+        navigation.openSelected()
+        navigation.move(by: 1)
+        navigation.openSelected()
+        navigation.type("check")
+        #expect(navigation.top.rows.map(\.title) == ["Release checklist"])
+        navigation.type("pro no")
+        #expect(navigation.top.rows.map(\.title) == ["Project notes"])
+    }
+
+    @Test func windowsThatCannotBeListedSayWhy() {
+        let source = Source()
+        source.windows = .needsAccessibility
+        var navigation = LauncherNavigation(source: source)
+        navigation.type("saf")
+        navigation.openSelected()
+        navigation.move(by: 1)
+        navigation.openSelected()
+        #expect(navigation.top.rows.count == 1)
+        #expect(navigation.top.rows[0].isNotice)
+        let result14 = navigation.submit()
+        #expect(result14 == .openAccessibilitySettings)
+        // The plain row stays whatever is typed.
+        navigation.type("zzz")
+        #expect(navigation.top.rows.count == 1)
+
+        source.windows = .listed([])
+        navigation.goBack()
+        navigation.openSelected()
+        #expect(navigation.top.rows.map(\.title) == ["Safari has no open windows"])
+        let result15 = navigation.submit()
+        #expect(result15 == nil)
+    }
+
+    @Test func commandAndADigitTakesAResultOnlyAtTheResults() {
+        let source = Source()
+        var navigation = LauncherNavigation(source: source)
+        navigation.type("sa")
+        #expect(navigation.action(atResult: 2) == .askAgent("sa"))
+        #expect(navigation.action(atResult: 3) == nil)
+        #expect(navigation.action(atResult: 0) == nil)
+        navigation.openSelected()
+        #expect(navigation.action(atResult: 1) == nil)
+    }
+
+    @Test func resetStartsOver() {
+        let source = Source()
+        var navigation = LauncherNavigation(source: source)
+        navigation.type("saf")
+        navigation.openSelected()
+        navigation.reset()
+        #expect(navigation.depth == 0)
+        #expect(navigation.text == "")
+        #expect(navigation.top.rows.isEmpty)
+    }
+
+    @Test func longTypedWordsAreQuotedAndCutAtTheEnd() {
+        let quoted = LauncherNavigation.quoted(String(repeating: "a", count: 100), limit: 10)
+        #expect(quoted == "\u{201C}aaaaaaaaa…\u{201D}")
+    }
+
+    @Test func theFilterIgnoresCaseAndAccents() {
+        #expect(LauncherFilter.matches("Show in Finder", query: "fin"))
+        #expect(LauncherFilter.matches("Show in Finder", query: "SHOW fi"))
+        #expect(LauncherFilter.matches("Café notes", query: "cafe"))
+        #expect(!LauncherFilter.matches("Quit", query: "hide"))
+        #expect(LauncherFilter.matches("Quit", query: ""))
+    }
+}

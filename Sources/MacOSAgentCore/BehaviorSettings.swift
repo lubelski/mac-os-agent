@@ -81,6 +81,13 @@ public enum Experiment: String, CaseIterable, Sendable, Identifiable {
     /// the section list is a fixed sidebar beside the section. Takes effect now. See
     /// `SettingsPaneStack`.
     case settingsAsOneStackOfPanes
+    /// The summon shortcut shows a launcher instead of the panel: a fixed bar with the text
+    /// field, the instant matches in a panel under it, and each deeper level, such as an app's
+    /// actions and then its windows, a panel that slides in from the right over the one before.
+    /// A request typed in it goes to the agent in the panel, which holds the one conversation.
+    /// The menu bar icon still shows the panel. Read at each press of the shortcut, so it takes
+    /// effect now. See `LauncherNavigation` and `planning/launcher-with-stacked-panels.md`.
+    case launcherWithStackedPanels
 
     public var id: String { rawValue }
 
@@ -96,6 +103,7 @@ public enum Experiment: String, CaseIterable, Sendable, Identifiable {
         case .settingsTools: "Settings the agent can change"
         case .firstClickActsOnPanel: "First click acts on the panel"
         case .settingsAsOneStackOfPanes: "Settings as One Stack of Panes"
+        case .launcherWithStackedPanels: "Launcher with a bar and stacked panels"
         }
     }
 
@@ -104,7 +112,7 @@ public enum Experiment: String, CaseIterable, Sendable, Identifiable {
     public var whenAChangeTakesEffect: String {
         switch self {
         case .queueMessagesWhileRunning, .suggestionsInFieldAndFooter, .localModelsThroughOllama, .firstClickActsOnPanel,
-             .settingsAsOneStackOfPanes:
+             .settingsAsOneStackOfPanes, .launcherWithStackedPanels:
             "Now."
         case .mcpServers:
             "The servers start or stop now. Their tools join or leave the tool list at the next launch."
@@ -120,7 +128,7 @@ public enum Experiment: String, CaseIterable, Sendable, Identifiable {
     public var isReadAtLaunch: Bool {
         switch self {
         case .queueMessagesWhileRunning, .suggestionsInFieldAndFooter, .localModelsThroughOllama, .firstClickActsOnPanel,
-             .settingsAsOneStackOfPanes: false
+             .settingsAsOneStackOfPanes, .launcherWithStackedPanels: false
         case .mcpServers, .panelWithBarsAndInputPill, .scripts, .settingsTools: true
         }
     }
@@ -139,6 +147,7 @@ public enum Experiment: String, CaseIterable, Sendable, Identifiable {
         case .settingsTools: "ExperimentSettingsTools"
         case .firstClickActsOnPanel: "ExperimentFirstClickActsOnPanel"
         case .settingsAsOneStackOfPanes: "ExperimentSettingsAsOneStackOfPanes"
+        case .launcherWithStackedPanels: "ExperimentLauncherWithStackedPanels"
         }
     }
 

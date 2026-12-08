@@ -51,6 +51,7 @@ struct ExperimentsSettingsView: View {
     @AppStorage(Experiment.settingsTools.key) private var settingsTools = false
     @AppStorage(Experiment.firstClickActsOnPanel.key) private var firstClickActsOnPanel = false
     @AppStorage(Experiment.settingsAsOneStackOfPanes.key) private var settingsAsOneStack = false
+    @AppStorage(Experiment.launcherWithStackedPanels.key) private var launcher = false
 
     /// An experiment's key (`Experiment.rawValue`) to scroll to when the section appears, for
     /// `--preview-settings experiments --preview-item <key>`. Used by previews only.
@@ -103,6 +104,11 @@ struct ExperimentsSettingsView: View {
                     Text("The section list becomes the bottom pane of one stack for the whole window, and the section slides over it. As the window narrows the section covers more of the list, and any part that shows can be clicked. Sections with a list beside a detail are cramped at narrow widths until they move onto the stack.")
                 }
                 .id(Experiment.settingsAsOneStackOfPanes.rawValue)
+                Toggle(isOn: $launcher) {
+                    Text(Experiment.launcherWithStackedPanels.title)
+                    Text("The summon shortcut shows a launcher instead of the panel: a bar with the text field, and the apps and quick actions it matches in a panel under it. Right Arrow on an app slides in what you can do with it, and its windows after that, each over the one before. Left Arrow or Escape goes back. A request goes to the agent in the panel. The menu bar icon still shows the panel. Listing another app's windows needs Accessibility access.")
+                }
+                .id(Experiment.launcherWithStackedPanels.rawValue)
             } header: {
                 Text("Features being tried. They may change or go.")
                     .font(.body)
