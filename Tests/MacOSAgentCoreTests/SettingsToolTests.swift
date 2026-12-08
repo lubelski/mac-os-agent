@@ -198,7 +198,7 @@ private let sampleServers = """
         let on = BuiltInTools.make(onDemandGroups: [Self.small]).map(\.definition.name)
         #expect(on == off + ["find_tools", "use_tool"])
         let mcpLike = StandInGroupTool("aaa__first", "An MCP tool.")
-        let registry = ToolRegistry(builtIn: BuiltInTools.make(onDemandGroups: [Self.small]), additional: [mcpLike]).addingRunScript(true, helper: nil)
+        let registry = ToolRegistry(builtIn: BuiltInTools.make(onDemandGroups: [Self.small]), additional: [mcpLike]).addingRunScript(helper: nil)
         #expect(Array(registry.definitions.map(\.name).suffix(4)) == ["find_tools", "use_tool", "aaa__first", "run_script"])
         let script = registry.tools.last as? RunScriptTool
         #expect(script?.tools.contains { $0.definition.name == "use_tool" } == true)
@@ -292,16 +292,13 @@ private let sampleServers = """
 
     @Test func experimentsListEveryKeyWithItsSwitchAndWhenAChangeTakesEffect() async throws {
         let setup = try Setup()
-        Experiment.scripts.set(true, setup.defaults)
+        Experiment.launcherWithStackedPanels.set(true, setup.defaults)
         let tool = ReadSettingsTool(access: setup.access(pool: .empty, onAtLaunch: [.settingsTools]))
         let result = try #require(JSONValue.parse(await tool.run(arguments: ["area": "experiments"], context: context())))
         let experiments = try #require(result["experiments"]?.arrayValue)
         #expect(experiments.compactMap { $0["key"]?.stringValue } == Experiment.allCases.map(\.rawValue))
-        let scripts = try #require(experiments.first { $0["key"] == "scripts" })
-        #expect(scripts["on"] == true)
-        #expect(scripts["on_at_launch"] == false)
-        #expect(scripts["takes_effect"]?.stringValue?.contains("next launch") == true)
         let launcher = try #require(experiments.first { $0["key"] == "launcherWithStackedPanels" })
+        #expect(launcher["on"] == true)
         #expect(launcher["takes_effect"] == "Now.")
         #expect(launcher["on_at_launch"] == nil)
         #expect(experiments.first { $0["key"] == "settingsTools" }?["on_at_launch"] == true)
@@ -413,9 +410,9 @@ private let sampleServers = """
         }
         #expect(setup.serversText == before)
         #expect(pool.settings.isEnabled("weather"))
-        let experiment = await tool.run(arguments: ["area": "experiments", "change": ["experiment": "scripts", "on": true]], context: context(approve: false))
+        let experiment = await tool.run(arguments: ["area": "experiments", "change": ["experiment": "launcherWithStackedPanels", "on": true]], context: context(approve: false))
         #expect(experiment == ChangeSettingsTool.declinedOutput)
-        #expect(!Experiment.scripts.isOn(setup.defaults))
+        #expect(!Experiment.launcherWithStackedPanels.isOn(setup.defaults))
     }
 
     @Test func removingAServerKeepsTheOthers() async throws {
@@ -454,13 +451,16 @@ private let sampleServers = """
         let setup = try Setup()
         let asked = Asked()
         let tool = ChangeSettingsTool(access: setup.access(pool: .empty))
-        let on = await tool.run(arguments: ["area": "experiments", "change": ["experiment": "scripts", "on": true]], context: context(asked: asked))
-        #expect(Experiment.scripts.isOn(setup.defaults))
-        #expect(on.contains("next launch"))
-        #expect(asked.requests.first?.text.contains("Turn on the experiment “Scripts that call tools”") == true)
-        let off = await tool.run(arguments: ["area": "experiments", "change": ["experiment": "scripts", "on": false]], context: context())
+        let on = await tool.run(arguments: ["area": "experiments", "change": ["experiment": "launcherWithStackedPanels", "on": true]], context: context(asked: asked))
+        #expect(Experiment.launcherWithStackedPanels.isOn(setup.defaults))
+        #expect(on.contains("Takes effect: Now."))
+        #expect(asked.requests.first?.text.contains("Turn on the experiment “Launcher with a bar and stacked panels”") == true)
+        let again = await tool.run(arguments: ["area": "experiments", "change": ["experiment": "launcherWithStackedPanels", "on": true]], context: context(asked: asked))
+        #expect(again.contains("already on"))
+        #expect(asked.requests.count == 1)
+        let off = await tool.run(arguments: ["area": "experiments", "change": ["experiment": "launcherWithStackedPanels", "on": false]], context: context())
         #expect(off.contains("Turned off"))
-        #expect(!Experiment.scripts.isOn(setup.defaults))
+        #expect(!Experiment.launcherWithStackedPanels.isOn(setup.defaults))
         let unknown = await tool.run(arguments: ["area": "experiments", "change": ["experiment": "darkMode", "on": true]], context: context())
         #expect(unknown.hasPrefix("Error:") && unknown.contains("launcherWithStackedPanels") && unknown.contains("settingsTools"))
     }
@@ -469,12 +469,12 @@ private let sampleServers = """
         let setup = try Setup()
         let group = SettingsToolGroup.make(access: setup.access(pool: .empty))
         let use = UseToolTool(groups: [group])
-        let arguments: JSONValue = ["group": "settings", "name": "change_settings", "arguments": ["area": "experiments", "change": ["experiment": "scripts", "on": true]]]
-        #expect(use.summary(arguments: arguments) == "Settings turn on the experiment Scripts that call tools")
+        let arguments: JSONValue = ["group": "settings", "name": "change_settings", "arguments": ["area": "experiments", "change": ["experiment": "launcherWithStackedPanels", "on": true]]]
+        #expect(use.summary(arguments: arguments) == "Settings turn on the experiment Launcher with a bar and stacked panels")
         let asked = Asked()
         _ = await use.run(arguments: arguments, context: context(asked: asked, callID: "call_use"))
         #expect(asked.requests.map(\.callID) == ["call_use"])
-        #expect(Experiment.scripts.isOn(setup.defaults))
+        #expect(Experiment.launcherWithStackedPanels.isOn(setup.defaults))
         #expect(ChangeSettingsTool(access: setup.access(pool: .empty)).goAhead == .always)
     }
 }

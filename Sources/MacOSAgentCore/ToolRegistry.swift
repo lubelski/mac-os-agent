@@ -25,12 +25,10 @@ public struct ToolRegistry: Sendable {
 
     public var definitions: [ToolDefinition] { tools.map(\.definition) }
 
-    /// The list with `run_script` at the very end, after the MCP tools, when the scripts
-    /// experiment was on at launch. A script can call every tool before it. Off, the list is
-    /// unchanged.
-    public func addingRunScript(_ on: Bool, helper: URL? = ScriptRunner.bundledHelper) -> ToolRegistry {
-        guard on else { return self }
-        return ToolRegistry(builtIn: tools + [RunScriptTool(tools: tools, helper: helper)])
+    /// The list with `run_script` at the very end, after the MCP tools, so a script can call
+    /// every tool before it.
+    public func addingRunScript(helper: URL? = ScriptRunner.bundledHelper) -> ToolRegistry {
+        ToolRegistry(builtIn: tools + [RunScriptTool(tools: tools, helper: helper)])
     }
 
     /// The one-line summaries of calls to these tools.

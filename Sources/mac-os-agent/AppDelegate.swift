@@ -97,8 +97,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 taskLinks: prompt.taskLinks ? SetLinksTool(isOn: { Experiment.panelWithBarsAndInputPill.isOn() }) : nil,
                 onDemandGroups: onDemandGroups),
             additional: mcpTools
-        // Read once, like web search, since it changes the tool list.
-        ).addingRunScript(Experiment.scripts.isOn())
+        ).addingRunScript()
         if let thread {
             let provider = OpenAIResponsesProvider(
                 access: providerAccess,

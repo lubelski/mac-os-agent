@@ -472,9 +472,7 @@ enum SettingsPreview {
                             experimentsOnAtLaunch: []))]
                         : []),
                 additional: mcp.makeTools()
-                // `--preview-item run_script` shows the tool as a run with the scripts
-                // experiment on has it, without reading or writing its preference.
-            ).addingRunScript(toolWords.contains(RunScriptTool.name)),
+            ).addingRunScript(),
             history: history,
             historyImages: historyImages,
             problems: problems,

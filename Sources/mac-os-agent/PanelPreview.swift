@@ -403,15 +403,15 @@ enum PanelPreview {
                 ]),
                 reason: "adds a program MOA starts, whose tools the agent can call")
         case "confirmation-settings-experiment":
-            thread.user("turn on the scripts experiment", minutesAgo: 1)
+            thread.user("turn on the launcher experiment", minutesAgo: 1)
             let arguments: JSONValue = ["group": "settings", "name": "change_settings", "arguments": [
-                "area": "experiments", "change": ["experiment": "scripts", "on": true],
+                "area": "experiments", "change": ["experiment": "launcherWithStackedPanels", "on": true],
             ]]
             thread.call(callID, name: UseToolTool.name, arguments: arguments, output: nil, details: nil)
             request = ConfirmationRequest(
                 callID: callID, kind: .settingsChange,
-                body: .setting(change: "Turn on the experiment “\(Experiment.scripts.title)”", notes: [
-                    "Takes effect: \(Experiment.scripts.whenAChangeTakesEffect)",
+                body: .setting(change: "Turn on the experiment “\(Experiment.launcherWithStackedPanels.title)”", notes: [
+                    "Takes effect: \(Experiment.launcherWithStackedPanels.whenAChangeTakesEffect)",
                 ]),
                 reason: "changes how MOA works")
         default:
@@ -426,7 +426,7 @@ enum PanelPreview {
     }
 
     /// Builds stand-in thread entries with send times relative to now.
-    /// `run_script`, the scripts experiment: a script that reads the reminders, then deletes
+    /// `run_script`: a script that reads the reminders, then deletes
     /// the finished ones. `script-running` while it runs, `script-confirmation` with the delete
     /// waiting for a go-ahead the script asked for, and `script-finished` with its result.
     static func scriptSession(named name: String) -> AgentSession {
