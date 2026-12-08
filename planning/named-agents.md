@@ -8,6 +8,7 @@ Several agents, each with its own chat, departs from "One thread" in [decided.md
 
 - Round 1, the first pass at every part: https://www.figma.com/design/eXUoA7lfForUBX80cJDnoE?node-id=0-1
 - Round 2, answering round 1's comments: https://www.figma.com/design/eXUoA7lfForUBX80cJDnoE?node-id=6-2
+- Round 3, answering round 2's: https://www.figma.com/design/eXUoA7lfForUBX80cJDnoE?node-id=12-2
 
 ## Settled
 
@@ -19,10 +20,17 @@ Several agents, each with its own chat, departs from "One thread" in [decided.md
 - **The menu bar:** agents are listed in the app's one menu bar menu. They get no menu bar icons of their own.
 - **Adding agents:** agents are added in Settings, and nowhere else.
 - **Memory:** whether an agent has memory is one setting. Whether it uses shared memory is another.
+- **No pictures:** agents have no pictures anywhere: not in chats, the launcher, menus, or Settings. In the launcher every agent gets the same mark that "Ask the Agent" has today.
+- **Unread, not "waiting on you":** an agent with something new for you shows an unread count, as a person's chat would. The words "waiting on you" are not used.
+- **The app's menu:** the launcher comes first, then the agents, then the app's own items.
+- **Tools come in bundles:** an agent is given bundles of tools, the way an MCP server delivers a bundle, and lists of them are vertical.
+- **Chat windows:** they can close and minimize but not zoom or go full screen, so the green button is greyed out.
 
 ## Open
 
-- **Where the chats live:** a window each, one window with a drawer of agents, or one window with a tab per agent. If it is the drawer, the drawer is about 90% of the window's height and has a button to open and close it.
+- **Where the chats live:** a window each, one window with a drawer of agents, or one window with a tab bar under the title bar. If it is the drawer, it is about 90% of the window's height, has a heavier edge and a button to open and close it, and its highlight runs edge to edge.
 - **How the launcher offers "Send to"** for a request that matches nothing: a row per agent, one row with the agents as its level, or the agents side by side in one row.
 - **Settings:** agents get a section of their own, styled like the rest of Settings and on its stack of sliding panes.
-- **Tools:** how to choose an agent's tools from a catalog of hundreds, for an agent that should get a short list, though not a tiny one.
+- **Tools:** how bundles work in detail: narrowing a bundle to some of its tools, and whether you can make bundles of your own.
+- **About an agent:** its model, thinking, tool bundles, memory and the chat's usage, shown as a drawer on the chat's right edge, a popover, or a window of its own.
+- **Go-aheads:** the owner wants go-ahead requests to be much clearer than a one-line summary, even at more tokens: a script written out line by line with what each line does, drawn as a flow, or told as what will change. It can wait if it turns out to be a big piece of work.
