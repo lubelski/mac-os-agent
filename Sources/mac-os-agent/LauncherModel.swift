@@ -1,6 +1,7 @@
 import AppKit
 import MacOSAgentCore
 import Observation
+import SwiftUI
 
 /// The launcher's state as its window draws it, and what its rows do. The rules for moving
 /// through the levels are `LauncherNavigation`'s, in the core. This holds that value, gives it
@@ -53,12 +54,38 @@ final class LauncherModel: LauncherSource {
 
     var text: String { navigation.text }
 
+    /// Whether levels fade instead of sliding. Defaults to the Reduce Motion setting.
+    @ObservationIgnored var reduceMotion: () -> Bool = { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+
     /// Starts over when the launcher is shown: nothing typed, only the results, and the list
     /// of apps read again.
     func prepareToShow() {
         instantActions.refresh()
-        navigation.reset()
+        startOver()
         focusRequest += 1
+    }
+
+    /// Back to nothing typed and only the results, at once, with no level sliding out. The
+    /// window does this as it hides, so the next show finds it already empty, and again as it
+    /// shows. Only going back with ← or Escape animates.
+    func startOver() {
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) { navigation.reset() }
+    }
+
+    /// The motion of a level opening or closing: the Settings pane stack's spring, so the two
+    /// stacks move alike, or a short fade with Reduce Motion on. See `PaneStackMotion`.
+    var levelAnimation: Animation {
+        let motion = PaneStackMotion.standard
+        return reduceMotion()
+            ? .easeInOut(duration: motion.reduceMotionFadeDuration)
+            : .spring(duration: motion.slideDuration, bounce: motion.slideBounce)
+    }
+
+    /// A change that may open or close a level, animated with `levelAnimation`.
+    private func movingLevels<Result>(_ change: () -> Result) -> Result {
+        withAnimation(levelAnimation, change)
     }
 
     func type(_ text: String) { navigation.type(text) }
@@ -70,20 +97,22 @@ final class LauncherModel: LauncherSource {
 
     /// →. False when the selected row has no level, so the key moves the caret.
     @discardableResult
-    func openSelected() -> Bool { navigation.openSelected() }
+    func openSelected() -> Bool { movingLevels { navigation.openSelected() } }
 
     /// ←. False with only the results open.
     @discardableResult
-    func goBack() -> Bool { navigation.goBack() }
+    func goBack() -> Bool { movingLevels { navigation.goBack() } }
 
     /// Escape: back one level, or closes the launcher with only the results open.
     func escape() {
-        if navigation.escape() == .close { close() }
+        if movingLevels({ navigation.escape() }) == .close { close() }
     }
 
     /// Return.
     func submit() {
-        if let action = navigation.submit() { perform(action) }
+        // Return on a row that only opens its level slides it in. A row's action runs outside
+        // the animation, so the launcher closing after it starts over at once.
+        if let action = movingLevels({ navigation.submit() }) { perform(action) }
     }
 
     /// Command and a digit, on the results.

@@ -66,6 +66,34 @@ import Testing
         #expect(recorder.closes == 1)
     }
 
+    @Test func hidingStartsOverAtOnceSoTheNextShowIsAlreadyEmpty() {
+        // The window is made but never ordered in.
+        let (model, _, _) = makeModel()
+        let panel = LauncherPanel(model: model)
+        model.type("saf")
+        model.openSelected()
+        model.move(by: 1)
+        model.openSelected()
+        #expect(model.navigation.depth == 2)
+        panel.hide()
+        #expect(model.navigation.depth == 0)
+        #expect(model.text == "")
+        #expect(model.navigation.top.rows.isEmpty)
+        #expect(!panel.isVisible)
+    }
+
+    @Test func returnOnAnActionClosesAndStartsOver() {
+        let (model, recorder, _) = makeModel()
+        let panel = LauncherPanel(model: model)
+        model.close = { recorder.closes += 1; panel.hide() }
+        model.type("saf")
+        model.openSelected()
+        model.submit()
+        #expect(recorder.closes == 1)
+        #expect(model.navigation.depth == 0)
+        #expect(model.text == "")
+    }
+
     @Test func showingAgainStartsOver() {
         let (model, _, _) = makeModel()
         model.type("saf")

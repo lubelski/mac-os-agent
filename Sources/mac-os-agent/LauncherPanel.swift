@@ -59,14 +59,20 @@ final class LauncherPanel: ActiveAppearancePanel {
     func show() {
         model.prepareToShow()
         place()
+        // Draws the empty state before the window is ordered in, so no level is seen closing.
+        contentView?.layoutSubtreeIfNeeded()
         isShown = true
         makeKeyAndOrderFront(nil)
     }
 
+    /// Takes the launcher away and starts it over at once, while it is off screen, so the next
+    /// show appears already empty.
     func hide() {
-        guard isShown else { return }
-        isShown = false
-        orderOut(nil)
+        if isShown {
+            isShown = false
+            orderOut(nil)
+        }
+        model.startOver()
     }
 
     /// Lays the launcher out on the screen with the mouse, for a show or a render.

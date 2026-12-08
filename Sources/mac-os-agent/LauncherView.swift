@@ -37,20 +37,13 @@ struct LauncherView: View {
         .padding(LauncherLayout.margin)
         .frame(
             width: LauncherLayout.windowSize.width, height: LauncherLayout.windowSize.height, alignment: .topLeading)
-        .animation(levelAnimation, value: depth)
     }
 
     /// A level slides in a short way from the right as it fades in, and back out the same way.
+    /// The model animates the changes that open and close levels, and starting over is not
+    /// animated, so a level only slides when the owner moves through the levels.
     private var levelTransition: AnyTransition {
         reduceMotion ? .opacity : .offset(x: LauncherMotion.slideDistance).combined(with: .opacity)
-    }
-
-    /// The pane stack's motion in Settings, so the two stacks move alike. See `PaneStackMotion`.
-    private var levelAnimation: Animation {
-        let motion = PaneStackMotion.standard
-        return reduceMotion
-            ? .easeInOut(duration: motion.reduceMotionFadeDuration)
-            : .spring(duration: motion.slideDuration, bounce: motion.slideBounce)
     }
 }
 
