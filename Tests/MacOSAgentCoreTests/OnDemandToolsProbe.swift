@@ -130,7 +130,7 @@ enum Arm: String, CaseIterable, Sendable {
         switch self {
         case .listed: return base
         case .grouped:
-            // The app's own rules for groups, as a run with the settings tools experiment has them.
+            // The app's own rules for groups, as the main panel has them.
             return AgentInstructions.assemble(
                 editable: AgentInstructions.defaultEditable, skills: [], skillsFolder: AgentPaths.skillsFolder,
                 toolGroups: [

@@ -17,12 +17,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var launcher: LauncherPanel?
     private var settings: SettingsWindowController!
     /// Read once at launch, with the panel with bars experiment's switch, which decides whether
-    /// the tool list has `set_links` and the instructions say what the links row is for, and the
-    /// settings tools experiment's, which decides whether it has the settings group behind
-    /// `find_tools` and `use_tool` and the instructions list it.
+    /// the tool list has `set_links` and the instructions say what the links row is for. The
+    /// settings group is always behind `find_tools` and `use_tool`, and the instructions list it.
     private let prompt = AgentPrompt(
         memories: MemoryLibrary(), taskLinks: Experiment.panelWithBarsAndInputPill.isOn(),
-        toolGroups: Experiment.settingsTools.isOn() ? [SettingsToolGroup.listing] : [])
+        toolGroups: [SettingsToolGroup.listing])
     /// Each line says which Mac and build wrote it, read at the first request, after launch has
     /// set the data folder.
     private let usageLog = UsageLog(device: { UsageDevice.thisMac })
@@ -83,7 +82,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let webSearch = WebSearchContext(launched: WebSearchSetting.current(), key: BraveSearchKey(secrets: secretStorage.store))
         let mcpTools = mcp.makeTools()
         // The settings group reads this run's servers and the experiments as they were at launch.
-        let onDemandGroups = prompt.toolGroups.isEmpty ? [] : [
+        let onDemandGroups = [
             SettingsToolGroup.make(access: AppSettingsAccess(
                 mcp: mcp,
                 toolsInThisRun: Dictionary(mcpTools.compactMap { ($0 as? MCPTool).map { ($0.server, 1) } }, uniquingKeysWith: +),

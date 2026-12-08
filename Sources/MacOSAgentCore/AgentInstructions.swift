@@ -74,10 +74,10 @@ public enum AgentInstructions {
         }
     }
 
-    /// The rules for tools kept in groups, in the fixed part only when the run's tool list has
-    /// `find_tools` and `use_tool`, which the settings tools experiment decides at launch. So
-    /// they change only with the switch and a relaunch, and the prompt cache holds. The app's
-    /// names are here too, since the owner calls it MOA and the settings group is its setup.
+    /// The rules for tools kept in groups, in the fixed part when the run's tool list has
+    /// `find_tools` and `use_tool`, as the main panel's always does. The groups are fixed at
+    /// launch, so the prompt cache holds. The app's names are here too, since the owner calls
+    /// it MOA and the settings group is its setup.
     public static func toolGroupsRules(_ groups: [ToolGroupSummary]) -> String {
         """
         - This app is MacOS Agent, also called MOA or mac-os-agent.

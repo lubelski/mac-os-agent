@@ -293,7 +293,7 @@ private let sampleServers = """
     @Test func experimentsListEveryKeyWithItsSwitchAndWhenAChangeTakesEffect() async throws {
         let setup = try Setup()
         Experiment.launcherWithStackedPanels.set(true, setup.defaults)
-        let tool = ReadSettingsTool(access: setup.access(pool: .empty, onAtLaunch: [.settingsTools]))
+        let tool = ReadSettingsTool(access: setup.access(pool: .empty, onAtLaunch: [.mcpServers]))
         let result = try #require(JSONValue.parse(await tool.run(arguments: ["area": "experiments"], context: context())))
         let experiments = try #require(result["experiments"]?.arrayValue)
         #expect(experiments.compactMap { $0["key"]?.stringValue } == Experiment.allCases.map(\.rawValue))
@@ -301,7 +301,7 @@ private let sampleServers = """
         #expect(launcher["on"] == true)
         #expect(launcher["takes_effect"] == "Now.")
         #expect(launcher["on_at_launch"] == nil)
-        #expect(experiments.first { $0["key"] == "settingsTools" }?["on_at_launch"] == true)
+        #expect(experiments.first { $0["key"] == "mcpServers" }?["on_at_launch"] == true)
     }
 
     @Test func anUnknownAreaIsAnError() async throws {
@@ -462,7 +462,7 @@ private let sampleServers = """
         #expect(off.contains("Turned off"))
         #expect(!Experiment.launcherWithStackedPanels.isOn(setup.defaults))
         let unknown = await tool.run(arguments: ["area": "experiments", "change": ["experiment": "darkMode", "on": true]], context: context())
-        #expect(unknown.hasPrefix("Error:") && unknown.contains("launcherWithStackedPanels") && unknown.contains("settingsTools"))
+        #expect(unknown.hasPrefix("Error:") && unknown.contains("launcherWithStackedPanels"))
     }
 
     @Test func throughUseToolTheCardIsOnTheUseToolRowAndItsRowReadsAsTheChange() async throws {

@@ -1,7 +1,7 @@
 import Foundation
 
 /// The settings group: `read_settings` and `change_settings`, which read and change the app's
-/// own setup. It is the settings tools experiment, behind `find_tools` and `use_tool`.
+/// own setup, behind `find_tools` and `use_tool`.
 ///
 /// Two areas are covered, each described once in `SettingsArea`: the MCP servers and the
 /// experiments. What `read_settings` reports, what `change_settings` accepts, and when a

@@ -387,7 +387,7 @@ enum PanelPreview {
             mcpRequest.displayNames = MCPToolsPreview.displayNames(of: "tasks__create_task")
             request = mcpRequest
         case "confirmation-settings-server":
-            // The settings tools experiment: adding a remote server through the mcp-remote bridge.
+            // The settings tools: adding a remote server through the mcp-remote bridge.
             thread.user("set up the figma mcp for moa, its endpoint is https://mcp.figma.com/mcp", minutesAgo: 1)
             let arguments: JSONValue = ["group": "settings", "name": "change_settings", "arguments": [
                 "area": "mcp_servers",

@@ -56,11 +56,6 @@ public enum Experiment: String, CaseIterable, Sendable, Identifiable {
     /// experiment's gray completion and status line whether or not that switch is on. See
     /// `PanelFrame`.
     case panelWithBarsAndInputPill
-    /// `find_tools` and `use_tool` at the end of the built-in tools, with the settings group
-    /// behind them: `read_settings` and `change_settings`, for the app's MCP servers and
-    /// experiments. Read at launch, since it changes the tool list and the instructions. See
-    /// `OnDemandToolGroup` and `SettingsToolGroup`.
-    case settingsTools
     /// Settings is one pane stack for the whole window: the section list is its base pane, the
     /// chosen section slides over it, and a section's own panes continue the same stack. Off,
     /// the section list is a fixed sidebar beside the section. Takes effect now. See
@@ -82,7 +77,6 @@ public enum Experiment: String, CaseIterable, Sendable, Identifiable {
         case .suggestionsInFieldAndFooter: "Suggestions in the field and a footer"
         case .mcpServers: "MCP servers"
         case .panelWithBarsAndInputPill: "Panel with bars and an input pill"
-        case .settingsTools: "Settings the agent can change"
         case .settingsAsOneStackOfPanes: "Settings as One Stack of Panes"
         case .launcherWithStackedPanels: "Launcher with a bar and stacked panels"
         }
@@ -98,8 +92,6 @@ public enum Experiment: String, CaseIterable, Sendable, Identifiable {
             "The servers start or stop now. Their tools join or leave the tool list at the next launch."
         case .panelWithBarsAndInputPill:
             "The panel's look changes now. set_links and its rule in the instructions come or go at the next launch."
-        case .settingsTools:
-            "At the next launch, since it changes the tool list."
         }
     }
 
@@ -108,7 +100,7 @@ public enum Experiment: String, CaseIterable, Sendable, Identifiable {
     public var isReadAtLaunch: Bool {
         switch self {
         case .suggestionsInFieldAndFooter, .settingsAsOneStackOfPanes, .launcherWithStackedPanels: false
-        case .mcpServers, .panelWithBarsAndInputPill, .settingsTools: true
+        case .mcpServers, .panelWithBarsAndInputPill: true
         }
     }
 
@@ -120,7 +112,6 @@ public enum Experiment: String, CaseIterable, Sendable, Identifiable {
         case .suggestionsInFieldAndFooter: "ExperimentSuggestionsInFieldAndFooter"
         case .mcpServers: "ExperimentMCPServers"
         case .panelWithBarsAndInputPill: "ExperimentPanelWithBarsAndInputPill"
-        case .settingsTools: "ExperimentSettingsTools"
         case .settingsAsOneStackOfPanes: "ExperimentSettingsAsOneStackOfPanes"
         case .launcherWithStackedPanels: "ExperimentLauncherWithStackedPanels"
         }

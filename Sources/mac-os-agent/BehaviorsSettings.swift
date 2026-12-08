@@ -46,7 +46,6 @@ struct ExperimentsSettingsView: View {
     @AppStorage(Experiment.suggestionsInFieldAndFooter.key) private var suggestionsInField = false
     @AppStorage(Experiment.mcpServers.key) private var mcpServers = false
     @AppStorage(Experiment.panelWithBarsAndInputPill.key) private var panelWithBars = false
-    @AppStorage(Experiment.settingsTools.key) private var settingsTools = false
     @AppStorage(Experiment.settingsAsOneStackOfPanes.key) private var settingsAsOneStack = false
     @AppStorage(Experiment.launcherWithStackedPanels.key) private var launcher = false
 
@@ -78,10 +77,6 @@ struct ExperimentsSettingsView: View {
                 Toggle(isOn: $mcpServers) {
                     Text("MCP servers")
                     Text("The agent gets the tools of the MCP servers listed in mcp-servers.json, and Settings gets an MCP Servers section. Turning it on starts the servers now, and their tools join at the next launch. Turning it off stops them, and their tools leave at the next launch.")
-                }
-                Toggle(isOn: $settingsTools) {
-                    Text(Experiment.settingsTools.title)
-                    Text("The agent can read and change MOA's own setup: its MCP servers and its experiments. Every change asks for your go-ahead first, and a server's environment values are never shown to it or taken from it. Its tools sit in a group behind find_tools and use_tool, so they cost the prompt a line. Takes effect at the next launch.")
                 }
                 Toggle(isOn: $settingsAsOneStack) {
                     Text(Experiment.settingsAsOneStackOfPanes.title)
