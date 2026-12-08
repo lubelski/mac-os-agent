@@ -568,9 +568,9 @@ struct WindowDragArea: NSViewRepresentable {
         /// that is not key on giving it focus and never sends it here, so a second press was
         /// needed to drag. With it, one press gives the panel focus and drags it in the same
         /// gesture, as a title bar does. A press that does not move leaves the window where it
-        /// is. Only this view takes the first press: the bar's controls lie on top of it and
-        /// keep their own answer, so a first click on one still only gives the panel focus,
-        /// unless the first click experiment is on (`SummonPanel.sendEvent`).
+        /// is. The panel also takes focus before any first press is handled
+        /// (`SummonPanel.sendEvent`), so the bar's controls act on the first click too. This
+        /// view's own answer is kept so the drag never depends on when that focus lands.
         override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     }
 

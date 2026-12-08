@@ -67,12 +67,6 @@ public enum Experiment: String, CaseIterable, Sendable, Identifiable {
     /// experiments. Read at launch, since it changes the tool list and the instructions. See
     /// `OnDemandToolGroup` and `SettingsToolGroup`.
     case settingsTools
-    /// A first press of the main button on the panel or the incognito window while it is on
-    /// screen without focus gives it focus and then does what was clicked, anywhere on it: a
-    /// link in a reply, a button, a tool row, the field, the top bar's controls. Off, the first
-    /// click only gives it focus, except on the top bar's drag area. Takes effect now. See
-    /// `SummonPanel.sendEvent`.
-    case firstClickActsOnPanel
     /// Settings is one pane stack for the whole window: the section list is its base pane, the
     /// chosen section slides over it, and a section's own panes continue the same stack. Off,
     /// the section list is a fixed sidebar beside the section. Takes effect now. See
@@ -97,7 +91,6 @@ public enum Experiment: String, CaseIterable, Sendable, Identifiable {
         case .scripts: "Scripts that call tools"
         case .localModelsThroughOllama: "Local models through Ollama"
         case .settingsTools: "Settings the agent can change"
-        case .firstClickActsOnPanel: "First click acts on the panel"
         case .settingsAsOneStackOfPanes: "Settings as One Stack of Panes"
         case .launcherWithStackedPanels: "Launcher with a bar and stacked panels"
         }
@@ -107,8 +100,8 @@ public enum Experiment: String, CaseIterable, Sendable, Identifiable {
     /// tool list or the instructions is read at launch, since both stay fixed for a run.
     public var whenAChangeTakesEffect: String {
         switch self {
-        case .suggestionsInFieldAndFooter, .localModelsThroughOllama, .firstClickActsOnPanel,
-             .settingsAsOneStackOfPanes, .launcherWithStackedPanels:
+        case .suggestionsInFieldAndFooter, .localModelsThroughOllama, .settingsAsOneStackOfPanes,
+             .launcherWithStackedPanels:
             "Now."
         case .mcpServers:
             "The servers start or stop now. Their tools join or leave the tool list at the next launch."
@@ -123,8 +116,8 @@ public enum Experiment: String, CaseIterable, Sendable, Identifiable {
     /// the switch was then.
     public var isReadAtLaunch: Bool {
         switch self {
-        case .suggestionsInFieldAndFooter, .localModelsThroughOllama, .firstClickActsOnPanel,
-             .settingsAsOneStackOfPanes, .launcherWithStackedPanels: false
+        case .suggestionsInFieldAndFooter, .localModelsThroughOllama, .settingsAsOneStackOfPanes,
+             .launcherWithStackedPanels: false
         case .mcpServers, .panelWithBarsAndInputPill, .scripts, .settingsTools: true
         }
     }
@@ -140,7 +133,6 @@ public enum Experiment: String, CaseIterable, Sendable, Identifiable {
         case .scripts: "ExperimentScripts"
         case .localModelsThroughOllama: "ExperimentLocalModelsThroughOllama"
         case .settingsTools: "ExperimentSettingsTools"
-        case .firstClickActsOnPanel: "ExperimentFirstClickActsOnPanel"
         case .settingsAsOneStackOfPanes: "ExperimentSettingsAsOneStackOfPanes"
         case .launcherWithStackedPanels: "ExperimentLauncherWithStackedPanels"
         }

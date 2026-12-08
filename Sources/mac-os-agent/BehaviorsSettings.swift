@@ -48,7 +48,6 @@ struct ExperimentsSettingsView: View {
     @AppStorage(Experiment.panelWithBarsAndInputPill.key) private var panelWithBars = false
     @AppStorage(Experiment.scripts.key) private var scripts = false
     @AppStorage(Experiment.settingsTools.key) private var settingsTools = false
-    @AppStorage(Experiment.firstClickActsOnPanel.key) private var firstClickActsOnPanel = false
     @AppStorage(Experiment.settingsAsOneStackOfPanes.key) private var settingsAsOneStack = false
     @AppStorage(Experiment.launcherWithStackedPanels.key) private var launcher = false
 
@@ -89,11 +88,6 @@ struct ExperimentsSettingsView: View {
                     Text(Experiment.settingsTools.title)
                     Text("The agent can read and change MOA's own setup: its MCP servers and its experiments. Every change asks for your go-ahead first, and a server's environment values are never shown to it or taken from it. Its tools sit in a group behind find_tools and use_tool, so they cost the prompt a line. Takes effect at the next launch.")
                 }
-                Toggle(isOn: $firstClickActsOnPanel) {
-                    Text(Experiment.firstClickActsOnPanel.title)
-                    Text("While another app has focus, one click on the panel or the incognito window gives it focus and does what you clicked: a link in a reply opens, a button or a tool row acts, and the top bar's close button and menu work. Off, the first click only gives the panel focus, except on the top bar, which drags.")
-                }
-                .id(Experiment.firstClickActsOnPanel.rawValue)
                 Toggle(isOn: $settingsAsOneStack) {
                     Text(Experiment.settingsAsOneStackOfPanes.title)
                     Text("The section list becomes the bottom pane of one stack for the whole window, and the section slides over it. As the window narrows the section covers more of the list, and any part that shows can be clicked. Sections with a list beside a detail are cramped at narrow widths until they move onto the stack.")
