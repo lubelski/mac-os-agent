@@ -10,25 +10,50 @@ import Testing
         #expect(results.origin == CGPoint(x: 0, y: 122))
         #expect(results.width == 760)
         #expect(results.height == 4 * LauncherLayout.rowHeight + 2 * LauncherLayout.panelPadding)
-        // One level open: at x 300, 12 lower than the results, hanging 160 past the bar.
-        let level = LauncherLayout.levelFrame(1, depth: 1, rows: 3)
-        #expect(level.origin == CGPoint(x: 300, y: 134))
-        #expect(level.width == 620)
-        #expect(level.maxX - LauncherLayout.barSize.width == 160)
     }
 
-    @Test func theNewestLevelLandsInTheSamePlaceAndOlderOnesSlideLeft() {
-        // Two levels open: the newest lands where the first was, 12 lower, and the first slides
-        // left to x 120. The right edge of the stack does not move.
+    @Test func oneLevelFitsWithinTheBarsWidth() {
+        // Its right edge lines up with the bar's, 12 lower than the results, and the results
+        // show at least the minimum at its left.
+        let level = LauncherLayout.levelFrame(1, depth: 1, rows: 3)
+        #expect(level.origin == CGPoint(x: 140, y: 134))
+        #expect(level.width == 620)
+        #expect(level.maxX == LauncherLayout.barSize.width)
+        #expect(level.minX >= LauncherLayout.minimumPeek)
+        #expect(LauncherLayout.stackRight(depth: 1) == LauncherLayout.barSize.width)
+    }
+
+    @Test func aDeeperStackReachesPastTheBarOnlyByWhatItNeeds() {
+        // Two levels: the results and the older level each show exactly the minimum, which
+        // does not fit inside 760 beside a 620 level, so the newest reaches past the bar by
+        // the difference.
         let older = LauncherLayout.levelFrame(1, depth: 2, rows: 5)
         let newest = LauncherLayout.levelFrame(2, depth: 2, rows: 3)
-        #expect(newest.origin == CGPoint(x: 300, y: 146))
-        #expect(older.origin == CGPoint(x: 120, y: 134))
-        #expect(newest.maxX == LauncherLayout.levelFrame(1, depth: 1, rows: 3).maxX)
-        #expect(newest.maxX == LauncherLayout.stackRight)
-        // Covered panels keep their full width.
+        let peek = LauncherLayout.minimumPeek
+        #expect(older.origin == CGPoint(x: peek, y: 134))
+        #expect(newest.origin == CGPoint(x: 2 * peek, y: 146))
+        #expect(newest.maxX == 2 * peek + 620)
+        #expect(newest.maxX - LauncherLayout.barSize.width == 2 * peek + 620 - 760)
+        #expect(LauncherLayout.stackRight(depth: 2) == newest.maxX)
+        // The older level slid left under the newest, and covered panels keep their width.
+        #expect(older.minX < LauncherLayout.levelFrame(1, depth: 1, rows: 5).minX)
         #expect(older.width == 620)
         #expect(newest.width == 620)
+    }
+
+    @Test func everyCoveredPanelShowsAtLeastTheMinimum() {
+        for depth in 1...LauncherLayout.maximumDepth {
+            var left: CGFloat = 0
+            for level in 1...depth {
+                let x = LauncherLayout.levelFrame(level, depth: depth, rows: 3).minX
+                #expect(x - left >= LauncherLayout.minimumPeek, "level \(level) of \(depth)")
+                left = x
+            }
+            // And no further right than that needs, or the bar's edge.
+            let newest = LauncherLayout.levelFrame(depth, depth: depth, rows: 3)
+            #expect(newest.maxX == max(760, LauncherLayout.minimumPeek * CGFloat(depth) + 620))
+        }
+        #expect(LauncherLayout.stackRight(depth: 0) == CGFloat(760))
     }
 
     @Test func aPanelGrowsWithItsRowsUpToALimit() {
@@ -40,7 +65,8 @@ import Testing
     @Test func theWindowHoldsTheDeepestTallestStack() {
         let size = LauncherLayout.windowSize
         let deepest = LauncherLayout.levelFrame(2, depth: 2, rows: 100)
-        #expect(size.width == LauncherLayout.stackRight + LauncherLayout.margin * 2)
+        #expect(size.width == LauncherLayout.widestStackRight + LauncherLayout.margin * 2)
+        #expect(LauncherLayout.widestStackRight == LauncherLayout.stackRight(depth: LauncherLayout.maximumDepth))
         #expect(size.height == deepest.maxY + LauncherLayout.margin * 2)
     }
 
@@ -58,7 +84,7 @@ import Testing
     @Test func aNarrowScreenMovesTheBarLeftSoTheStackFits() {
         let visible = CGRect(x: 0, y: 0, width: 1000, height: 900)
         let corner = LauncherLayout.barTopLeft(in: visible)
-        #expect(corner.x + LauncherLayout.stackRight <= visible.maxX - LauncherLayout.screenInset)
+        #expect(corner.x + LauncherLayout.widestStackRight <= visible.maxX - LauncherLayout.screenInset)
         #expect(corner.x >= visible.minX)
     }
 
@@ -74,7 +100,7 @@ import Testing
         let visible = CGRect(x: -1440, y: 0, width: 1440, height: 875)
         let corner = LauncherLayout.barTopLeft(in: visible)
         #expect(corner.x >= visible.minX)
-        #expect(corner.x + LauncherLayout.stackRight <= visible.maxX)
+        #expect(corner.x + LauncherLayout.widestStackRight <= visible.maxX)
     }
 }
 

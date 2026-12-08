@@ -6,21 +6,22 @@ import Foundation
 ///
 /// - The bar is fixed: 760 by 108, the text field over a row of key hints or the path.
 /// - The results sit 14 points under it, at its width.
-/// - Each level is 620 wide. The newest always lands at x 300, so the stack's right edge stays at
-///   920, 160 past the bar's. Older levels slide 180 points left under it, and each level sits
-///   12 points lower than the one it opened from.
+/// - Each level is 620 wide and sits 12 points lower than the one it opened from. The newest
+///   lands with its right edge on the bar's, and each covered panel, the results and then older
+///   levels, shows at least `minimumPeek` at its left. Only when the covered panels cannot all
+///   show that much inside the bar's width does the stack reach past the bar's right edge, by
+///   just enough. Older levels slide left under the newest by `minimumPeek` each.
 public enum LauncherLayout {
     public static let barSize = CGSize(width: 760, height: 108)
     /// The text field's row. The row under it, below a hairline, takes the rest of the bar.
     public static let fieldRowHeight: CGFloat = 64
     public static let resultsGap: CGFloat = 14
     public static let levelWidth: CGFloat = 620
-    /// Where the newest level's left edge is.
-    public static let levelX: CGFloat = 300
     /// How much lower each level sits than the one it opened from.
     public static let levelDrop: CGFloat = 12
-    /// How far an older level moves left for each level opened over it.
-    public static let olderLevelShift: CGFloat = 180
+    /// The least a covered panel shows at its left: its rows' icons and the start of their names.
+    /// Also how far an older level sits left of the one over it.
+    public static let minimumPeek: CGFloat = 120
     public static let rowHeight: CGFloat = 40
     /// Space above the first row and below the last, inside a panel.
     public static let panelPadding: CGFloat = 6
@@ -35,8 +36,23 @@ public enum LauncherLayout {
     /// The results' top edge.
     public static var resultsTop: CGFloat { barSize.height + resultsGap }
 
-    /// The stack's right edge, which never moves.
-    public static var stackRight: CGFloat { levelX + levelWidth }
+    /// Where the newest level's left edge is with `depth` levels open: lined up with the bar's
+    /// right edge, or further right when the covered panels need the room.
+    public static func newestLevelX(depth: Int) -> CGFloat {
+        max(barSize.width - levelWidth, minimumPeek * CGFloat(max(1, depth)))
+    }
+
+    /// The stack's right edge with `depth` levels open: the bar's, or the newest level's when it
+    /// has to reach past the bar.
+    public static func stackRight(depth: Int) -> CGFloat {
+        guard depth > 0 else { return barSize.width }
+        return max(barSize.width, newestLevelX(depth: depth) + levelWidth)
+    }
+
+    /// The furthest right the stack ever reaches, at the deepest level.
+    public static var widestStackRight: CGFloat {
+        (0...maximumDepth).map(stackRight(depth:)).max() ?? barSize.width
+    }
 
     /// How tall a panel is for a number of rows, up to `maximumVisibleRows`.
     public static func panelHeight(rows: Int) -> CGFloat {
@@ -50,10 +66,10 @@ public enum LauncherLayout {
     }
 
     /// Where a level sits while `depth` levels are open. Level 1 opens from the results, level 2
-    /// from level 1. The top level, `level == depth`, is at x 300, and each one under it is
-    /// `olderLevelShift` further left. Each sits `levelDrop` lower than the one before it.
+    /// from level 1. The top level, `level == depth`, is at `newestLevelX(depth:)`, and each one
+    /// under it is `minimumPeek` further left. Each sits `levelDrop` lower than the one before it.
     public static func levelFrame(_ level: Int, depth: Int, rows: Int) -> CGRect {
-        let x = levelX - olderLevelShift * CGFloat(max(0, depth - level))
+        let x = newestLevelX(depth: depth) - minimumPeek * CGFloat(max(0, depth - level))
         let y = resultsTop + levelDrop * CGFloat(level)
         return CGRect(x: x, y: y, width: levelWidth, height: panelHeight(rows: rows))
     }
@@ -62,7 +78,7 @@ public enum LauncherLayout {
     /// every side. Its size never changes, so nothing moves when a level opens.
     public static var windowSize: CGSize {
         CGSize(
-            width: stackRight + margin * 2,
+            width: widestStackRight + margin * 2,
             height: resultsTop + levelDrop * CGFloat(maximumDepth) + panelHeight(rows: maximumVisibleRows) + margin * 2)
     }
 
@@ -73,11 +89,12 @@ public enum LauncherLayout {
 
     /// Where the bar's top-left corner goes, in AppKit screen coordinates (y up), on a screen's
     /// visible area: centered across it, a fifth of the way down. Then a simple clamp keeps the
-    /// whole stack on the screen: one near the right edge moves left so the levels that hang
-    /// past the bar still fit, and one near the bottom moves up so the deepest level fits.
+    /// whole stack on the screen: one near the right edge moves left so the deepest stack still
+    /// fits where it reaches past the bar, and one near the bottom moves up so the deepest level
+    /// fits.
     public static func barTopLeft(in visible: CGRect) -> CGPoint {
         var x = visible.midX - barSize.width / 2
-        x = min(x, visible.maxX - screenInset - stackRight)
+        x = min(x, visible.maxX - screenInset - widestStackRight)
         x = max(x, visible.minX + screenInset)
         let stackHeight = windowSize.height - margin * 2
         var top = visible.maxY - visible.height * barTopShare

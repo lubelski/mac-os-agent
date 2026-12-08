@@ -13,11 +13,11 @@ Three kinds of piece, each a rounded panel of its own, loosely stacked rather th
 
 - **The bar.** One piece of fixed width, 760 points in the mockups. It has two rows: the text field, and a row under it that holds key hints at the first level and the path (breadcrumbs) deeper. The second row is there in every state, so the bar keeps one shape and the cursor never moves or gets squeezed, however deep or long the path.
 - **The results.** Their own panel, a small gap under the bar, at the bar's width. The bar's width is their minimum.
-- **A level.** Moving right on a result (→) slides that result's panel in from the right, over the results. It is narrower than the bar, 620 points, starts 300 points in from the bar's left edge, and hangs past the bar's right edge. The results keep their width underneath, so their ⌘ keys are covered, not squeezed.
+- **A level.** Moving right on a result (→) slides that result's panel in from the right, over the results. It is narrower than the bar, 620 points, and its right edge lines up with the bar's, so it fits within the bar's width while the results show at least a minimum at its left. It hangs past the bar's right edge only when the stack is too deep for every covered panel to show that much, and then by just enough. The results keep their width underneath, so their ⌘ keys are covered, not squeezed.
 
 Going deeper:
 
-- **Each new level lands in the same place,** a few points lower, and the older levels slide left under it. The right edge of the stack never moves. This is option C of round 6, row 4, which the owner preferred ("this style of stacking looks pretty nice").
+- **Each new level lands in the same place,** a few points lower, and the older levels slide left under it. The right edge of the stack stays at the bar's until the stack is too deep to fit, then moves right by just enough. This is option C of round 6, row 4, which the owner preferred ("this style of stacking looks pretty nice").
 - **Covered panels dim** and keep their width, so the results and every level above them still peek out. The way back stays in view.
 - **← or Escape goes back one level.** Escape at the first level closes the launcher.
 
