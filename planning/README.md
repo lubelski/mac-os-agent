@@ -7,5 +7,6 @@ What has been decided for mac-os-agent, what is planned, and ideas to try later.
 - [ideas.md](ideas.md): experiments the owner has raised. None is a plan.
 - [panel-with-input-pill.md](panel-with-input-pill.md): one proposal big enough for a file of its own, a redesign of the panel. `planned.md` points to it.
 - [launcher-with-stacked-panels.md](launcher-with-stacked-panels.md): another, a launcher on the summon shortcut, apart from the conversation. `planned.md` points to it.
+- [named-agents.md](named-agents.md): another, up to three agents with names and chats of their own. `planned.md` points to it.
 
 When a decision changes, move it between these files, and between the lists in `planned.md`, in the same pull request.
