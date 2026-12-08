@@ -12,6 +12,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var panel: SummonPanel!
     private var incognito: IncognitoWindowController!
     private var summonTrigger: SummonTriggerController!
+    /// The launcher the summon shortcut shows with its experiment on. Made the first time it is
+    /// needed, so with the switch off nothing of it exists.
+    private var launcher: LauncherPanel?
     private var settings: SettingsWindowController!
     /// Read once at launch, with the panel with bars experiment's switch, which decides whether
     /// the tool list has `set_links` and the instructions say what the links row is for, and the
@@ -187,7 +190,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         ])
         updateStatusIcon()
 
-        summonTrigger = SummonTriggerController(registrar: CarbonHotKey { [weak self] in self?.panel.toggle() })
+        summonTrigger = SummonTriggerController(registrar: CarbonHotKey { [weak self] in self?.summonShortcutPressed() })
         summonTrigger.onChange = { [weak self] in self?.updateStatusIcon() }
         if let problem = summonTrigger.start() {
             session.problems.record("Shortcut", problem)
@@ -247,6 +250,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // Waits up to a second for the servers to exit, then kills what is left, so none
         // outlives the app.
         MCPServerProcess.stopAll()
+    }
+
+    /// The summon shortcut: the panel, or with the launcher experiment on, the launcher. The
+    /// switch is read at each press, so turning it on or off takes effect at the next one.
+    private func summonShortcutPressed() {
+        guard Experiment.launcherWithStackedPanels.isOn() else {
+            launcher?.hide()
+            panel.toggle()
+            return
+        }
+        launcherPanel().toggle()
+    }
+
+    private func launcherPanel() -> LauncherPanel {
+        if let launcher { return launcher }
+        let model = LauncherModel(instantActions: session.instantActions, applications: SystemLauncherApplications())
+        model.takeInstant = { [weak self] candidate, typed in self?.session.performFromLauncher(candidate, typed: typed) }
+        model.askAgent = { [weak self] text in self?.session.sendFromLauncher(text) }
+        let launcher = LauncherPanel(model: model)
+        self.launcher = launcher
+        return launcher
     }
 
     /// The main panel's session changed: the icon follows it, and the incognito window's

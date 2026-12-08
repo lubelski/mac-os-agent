@@ -257,6 +257,20 @@ final class InstantActions {
         return match
     }
 
+    /// Every match for a text, best first, as the launcher lists them, from the first
+    /// character. It leaves this model's own draft, suggestion, and selection alone, so the
+    /// panel's field is as it was. See `LauncherNavigation`.
+    func launcherMatches(for text: String) -> [InstantActionCandidate] {
+        engine.suggestion(for: text, history: history, now: clock(), mode: .inField)?.matches ?? []
+    }
+
+    /// Learns a match the owner took in the launcher for the text typed there, as Return on the
+    /// panel's instant row learns it.
+    func learnFromLauncher(_ candidate: InstantActionCandidate, typed: String) {
+        guard let phrase = InstantPhrase.parse(typed, verbs: engine.verbs) else { return }
+        learn(candidate, subject: phrase.key)
+    }
+
     private func learn(_ candidate: InstantActionCandidate, subject: String) {
         guard learns else { return }
         if let store {

@@ -1,0 +1,79 @@
+import AppKit
+import Foundation
+import MacOSAgentCore
+import Testing
+@testable import mac_os_agent
+
+/// The launcher's model with the stand-in apps from its previews. No window is shown, no app is
+/// opened, and nothing reaches an agent.
+@MainActor
+@Suite struct LauncherModelTests {
+    init() { _ = NSApplication.shared }
+
+    final class Recorder {
+        var taken: [(String, String)] = []
+        var asked: [String] = []
+        var closes = 0
+    }
+
+    private func makeModel() -> (LauncherModel, Recorder, InstantActions) {
+        let actions = InstantActions(applications: InstantActionPreview.applications)
+        let model = LauncherModel(
+            instantActions: actions, applications: LauncherPreview.StandInApplications(windowsNeedAccess: false))
+        let recorder = Recorder()
+        model.takeInstant = { candidate, typed in recorder.taken.append((candidate.title, typed)) }
+        model.askAgent = { recorder.asked.append($0) }
+        model.close = { recorder.closes += 1 }
+        model.prepareToShow()
+        return (model, recorder, actions)
+    }
+
+    @Test func matchingInTheLauncherLeavesThePanelsSuggestionAlone() {
+        let (model, _, actions) = makeModel()
+        actions.draftChanged("open safari")
+        let before = actions.suggestion
+        model.type("cal")
+        #expect(model.navigation.top.rows.map(\.title).prefix(3) == ["Calendar", "Calculator", "Notion Calendar"])
+        #expect(actions.suggestion == before)
+    }
+
+    @Test func returnOnAResultClosesAndTakesItWithTheTypedText() {
+        let (model, recorder, _) = makeModel()
+        model.type("cal")
+        model.submit()
+        #expect(recorder.closes == 1)
+        #expect(recorder.taken.map(\.0) == ["Calendar"])
+        #expect(recorder.taken.map(\.1) == ["cal"])
+    }
+
+    @Test func theLastResultHandsTheTextToTheAgent() {
+        let (model, recorder, _) = makeModel()
+        model.type("what is on my calendar today")
+        model.submit()
+        #expect(recorder.asked == ["what is on my calendar today"])
+        #expect(recorder.closes == 1)
+    }
+
+    @Test func escapeGoesBackAndThenCloses() {
+        let (model, recorder, _) = makeModel()
+        model.type("saf")
+        model.openSelected()
+        #expect(model.navigation.depth == 1)
+        model.escape()
+        #expect(model.navigation.depth == 0)
+        #expect(recorder.closes == 0)
+        model.escape()
+        #expect(recorder.closes == 1)
+    }
+
+    @Test func showingAgainStartsOver() {
+        let (model, _, _) = makeModel()
+        model.type("saf")
+        model.openSelected()
+        let request = model.focusRequest
+        model.prepareToShow()
+        #expect(model.navigation.depth == 0)
+        #expect(model.text == "")
+        #expect(model.focusRequest == request + 1)
+    }
+}

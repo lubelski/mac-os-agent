@@ -653,9 +653,12 @@ final class AgentSession {
     /// step go into the thread as their message, so the agent sees what happened next time.
     /// The main panel hides the normal way and comes back when a step fails, with the text in
     /// the field and the failure in the history.
-    private func runQuickAction(id: String, title: String) {
+    ///
+    /// - Parameter typed: the text the launcher had, which leaves the field as it is. Nil takes
+    ///   the field's text and clears it.
+    private func runQuickAction(id: String, title: String, typed: String? = nil) {
         guard kind == .kept, let loop else { return }
-        let text = draft
+        let text = typed ?? draft
         // Read as it is now, so the action runs as its file says, or not at all.
         guard let entry = instantActions.quickActionLibrary?.entry(id: id), let action = entry.action, entry.isAvailable else {
             instantActions.reloadActions()
@@ -666,8 +669,10 @@ final class AgentSession {
         let startsNew = startsNewEpisode
         startsNewEpisode = false
         let conversation = conversation
-        draft = ""
-        recall.reset()
+        if typed == nil {
+            draft = ""
+            recall.reset()
+        }
         streamingText = ""
         isRunning = true
         onStatusChange?()
@@ -701,6 +706,58 @@ final class AgentSession {
             }
             finishTask(conversation, ending: .finished)
         }
+    }
+
+    // MARK: - From the launcher
+
+    /// An app or quick action taken in the launcher, which keeps its own text: the field and its
+    /// suggestion stay as they are. It works as Return on the instant row does. An app that fails
+    /// to open, or a quick action that fails, shows the panel with a line saying why.
+    func performFromLauncher(_ candidate: InstantActionCandidate, typed: String) {
+        if case .quickAction(let id) = candidate.target {
+            guard !isRunning else {
+                transcript.appendNotice("\(candidate.title) can be run when the task ends.")
+                showPanel?()
+                return
+            }
+            runQuickAction(id: id, title: candidate.title, typed: typed)
+            return
+        }
+        let conversation = conversation
+        Task {
+            do {
+                try await instantActions.perform(candidate)
+                if case .application(let application) = candidate.target {
+                    await logOpening(application, in: conversation)
+                }
+            } catch {
+                let message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+                problems.record("Instant action", "Could not open \(candidate.title): \(message)")
+                guard conversation == self.conversation else { return }
+                transcript.appendNotice("Could not open \(candidate.title). \(message)")
+                showPanel?()
+            }
+        }
+    }
+
+    /// A request from the launcher: shows the panel and sends the text to the agent there, in the
+    /// one conversation. The field's own text stays. While a task runs it is queued with the queue
+    /// experiment on, and otherwise waits in the field when the field is empty, with a line
+    /// saying so.
+    func sendFromLauncher(_ text: String) {
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        showPanel?()
+        if isRunning {
+            if queuesWhileRunning {
+                queue.append(text)
+            } else {
+                if draft.isEmpty { draft = text }
+                transcript.appendNotice("The request from the launcher can be sent when the task ends.")
+            }
+            return
+        }
+        if !send(text), draft.isEmpty { draft = text }
     }
 
     /// Command-Return, and Return when nothing is offered: sends the text to the agent. While a

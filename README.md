@@ -36,6 +36,9 @@ Settings > Appearance picks the panel's theme, and whether messages sit on oppos
   scripts/render-icon.sh      # the shipped design
   scripts/render-icon.sh 3    # design 3 instead
   ```
+- `swift test --filter <Suite>` runs one suite, such as `LauncherNavigationTests`. A mutating call cannot go inside `#expect`, so bind its result first. Compare a `CGFloat` with `CGFloat(880)`, not a bare literal expression, or `#expect` reports equal values as different.
+- `scripts/render-previews.sh --list` finds panel states by their `case "name":` lines in `PanelPreview.swift` and the other `*Preview.swift` files. The launcher's states are built by `LauncherPreview` and picked in `main.swift` before the panel's.
+- Rules that need no window go in `Sources/MacOSAgentCore` and are tested there. The app target draws and wires, and reads the experiments through `Experiment.<case>.isOn()`.
 - [VISION.md](VISION.md) says what the app is for and what a change is judged against.
 - [docs/architecture.md](docs/architecture.md) names the parts of the app, how they connect, and what a change to the structure is judged against.
 - [planning/](planning/README.md) records what has been decided, what is planned, and ideas to try later.
