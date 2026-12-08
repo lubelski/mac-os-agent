@@ -18,14 +18,9 @@ import Observation
 @MainActor
 @Observable
 final class InstantActions {
-    /// What Return does for the current draft, or nil when it goes to the agent.
+    /// What Return does for the current draft, or nil when it goes to the agent. Return takes
+    /// its first choice, the best match.
     private(set) var suggestion: InstantActionSuggestion?
-    /// Which of the suggestion's choices Return takes.
-    private(set) var selection = 0
-    /// How eager the rule is: `.row` for the row above the field, `.inField` with the
-    /// suggestions-in-the-field experiment on, which suggests from the first character. The
-    /// session sets it from the switch on every change to the draft. See `InstantActionRule`.
-    private(set) var mode: InstantActionRule.Mode = .row
 
     @ObservationIgnored private var engine: InstantActionEngine
     @ObservationIgnored private var draft = ""
@@ -138,7 +133,6 @@ final class InstantActions {
             applications: applications, catalog: catalog, store: nil, runningPaths: runningPaths,
             open: openApplication, learns: false, history: history)
         copy.clock = clock
-        copy.mode = mode
         copy.refresh()
         return copy
     }
@@ -186,13 +180,6 @@ final class InstantActions {
         evaluate()
     }
 
-    /// Sets how eager the rule is. The suggestion follows at once when it changes.
-    func setMode(_ mode: InstantActionRule.Mode) {
-        guard mode != self.mode else { return }
-        self.mode = mode
-        evaluate()
-    }
-
     /// Called on every change to the draft.
     func draftChanged(_ draft: String) {
         self.draft = draft
@@ -203,22 +190,8 @@ final class InstantActions {
     }
 
     private func evaluate() {
-        let next = dismissedDraft == nil ? engine.suggestion(for: draft, history: history, now: clock(), mode: mode) : nil
-        if next?.choices.map(\.id) != suggestion?.choices.map(\.id) { selection = 0 }
+        let next = dismissedDraft == nil ? engine.suggestion(for: draft, history: history, now: clock()) : nil
         if next != suggestion { suggestion = next }
-    }
-
-    /// Up, Down, Tab, or Shift-Tab while there are choices. False when there is nothing to
-    /// choose between, so the key does what it always does.
-    func move(by offset: Int) -> Bool {
-        guard let count = suggestion?.choices.count, count > 1 else { return false }
-        selection = (selection + offset % count + count) % count
-        return true
-    }
-
-    func choose(_ index: Int) {
-        guard let count = suggestion?.choices.count, index >= 0, index < count else { return }
-        selection = index
     }
 
     /// Escape. Hides the suggestion for this draft and returns true, or returns false when
@@ -236,18 +209,18 @@ final class InstantActions {
     func offered(for draft: String) -> InstantActionCandidate? {
         if draft != self.draft { draftChanged(draft) }
         guard let suggestion, suggestion.input == draft else { return nil }
-        return suggestion.choices[min(selection, suggestion.choices.count - 1)]
+        return suggestion.choices[0]
     }
 
     func take(for draft: String) -> InstantActionCandidate? {
         if draft != self.draft { draftChanged(draft) }
         guard let suggestion, suggestion.input == draft else { return nil }
-        let candidate = suggestion.choices[min(selection, suggestion.choices.count - 1)]
+        let candidate = suggestion.choices[0]
         learn(candidate, subject: suggestion.phrase.key)
         return candidate
     }
 
-    /// Return on a row of the list under the text field: that match for this exact draft, or
+    /// Return on a row of the match card: that match for this exact draft, or
     /// nil when it is no longer one. Its use is learned as `take(for:)` learns it.
     func take(_ candidate: InstantActionCandidate, for draft: String) -> InstantActionCandidate? {
         if draft != self.draft { draftChanged(draft) }
@@ -258,10 +231,10 @@ final class InstantActions {
     }
 
     /// Every match for a text, best first, as the launcher lists them, from the first
-    /// character. It leaves this model's own draft, suggestion, and selection alone, so the
+    /// character. It leaves this model's own draft and suggestion alone, so the
     /// panel's field is as it was. See `LauncherNavigation`.
     func launcherMatches(for text: String) -> [InstantActionCandidate] {
-        engine.suggestion(for: text, history: history, now: clock(), mode: .inField)?.matches ?? []
+        engine.suggestion(for: text, history: history, now: clock())?.matches ?? []
     }
 
     /// Learns a match the owner took in the launcher for the text typed there, as Return on the

@@ -3,7 +3,7 @@ import Testing
 @testable import MacOSAgentCore
 
 /// A local model through Ollama: the same provider and request format as OpenAI, sent to this
-/// Mac with no sign-in, behind the local models experiment.
+/// Mac with no sign-in.
 @Suite struct OllamaProviderTests {
     private static let local = "ollama/inkling-2-mini"
 
@@ -94,13 +94,9 @@ import Testing
         #expect(server.received.isEmpty)
     }
 
-    @Test func withTheExperimentOffALocalModelFallsBackToTheDefault() throws {
+    @Test func aLocalModelIsTheModelTheSettingNames() throws {
         let defaults = try #require(UserDefaults(suiteName: "ollama-tests-\(UUID().uuidString)"))
         ModelSetting.set(Self.local, defaults)
-        #expect(ModelSetting.effective(defaults) == OpenAIModel.defaultID)
-        Experiment.localModelsThroughOllama.set(true, defaults)
-        #expect(ModelSetting.effective(defaults) == Self.local)
-        // The setting itself is kept either way.
         #expect(ModelSetting.current(defaults) == Self.local)
         #expect(ModelSetting.displayName(id: Self.local) == "inkling-2-mini (Ollama)")
         #expect(ModelSetting.displayName(id: "gpt-6.2-astra") == "GPT-6.2 Astra")

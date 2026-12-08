@@ -3,7 +3,7 @@ import Testing
 @testable import MacOSAgentCore
 
 /// The ranked matches behind the list under the text field, and the gray text the field draws
-/// after the insertion point, for the suggestions-in-the-field experiment.
+/// after the insertion point.
 struct SuggestionMatchesTests {
     private let engine = InstantActionEngine(providers: [ApplicationInstantActions(applications: standInApplications)])
 
@@ -30,9 +30,9 @@ struct SuggestionMatchesTests {
     }
 
     @Test func inputThatOffersNothingListsNothing() {
-        #expect(engine.suggestion(for: "c") == nil, "a single bare character offers nothing, so it lists nothing")
+        #expect(engine.suggestion(for: "the") == nil, "a function word offers nothing, so it lists nothing")
         #expect(engine.suggestion(for: "what is the weather") == nil)
-        let phrase = InstantPhrase.parse("c", verbs: engine.verbs)!
+        let phrase = InstantPhrase.parse("the", verbs: engine.verbs)!
         let evaluated = InstantActionRule.evaluate(phrase, candidates: ApplicationInstantActions(applications: standInApplications).candidates(for: phrase))
         #expect(evaluated.choices.isEmpty)
         #expect(evaluated.matches.isEmpty)

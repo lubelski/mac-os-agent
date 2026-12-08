@@ -1,7 +1,6 @@
 import Foundation
 
-/// Messages the owner sent while a task was running, waiting to go out one per turn. An
-/// experiment, behind `Experiment.queueMessagesWhileRunning`.
+/// Messages the owner sent while a task was running, waiting to go out one per turn.
 ///
 /// It is held in memory only, one per window. A queued message is an ordinary message when it
 /// is sent, so nothing about the request changes. When a task is stopped or ends with an error,

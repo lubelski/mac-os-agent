@@ -25,12 +25,10 @@ public struct ToolRegistry: Sendable {
 
     public var definitions: [ToolDefinition] { tools.map(\.definition) }
 
-    /// The list with `run_script` at the very end, after the MCP tools, when the scripts
-    /// experiment was on at launch. A script can call every tool before it. Off, the list is
-    /// unchanged.
-    public func addingRunScript(_ on: Bool, helper: URL? = ScriptRunner.bundledHelper) -> ToolRegistry {
-        guard on else { return self }
-        return ToolRegistry(builtIn: tools + [RunScriptTool(tools: tools, helper: helper)])
+    /// The list with `run_script` at the very end, after the MCP tools, so a script can call
+    /// every tool before it.
+    public func addingRunScript(helper: URL? = ScriptRunner.bundledHelper) -> ToolRegistry {
+        ToolRegistry(builtIn: tools + [RunScriptTool(tools: tools, helper: helper)])
     }
 
     /// The one-line summaries of calls to these tools.
@@ -183,7 +181,7 @@ public enum BuiltInTools {
     ]
 
     /// The names in order for a run, with `search_web` after the memory tools when Brave Search
-    /// was chosen at launch, `set_links` after it when the panel with bars experiment was on,
+    /// was chosen at launch, `set_links` after it when the run has it, as the main panel's does,
     /// and `find_tools` and `use_tool` last when the run has tools in groups.
     public static func names(webSearch: Bool, taskLinks: Bool = false, onDemand: Bool = false) -> [String] {
         (webSearch ? names + [SearchWebTool.name] : names) + (taskLinks ? [SetLinksTool.name] : [])
@@ -202,12 +200,12 @@ public enum BuiltInTools {
     ///   - webSearch: `search_web`, when Settings, General had Brave Search chosen at launch.
     ///     It goes at the very end, after the memory tools, so every tool before it keeps its
     ///     place. It is not a step a quick action can take.
-    ///   - taskLinks: `set_links`, when the panel with bars experiment was on at launch. It goes
-    ///     after `search_web`, so every other tool keeps its place with the switch off or on.
-    ///   - onDemandGroups: Tools kept in groups, out of the list, when the settings tools
-    ///     experiment was on at launch. With any, `find_tools` and `use_tool` go last, so every
-    ///     other tool keeps its place with the switch off or on. A script can call `use_tool`,
-    ///     since `run_script` comes after every tool.
+    ///   - taskLinks: `set_links`, in the main panel. It goes after `search_web`, so every
+    ///     other tool keeps its place.
+    ///   - onDemandGroups: Tools kept in groups, out of the list, such as the main panel's
+    ///     settings group. With any, `find_tools` and `use_tool` go last, so every other tool
+    ///     keeps its place. A script can call `use_tool`, since `run_script` comes after every
+    ///     tool.
     public static func make(
         applicationWorkspace: any ApplicationWorkspace = SystemApplicationWorkspace(),
         skills: SkillLibrary = SkillLibrary(),

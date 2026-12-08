@@ -2,7 +2,7 @@ import AppKit
 import MacOSAgentCore
 import SwiftUI
 
-/// The task links above the pill, with the panel with bars experiment on: the links the model
+/// The task links above the pill: the links the model
 /// set with `set_links` for the current episode, right aligned. See `TaskLinks` in the core.
 ///
 /// - Each link is its label in quiet text, the status line's style, underlined. Under the

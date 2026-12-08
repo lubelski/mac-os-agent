@@ -59,7 +59,7 @@ struct PanelPalette {
     func agentEdge(_ layout: MessageLayout) -> AnyShapeStyle { edge(appearance.agentReply, layout: layout) }
     var goAheadFill: AnyShapeStyle { fill(appearance.goAhead) }
     var goAheadEdge: AnyShapeStyle { edge(appearance.goAhead) }
-    /// The text field drawn as a pill, with the panel with bars experiment on: the theme's
+    /// The text field drawn as a pill: the theme's
     /// `field`, or one derived from its primary text. Increase Contrast strengthens it as it
     /// does the boxes.
     var fieldFill: AnyShapeStyle { fill(appearance.fieldBox) }
@@ -116,8 +116,7 @@ struct PanelPalette {
     /// under it, and the inspector's bar. The conversation between them keeps the surface, so
     /// the panel reads as bar, conversation, bar. It is a tint laid over the surface, so on
     /// glass and blur the glass shows through it. A theme may set it with `bar`. Without that
-    /// it is the primary text at 3 percent, as `textTint` draws it, which is exactly the fill
-    /// the suggestions experiment's footer had.
+    /// it is the primary text at 3 percent, as `textTint` draws it.
     var bar: AnyShapeStyle {
         appearance.bar.map(style) ?? textTint(ThemeAppearance.derivedBarStrength)
     }
@@ -197,8 +196,8 @@ extension View {
     /// or the solid fill, with the incognito tint while an incognito episode is on.
     /// - Parameter squareEdges: the sides flush against the screen's edge, whose corners are
     ///   square. See `PanelShape.surface(squareEdges:)`.
-    /// - Parameter cornerRadius: the panel's outer radius, which the panel with bars
-    ///   experiment makes larger. See `PanelFrame.cornerRadius(panelWithBars:)`.
+    /// - Parameter cornerRadius: the window's outer radius: `PanelFrame.panelCornerRadius` for
+    ///   the panel and the incognito window, `PanelShape.cornerRadius` for the inspector.
     func panelSurface(
         _ palette: PanelPalette, incognito: Bool, squareEdges: Set<PanelEdge> = [],
         cornerRadius: CGFloat = PanelShape.cornerRadius

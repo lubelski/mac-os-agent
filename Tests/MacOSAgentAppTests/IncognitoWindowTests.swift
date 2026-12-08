@@ -106,6 +106,10 @@ private func snapshot(of folder: URL) throws -> [String: Data] {
         harness.main.submit()
         try await Task.sleep(for: .milliseconds(20))
         await harness.store.waitForWrites()
+        // The main panel logs the opening in its thread, a moment after the app opens.
+        for _ in 0..<200 where !(await harness.thread.entries.contains { if case .appOpened = $0.item { true } else { false } }) {
+            try await Task.sleep(for: .milliseconds(5))
+        }
         let mainRows = harness.main.transcript.rows
         let before = try snapshot(of: folder)
         let usageBefore = try #require(before["usage.jsonl"])

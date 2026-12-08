@@ -46,7 +46,7 @@ private func eventually(_ condition: @MainActor () -> Bool) async -> Bool {
     @Test func theRoomBelowIsLessAMarginAndNoneAtTheBottom() {
         let visible = CGRect(x: 0, y: 0, width: 1512, height: 949)
         let panel = CGRect(x: 300, y: 200, width: 640, height: 560)
-        #expect(MatchCard.roomBelow(panel: panel, visible: visible) == 200 - SummonPanel.footerGrowthMargin)
+        #expect(MatchCard.roomBelow(panel: panel, visible: visible) == 200 - SummonPanel.matchCardMargin)
         #expect(MatchCard.roomBelow(panel: panel.offsetBy(dx: 0, dy: -200), visible: visible) == 0)
         #expect(MatchCard.roomBelow(panel: CGRect(x: 1112, y: 0, width: 400, height: 949), visible: visible) == 0, "slide over")
     }
@@ -55,7 +55,7 @@ private func eventually(_ condition: @MainActor () -> Bool) async -> Bool {
     /// edge rises, each by just enough for two rows and a part above the margin.
     @Test func thePanelMakesRoomForTwoRowsAndAPart() {
         let visible = CGRect(x: 0, y: 0, width: 1512, height: 949)
-        let made = MatchCard.roomMade + SummonPanel.footerGrowthMargin
+        let made = MatchCard.roomMade + SummonPanel.matchCardMargin
         let bottom = CGRect(x: 300, y: 0, width: 640, height: 560)
         #expect(MatchCard.frameMakingRoom(panel: bottom, visible: visible, slideOver: false) == bottom.offsetBy(dx: 0, dy: made))
         let slideOver = CGRect(x: 1112, y: 0, width: 400, height: 949)
@@ -115,13 +115,9 @@ private func eventually(_ condition: @MainActor () -> Bool) async -> Bool {
         var opened: [String] = []
     }
 
-    private func harness(bars: Bool = true) throws -> (PanelHarness, Recorder) {
-        let session = AgentSession(previewEntries: FooterPreview.thread())
-        if bars {
-            PanelWithBarsPreview.configure(session)
-        } else {
-            FooterPreview.configure(session)
-        }
+    private func harness() throws -> (PanelHarness, Recorder) {
+        let session = AgentSession(previewEntries: StandInMatches.thread())
+        StandInMatches.configure(session)
         let recorder = Recorder()
         session.instantActions.openApplication = { recorder.opened.append($0.name) }
         session.hidePanel = {}
@@ -149,19 +145,6 @@ private func eventually(_ condition: @MainActor () -> Bool) async -> Bool {
         await harness.settle()
         #expect(session.matchCardRows.isEmpty)
         #expect(!session.showsMatchCard)
-    }
-
-    @Test func withTheSwitchOffTheListStillWaitsForDown() async throws {
-        let (harness, _) = try harness(bars: false)
-        harness.type("chr")
-        await harness.settle()
-        #expect(!harness.session.suggestionList.isOpen)
-        #expect(harness.session.matchCardRows.isEmpty)
-        #expect(!harness.session.showsMatchCard)
-        press(harness, down)
-        #expect(harness.session.suggestionList.isOpen)
-        press(harness, up)
-        #expect(!harness.session.suggestionList.isOpen, "Up from the first row closes it, as before")
     }
 
     @Test func theArrowsMoveTheHighlightAndStopAtEachEnd() async throws {
@@ -232,7 +215,7 @@ private func eventually(_ condition: @MainActor () -> Bool) async -> Bool {
 
     @Test func slashCommandsUseTheSameCard() async throws {
         let (harness, _) = try harness()
-        harness.session.skillCommands = SkillCommandsModel(menu: FooterPreview.skills)
+        harness.session.skillCommands = SkillCommandsModel(menu: StandInMatches.skills)
         harness.type("/re")
         await harness.settle()
         let rows = harness.session.matchCardRows
@@ -256,7 +239,7 @@ private func eventually(_ condition: @MainActor () -> Bool) async -> Bool {
         throws -> (SummonPanel, AgentSession, UserDefaults)
     {
         let defaults = try #require(UserDefaults(suiteName: suiteName))
-        let session = AgentSession(previewEntries: FooterPreview.thread())
+        let session = AgentSession(previewEntries: StandInMatches.thread())
         PanelWithBarsPreview.configure(session)
         session.instantActions.openApplication = { _ in }
         let standIn = standIn
@@ -283,11 +266,10 @@ private func eventually(_ condition: @MainActor () -> Bool) async -> Bool {
         }
         let before = panel.frame
         let saved = UserDefaults.standard.string(forKey: "NSWindow Frame \(name)")
-        #expect(session.suggestionList.roomBelow == 300 - SummonPanel.footerGrowthMargin)
+        #expect(session.suggestionList.roomBelow == 300 - SummonPanel.matchCardMargin)
         session.draft = "chr"
-        panel.updateFooterGrowth()
+        panel.updateMatchCard()
         #expect(session.showsMatchCard)
-        #expect(panel.footerGrowth == 0, "the window never grows for the card")
         #expect(panel.frame == before)
         #expect(panel.panelFrame == before)
         #expect(panel.placement.panelFrame == before)
@@ -312,11 +294,11 @@ private func eventually(_ condition: @MainActor () -> Bool) async -> Bool {
         let (panel, session, defaults) = try makePanel(frame: start)
         defer { defaults.removePersistentDomain(forName: suiteName) }
         session.draft = "chr"
-        panel.updateFooterGrowth()
+        panel.updateMatchCard()
         panel.advanceMatchCardMotion(by: 1)
         let rows = min(session.matchCardRows.count, MatchCard.visibleLimit)
         #expect(rows > 2, "the stand-in apps match more than fit in some of these rooms")
-        let available = room - SummonPanel.footerGrowthMargin
+        let available = room - SummonPanel.matchCardMargin
         let fits = Int(((available - MatchCard.reachBeyondRows) / MatchCard.rowHeight).rounded(.down))
         let wholeBesidesPart = Int(((available - MatchCard.reachBeyondRows - MatchCard.partRowHeight) / MatchCard.rowHeight).rounded(.down))
         #expect(session.showsMatchCard, "always, and always downward")
@@ -332,12 +314,12 @@ private func eventually(_ condition: @MainActor () -> Bool) async -> Bool {
             #expect(session.matchCardVisibleRows == 2, "two rows and a part, the minimum")
             #expect(session.matchCardPartRowHeight == MatchCard.partRowHeight)
             #expect(panel.frame.size == start.size)
-            #expect(panel.frame.minY == laptop.minY + SummonPanel.footerGrowthMargin + MatchCard.roomMade, "just far enough")
+            #expect(panel.frame.minY == laptop.minY + SummonPanel.matchCardMargin + MatchCard.roomMade, "just far enough")
             #expect(panel.panelFrame == panel.frame, "a centered panel reads where it is")
         }
         session.suggestionList.pillFrame = CGRect(x: 8, y: 500 - 26 - 38, width: 624, height: 38)
         let card = try #require(panel.matchCardFrame)
-        #expect(card.minY >= laptop.minY + SummonPanel.footerGrowthMargin, "it ends inside the screen")
+        #expect(card.minY >= laptop.minY + SummonPanel.matchCardMargin, "it ends inside the screen")
         #expect(card.maxY == panel.frame.minY + 26, "under the pill")
         #expect(card.height == MatchCard.heightBelowPill(rows: session.matchCardVisibleRows, partRowHeight: session.matchCardPartRowHeight))
     }
@@ -356,9 +338,9 @@ private func eventually(_ condition: @MainActor () -> Bool) async -> Bool {
             UserDefaults.standard.removeObject(forKey: "NSWindow Frame \(name)")
         }
         let saved = UserDefaults.standard.string(forKey: "NSWindow Frame \(name)")
-        let raised = start.offsetBy(dx: 0, dy: SummonPanel.footerGrowthMargin + MatchCard.roomMade)
+        let raised = start.offsetBy(dx: 0, dy: SummonPanel.matchCardMargin + MatchCard.roomMade)
         session.draft = "chr"
-        panel.updateFooterGrowth()
+        panel.updateMatchCard()
         #expect(panel.matchCardMotion?.end == raised, "on its way up")
         #expect(session.matchCardVisibleRows == 2, "the card is its final size on the way")
         #expect(panel.frameAutosaveName.isEmpty, "the autosave is set aside")
@@ -371,17 +353,17 @@ private func eventually(_ condition: @MainActor () -> Bool) async -> Bool {
         #expect(UserDefaults.standard.string(forKey: "NSWindow Frame \(name)") == saved, "the moved frame is never kept")
         // No match, then a match again: the panel stays up the whole time.
         session.draft = "chrzzz"
-        panel.updateFooterGrowth()
+        panel.updateMatchCard()
         #expect(!session.showsMatchCard)
         #expect(panel.matchCardMotion == nil)
         #expect(panel.frame == raised, "it does not go back while the owner types")
         session.draft = "chr"
-        panel.updateFooterGrowth()
+        panel.updateMatchCard()
         #expect(panel.matchCardMotion == nil)
         #expect(panel.frame == raised)
         // Cleared: it goes back.
         session.draft = ""
-        panel.updateFooterGrowth()
+        panel.updateMatchCard()
         #expect(panel.matchCardMotion?.end == start)
         panel.advanceMatchCardMotion(by: 1)
         #expect(panel.frame == start)
@@ -396,7 +378,7 @@ private func eventually(_ condition: @MainActor () -> Bool) async -> Bool {
         let (panel, session, defaults) = try makePanel(frame: start)
         defer { defaults.removePersistentDomain(forName: suiteName) }
         session.draft = "chr"
-        panel.updateFooterGrowth()
+        panel.updateMatchCard()
         panel.advanceMatchCardMotion(by: 1)
         #expect(panel.frame.minY > start.minY)
         panel.dismiss()
@@ -405,11 +387,11 @@ private func eventually(_ condition: @MainActor () -> Bool) async -> Bool {
         panel.reduceMotion = { true }
         panel.summon()
         session.draft = "chr"
-        panel.updateFooterGrowth()
+        panel.updateMatchCard()
         #expect(panel.matchCardMotion == nil, "no motion with Reduce Motion")
-        #expect(panel.frame.minY == start.minY + SummonPanel.footerGrowthMargin + MatchCard.roomMade)
+        #expect(panel.frame.minY == start.minY + SummonPanel.matchCardMargin + MatchCard.roomMade)
         session.draft = ""
-        panel.updateFooterGrowth()
+        panel.updateMatchCard()
         #expect(panel.matchCardMotion == nil)
         #expect(panel.frame == start)
     }
@@ -421,25 +403,25 @@ private func eventually(_ condition: @MainActor () -> Bool) async -> Bool {
         let (panel, session, defaults) = try makePanel(frame: start)
         defer { defaults.removePersistentDomain(forName: suiteName) }
         session.draft = "chr"
-        panel.updateFooterGrowth()
+        panel.updateMatchCard()
         panel.advanceMatchCardMotion(by: 1)
         let dropped = CGRect(x: 200, y: laptop.minY + 20, width: 640, height: 560)
         panel.setFrame(dropped, display: false)
         #expect(panel.frame == dropped)
         session.draft = "chro"
-        panel.updateFooterGrowth()
+        panel.updateMatchCard()
         #expect(panel.matchCardMotion == nil, "it does not move up again under the owner")
         #expect(panel.frame == dropped)
         #expect(session.showsMatchCard, "the card is shortened to the room instead, downward")
         #expect(session.matchCardVisibleRows == 1)
         session.draft = ""
-        panel.updateFooterGrowth()
+        panel.updateMatchCard()
         #expect(panel.matchCardMotion == nil)
         #expect(panel.frame == dropped, "it stays where the owner left it")
         session.draft = "chr"
-        panel.updateFooterGrowth()
+        panel.updateMatchCard()
         panel.advanceMatchCardMotion(by: 1)
-        #expect(panel.frame.minY == laptop.minY + SummonPanel.footerGrowthMargin + MatchCard.roomMade, "a new draft moves it again")
+        #expect(panel.frame.minY == laptop.minY + SummonPanel.matchCardMargin + MatchCard.roomMade, "a new draft moves it again")
     }
 
     /// Slide over is the screen's full height, so its bottom edge rises instead, and its top and
@@ -450,7 +432,7 @@ private func eventually(_ condition: @MainActor () -> Bool) async -> Bool {
         panel.choose(.slideOverRight)
         #expect(panel.slide != nil, "it slides in from its edge")
         session.draft = "chr"
-        panel.updateFooterGrowth()
+        panel.updateMatchCard()
         #expect(panel.matchCardMotion == nil, "nothing moves for the card while it slides")
         panel.advanceSlide(by: 1)
         let full = panel.panelFrame
@@ -458,7 +440,7 @@ private func eventually(_ condition: @MainActor () -> Bool) async -> Bool {
         #expect(full.maxY == laptop.maxY)
         #expect(panel.matchCardMotion != nil, "once in place, its bottom edge rises")
         panel.advanceMatchCardMotion(by: 1)
-        let rise = SummonPanel.footerGrowthMargin + MatchCard.roomMade
+        let rise = SummonPanel.matchCardMargin + MatchCard.roomMade
         #expect(panel.frame == CGRect(x: full.minX, y: full.minY + rise, width: full.width, height: full.height - rise))
         #expect(panel.panelFrame == full, "its place is still the full height")
         #expect(panel.placement.preset == .slideOverRight)
@@ -471,7 +453,7 @@ private func eventually(_ condition: @MainActor () -> Bool) async -> Bool {
         #expect(panel.placement.preset == .slideOverRight)
         #expect(panel.frame.minY == full.minY + rise)
         session.draft = ""
-        panel.updateFooterGrowth()
+        panel.updateMatchCard()
         panel.advanceMatchCardMotion(by: 1)
         #expect(panel.frame == CGRect(x: wider.minX, y: full.minY, width: wider.width, height: full.height), "the full height, at the new width")
         #expect(panel.placement.preset == .slideOverRight)
@@ -480,11 +462,11 @@ private func eventually(_ condition: @MainActor () -> Bool) async -> Bool {
     /// In the shortened card, the arrows scroll the list so the highlighted row is always whole,
     /// down to the Ask row and back up, with part of the next row showing past it.
     @Test func theShortenedCardKeepsTheHighlightWhole() throws {
-        let room = SummonPanel.footerGrowthMargin + MatchCard.reachBelowPanel(rows: 2, partRowHeight: MatchCard.partRowHeight)
+        let room = SummonPanel.matchCardMargin + MatchCard.reachBelowPanel(rows: 2, partRowHeight: MatchCard.partRowHeight)
         let (panel, session, defaults) = try makePanel(frame: CGRect(x: 300, y: laptop.minY + room, width: 640, height: 500))
         defer { defaults.removePersistentDomain(forName: suiteName) }
         session.draft = "chr"
-        panel.updateFooterGrowth()
+        panel.updateMatchCard()
         #expect(session.showsMatchCard)
         #expect(panel.frame.minY == laptop.minY + room, "with room for the minimum, the panel stays")
         #expect(session.matchCardVisibleRows == 2)
@@ -526,7 +508,7 @@ private func eventually(_ condition: @MainActor () -> Bool) async -> Bool {
             SkillCommand(name: "skill-\($0)", description: "A stand-in skill.", folderName: "skill-\($0)")
         }))
         session.draft = "/"
-        panel.updateFooterGrowth()
+        panel.updateMatchCard()
         #expect(session.matchCardRows.count > MatchCard.visibleLimit)
         #expect(session.showsMatchCard)
         #expect(session.matchCardVisibleRows == MatchCard.visibleLimit - 1)

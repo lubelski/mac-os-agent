@@ -13,8 +13,7 @@ struct GeneralSettingsView: View {
     /// Read from Sparkle when the section appears. Sparkle keeps it in its own preferences.
     @State private var updatesAutomatically = false
     @AppStorage(ModelSetting.key) private var model = OpenAIModel.defaultID
-    @AppStorage(Experiment.localModelsThroughOllama.key) private var localModelsOn = false
-    /// Read from Ollama when the section appears, with the local models experiment on.
+    /// Read from Ollama when the section appears.
     @State private var localModels: [String] = []
     @AppStorage(EpisodeTimeoutSetting.key) private var episodeTimeout = EpisodeTimeoutSetting.defaultMinutes
 
@@ -23,7 +22,7 @@ struct GeneralSettingsView: View {
     }
 
     private var listedModels: [String] {
-        modelChoices.models.map(\.id) + (localModelsOn ? localModels.map(Ollama.modelID) : [])
+        modelChoices.models.map(\.id) + localModels.map(Ollama.modelID)
     }
 
     var body: some View {
@@ -61,11 +60,9 @@ struct GeneralSettingsView: View {
                     ForEach(modelChoices.models) { model in
                         Text(model.name).tag(model.id)
                     }
-                    if localModelsOn {
-                        Section("Ollama") {
-                            ForEach(localModels, id: \.self) { name in
-                                Text(Ollama.displayName(name)).tag(Ollama.modelID(name))
-                            }
+                    Section("Ollama") {
+                        ForEach(localModels, id: \.self) { name in
+                            Text(Ollama.displayName(name)).tag(Ollama.modelID(name))
                         }
                     }
                     if !listedModels.contains(model) {
@@ -80,17 +77,15 @@ struct GeneralSettingsView: View {
                         Text("\(model) is not in your ChatGPT account's model list. It stays selected until you choose another, and requests may fail with it.")
                     }
                     Text((session.accountModels == nil ? "" : "These are the models your ChatGPT account lists. ")
-                        + (localModelsOn
-                            ? "A new model applies from the next reply. The model is also in the menu bar menu. Models marked Ollama run on this Mac, through Ollama at localhost:11434, and need no sign-in.\(localModels.isEmpty ? " Ollama has no models, or is not running." : "")"
-                            : "A new model applies from the next reply. The model is also in the menu bar menu.")
+                        + "A new model applies from the next reply. The model is also in the menu bar menu. Models marked Ollama run on this Mac, through Ollama at localhost:11434, and need no sign-in.\(localModels.isEmpty ? " Ollama has no models, or is not running." : "")"
                         + (session.modelAccess == .gateway
                             ? " This development build has no sign-in of its own. It sends every model request through inference-gateway at \(InferenceGateway.address())."
                             : ""))
                 }
                 .foregroundStyle(.secondary)
             }
-            .task(id: localModelsOn) {
-                localModels = localModelsOn ? await Ollama.installedModels() : []
+            .task {
+                localModels = await Ollama.installedModels()
             }
             WebSearchSettingsSection(model: webSearch)
             Section {

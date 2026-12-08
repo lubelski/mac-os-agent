@@ -1,7 +1,7 @@
 import Foundation
 
 /// The settings group: `read_settings` and `change_settings`, which read and change the app's
-/// own setup. It is the settings tools experiment, behind `find_tools` and `use_tool`.
+/// own setup, behind `find_tools` and `use_tool`.
 ///
 /// Two areas are covered, each described once in `SettingsArea`: the MCP servers and the
 /// experiments. What `read_settings` reports, what `change_settings` accepts, and when a
@@ -39,18 +39,15 @@ public struct AppSettingsAccess: @unchecked Sendable {
     public var toolsInThisRun: [String: Int]
     /// Where the experiments' switches are kept. `UserDefaults` is safe to use from any thread.
     public var defaults: UserDefaults
-    /// The experiments that were on when the app launched, for those read only at launch.
-    public var experimentsOnAtLaunch: Set<Experiment>
 
     public init(
         serversFile: URL = AgentPaths.mcpServersFile, mcp: MCPServerPool, toolsInThisRun: [String: Int],
-        defaults: UserDefaults = .standard, experimentsOnAtLaunch: Set<Experiment>
+        defaults: UserDefaults = .standard
     ) {
         self.serversFile = serversFile
         self.mcp = mcp
         self.toolsInThisRun = toolsInThisRun
         self.defaults = defaults
-        self.experimentsOnAtLaunch = experimentsOnAtLaunch
     }
 }
 
@@ -60,7 +57,7 @@ extension AppSettingsAccess {
     static var summariesOnly: AppSettingsAccess {
         AppSettingsAccess(
             serversFile: FileManager.default.temporaryDirectory.appending(path: "mac-os-agent-no-mcp-servers.json"),
-            mcp: .empty, toolsInThisRun: [:], experimentsOnAtLaunch: [])
+            mcp: .empty, toolsInThisRun: [:])
     }
 }
 
@@ -203,48 +200,33 @@ public struct ReadSettingsTool: AgentTool {
 
     func experiments() -> JSONValue {
         .array(Experiment.allCases.map { experiment in
-            var item: [String: JSONValue] = [
+            [
                 "key": .string(experiment.rawValue),
                 "title": .string(experiment.title),
                 "on": .bool(experiment.isOn(access.defaults)),
                 "takes_effect": .string(experiment.whenAChangeTakesEffect),
             ]
-            if experiment.isReadAtLaunch {
-                item["on_at_launch"] = .bool(access.experimentsOnAtLaunch.contains(experiment))
-            }
-            return .object(item)
         })
     }
 
     func mcpServers() async -> [String: JSONValue] {
         let saved = MCPServerConfig.read(from: access.serversFile)
         let live = await access.mcp.statuses()
-        let poolActive = await access.mcp.isActive
-        let experimentOn = Experiment.mcpServers.isOn(access.defaults)
         var servers: [JSONValue] = []
         for entry in saved.servers {
-            servers.append(.object(describe(entry, saved: true, live: live.first { $0.entry.name == entry.name }, poolActive: poolActive)))
+            servers.append(.object(describe(entry, saved: true, live: live.first { $0.entry.name == entry.name })))
         }
         // A server this run started that has since left the file.
         for status in live where !saved.servers.contains(where: { $0.name == status.entry.name }) {
-            servers.append(.object(describe(status.entry, saved: false, live: status, poolActive: poolActive)))
+            servers.append(.object(describe(status.entry, saved: false, live: status)))
         }
-        var result: [String: JSONValue] = [
-            "mcp_servers_experiment": [
-                "on": .bool(experimentOn),
-                "on_at_launch": .bool(access.experimentsOnAtLaunch.contains(.mcpServers)),
-                "note": .string(experimentOn
-                    ? "MCP servers are on. With the experiment off, no server starts and no MCP tool is in the list."
-                    : "The MCP servers experiment is off, so no server starts and no MCP tool is in the tool list. Turn it on with change_settings in the experiments area."),
-            ],
-            "servers": .array(servers),
-        ]
+        var result: [String: JSONValue] = ["servers": .array(servers)]
         if !saved.fileExists { result["file"] = "mcp-servers.json does not exist yet. Adding a server creates it." }
         if let problem = saved.fileProblem { result["file_problem"] = .string(problem) }
         return result
     }
 
-    func describe(_ entry: MCPServerEntry, saved: Bool, live: MCPServerStatus?, poolActive: Bool) -> [String: JSONValue] {
+    func describe(_ entry: MCPServerEntry, saved: Bool, live: MCPServerStatus?) -> [String: JSONValue] {
         var item: [String: JSONValue] = [
             "name": .string(entry.name),
             "saved": .bool(saved),
@@ -253,7 +235,7 @@ public struct ReadSettingsTool: AgentTool {
             "env_names": .array(entry.env.keys.sorted().map(JSONValue.string)),
             "loaded_in_this_run": .bool(access.toolsInThisRun[entry.name] != nil),
             "tools_in_this_run": .number(Double(access.toolsInThisRun[entry.name] ?? 0)),
-            "status": .string(Self.status(entry: entry, live: live, poolActive: poolActive, on: access.mcp.settings.isEnabled(entry.name))),
+            "status": .string(Self.status(entry: entry, live: live)),
         ]
         if let problem = entry.problem { item["problem"] = .string(problem) }
         if let live, let tools = live.liveTools { item["tools_now"] = .number(Double(tools.count)) }
@@ -267,9 +249,8 @@ public struct ReadSettingsTool: AgentTool {
     }
 
     /// How the server is doing in this run, in a few words.
-    static func status(entry: MCPServerEntry, live: MCPServerStatus?, poolActive: Bool, on: Bool) -> String {
+    static func status(entry: MCPServerEntry, live: MCPServerStatus?) -> String {
         if let problem = entry.problem { return "not valid: \(problem)" }
-        guard poolActive else { return "not started: the MCP servers experiment is off" }
         guard let live else { return "not started in this run: it was added after launch, and starts at the next launch" }
         switch live.state {
         case .off: return "off"
@@ -377,7 +358,6 @@ public struct ChangeSettingsTool: AgentTool {
         experiment.set(on, access.defaults)
         var lines = ["Turned \(word) the experiment \(experiment.title) (\(key)). The owner said yes."]
         lines.append("Takes effect: \(experiment.whenAChangeTakesEffect)")
-        if experiment.isReadAtLaunch { lines.append("The owner has to quit MOA and open it again for all of it to apply.") }
         return lines.joined(separator: "\n")
     }
 
@@ -493,9 +473,6 @@ public struct ChangeSettingsTool: AgentTool {
         if bridge != nil {
             lines.append("If the remote server needs a sign-in, a browser page opens the first time it starts, and the owner signs in there.")
         }
-        if !Experiment.mcpServers.isOn(access.defaults) {
-            lines.append("The MCP servers experiment is off, so no server starts until it is on.")
-        }
         return lines.joined(separator: "\n")
     }
 
@@ -552,11 +529,8 @@ public struct ChangeSettingsTool: AgentTool {
         }
         var lines = ["Turned \(word) the MCP server \(name). The owner said yes."]
         lines.append(on
-            ? "It starts now when MCP servers are on. Its tools join the tool list at the next launch: the owner has to quit MOA and open it again."
+            ? "It starts now. Its tools join the tool list at the next launch: the owner has to quit MOA and open it again."
             : "It is stopped now. Its tools leave the tool list at the next launch, and a call to one before then says it is off.")
-        if on, !Experiment.mcpServers.isOn(access.defaults) {
-            lines.append("The MCP servers experiment is off, so it does not start until that is on.")
-        }
         return lines.joined(separator: "\n")
     }
 

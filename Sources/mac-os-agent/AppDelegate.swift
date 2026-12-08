@@ -16,36 +16,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// needed, so with the switch off nothing of it exists.
     private var launcher: LauncherPanel?
     private var settings: SettingsWindowController!
-    /// Read once at launch, with the panel with bars experiment's switch, which decides whether
-    /// the tool list has `set_links` and the instructions say what the links row is for, and the
-    /// settings tools experiment's, which decides whether it has the settings group behind
-    /// `find_tools` and `use_tool` and the instructions list it.
+    /// The main panel's prompt. Its tool list has `set_links`, so the instructions say what the
+    /// links row is for, and the settings group is behind `find_tools` and `use_tool`, so the
+    /// instructions list it.
     private let prompt = AgentPrompt(
-        memories: MemoryLibrary(), taskLinks: Experiment.panelWithBarsAndInputPill.isOn(),
-        toolGroups: Experiment.settingsTools.isOn() ? [SettingsToolGroup.listing] : [])
+        memories: MemoryLibrary(), taskLinks: true, toolGroups: [SettingsToolGroup.listing])
     /// Each line says which Mac and build wrote it, read at the first request, after launch has
     /// set the data folder.
     private let usageLog = UsageLog(device: { UsageDevice.thisMac })
-    /// The models Ollama serves on this Mac, read at launch and each time the menu opens, with
-    /// the local models experiment on.
+    /// The models Ollama serves on this Mac, read at launch and each time the menu opens.
     private let localModels = LocalModelList()
     /// Created at launch, so it checks on its own schedule. In a build with no feed it does nothing.
     private var updater: AppUpdater!
     /// Journals a change made to the memory folder outside the app, such as in an editor.
     private var memoryWatcher: FolderWatcher?
-    /// The MCP servers for this run, started in the background after launch. Behind the MCP
-    /// servers experiment: with it off, nothing is read or started.
+    /// The MCP servers for this run, started in the background after launch.
     private var mcp: MCPServerPool?
-    /// Follows the MCP servers experiment's switch while the app runs.
-    private var mcpExperimentObserver: NSObjectProtocol?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Before anything reads the quick actions folder, which used to be `actions/`.
         let quickActionsMove = QuickActionLibrary.moveFolderFromOldName()
         let installationID = AgentPaths.installationID()
-        if Experiment.localModelsThroughOllama.isOn() {
-            Task { [localModels] in await localModels.refresh() }
-        }
+        Task { [localModels] in await localModels.refresh() }
         // A release build moves the sign-in from secrets.json to the Keychain here, once. A
         // development build still keeps other secrets, such as a Brave Search key, in the file.
         let secretStorage = SecretStorage.forThisRun()
@@ -67,45 +59,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         // The MCP servers' tools come from their cached lists, so launch never waits for a server.
         let problems = ProblemLog()
-        var mcpExperimentOn = Experiment.mcpServers.isOn()
-        let mcp = MCPServerPool.fromDataFolder(problems: problems, experimentOn: mcpExperimentOn)
+        let mcp = MCPServerPool.fromDataFolder(problems: problems)
         self.mcp = mcp
-        // The tool list stays as it was built. Turning the experiment on starts the servers now,
-        // so their lists are cached for the next launch, and off stops them.
-        mcpExperimentObserver = NotificationCenter.default.addObserver(
-            forName: UserDefaults.didChangeNotification, object: UserDefaults.standard, queue: .main
-        ) { _ in
-            let on = Experiment.mcpServers.isOn()
-            MainActor.assumeIsolated {
-                guard on != mcpExperimentOn else { return }
-                mcpExperimentOn = on
-                Task { await mcp.setActive(on) }
-            }
-        }
         // Read once, since it changes the tool list or the request, which stay fixed for the run.
         let webSearch = WebSearchContext(launched: WebSearchSetting.current(), key: BraveSearchKey(secrets: secretStorage.store))
         let mcpTools = mcp.makeTools()
-        // The settings group reads this run's servers and the experiments as they were at launch.
-        let onDemandGroups = prompt.toolGroups.isEmpty ? [] : [
+        // The settings group reads this run's servers and the experiments.
+        let onDemandGroups = [
             SettingsToolGroup.make(access: AppSettingsAccess(
                 mcp: mcp,
-                toolsInThisRun: Dictionary(mcpTools.compactMap { ($0 as? MCPTool).map { ($0.server, 1) } }, uniquingKeysWith: +),
-                experimentsOnAtLaunch: Set(Experiment.allCases.filter { $0.isOn() }))),
+                toolsInThisRun: Dictionary(mcpTools.compactMap { ($0 as? MCPTool).map { ($0.server, 1) } }, uniquingKeysWith: +))),
         ]
         // Built once, so the tool list stays the same for the whole run, and shared with Settings.
         let tools = ToolRegistry(
             builtIn: BuiltInTools.make(
                 skills: prompt.skills, history: thread, memories: prompt.memories ?? MemoryLibrary(),
                 webSearch: webSearch.launched == .brave ? SearchWebTool(key: webSearch.key) : nil,
-                taskLinks: prompt.taskLinks ? SetLinksTool(isOn: { Experiment.panelWithBarsAndInputPill.isOn() }) : nil,
+                taskLinks: SetLinksTool(),
                 onDemandGroups: onDemandGroups),
             additional: mcpTools
-        // Read once, like web search, since it changes the tool list.
-        ).addingRunScript(Experiment.scripts.isOn())
+        ).addingRunScript()
         if let thread {
             let provider = OpenAIResponsesProvider(
                 access: providerAccess,
-                model: { ModelSetting.effective() },
+                model: { ModelSetting.current() },
                 promptCacheKey: "mac-os-agent-\(installationID.uuidString.lowercased())")
             let prompt = prompt
             let usageLog = usageLog
@@ -126,7 +103,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // requests, with their own instructions and tools, are a separate cached prefix.
         let incognitoProvider = OpenAIResponsesProvider(
             access: providerAccess,
-            model: { ModelSetting.effective() },
+            model: { ModelSetting.current() },
             promptCacheKey: "mac-os-agent-incognito-\(installationID.uuidString.lowercased())")
         let makeIncognitoLoop = { [prompt = self.prompt, usageLog = self.usageLog] in
             IncognitoWindowController.makeLoop(provider: incognitoProvider, prompt: prompt, usageLog: usageLog)
@@ -138,7 +115,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         session.mcpSettings = mcp.settings
         // Read at each send: the model setting, and what Ollama last said about a local model.
         let imageInputSupported: () -> Bool? = { [localModels] in
-            ImageInput.isSupported(modelID: ModelSetting.effective(), localCapabilities: localModels.capabilities)
+            ImageInput.isSupported(modelID: ModelSetting.current(), localCapabilities: localModels.capabilities)
         }
         session.imageInputSupported = imageInputSupported
         session.onStatusChange = { [weak self] in self?.statusDidChange() }
@@ -148,7 +125,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         session.skillCommands = SkillCommandsModel(library: prompt.skills)
         session.memories = prompt.memories
         // The links row reads what `set_links` kept, only when the tool is in this run's list.
-        if prompt.taskLinks { session.taskLinkStore = TaskLinkStore() }
+        session.taskLinkStore = TaskLinkStore()
         panel = SummonPanel(session: session)
         // A change made while the app was not running, or while it runs, is journaled as made
         // outside the app, so the history has no holes.
@@ -326,9 +303,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         // For the next time it opens. The menu draws with the list as last read.
-        if Experiment.localModelsThroughOllama.isOn() {
-            Task { [localModels] in await localModels.refresh() }
-        }
+        Task { [localModels] in await localModels.refresh() }
         menu.removeAllItems()
 
         // The panel's presented state, not whether its window is on screen, so during a slide
@@ -369,7 +344,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         let modelItem = NSMenuItem(title: "Model", action: nil, keyEquivalent: "")
         let models = NSMenu()
-        let current = ModelSetting.effective()
+        let current = ModelSetting.current()
         let choices = session.modelChoices(current: current)
         for model in choices.models where model.id != current || !choices.currentIsUnlisted {
             let entry = item(model.name, #selector(chooseModel(_:)))
@@ -383,18 +358,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             models.addItem(custom)
         }
         var listed = choices.models.map(\.id)
-        if Experiment.localModelsThroughOllama.isOn() {
-            models.addItem(.separator())
-            let local = localModels.models
-            if local.isEmpty { models.addItem(disabledItem("No models in Ollama")) }
-            for name in local {
-                let id = Ollama.modelID(name)
-                let entry = item(Ollama.displayName(name), #selector(chooseModel(_:)))
-                entry.representedObject = id
-                entry.state = id == current ? .on : .off
-                models.addItem(entry)
-                listed.append(id)
-            }
+        models.addItem(.separator())
+        let local = localModels.models
+        if local.isEmpty { models.addItem(disabledItem("No models in Ollama")) }
+        for name in local {
+            let id = Ollama.modelID(name)
+            let entry = item(Ollama.displayName(name), #selector(chooseModel(_:)))
+            entry.representedObject = id
+            entry.state = id == current ? .on : .off
+            models.addItem(entry)
+            listed.append(id)
         }
         if !listed.contains(current) {
             let custom = disabledItem(current)

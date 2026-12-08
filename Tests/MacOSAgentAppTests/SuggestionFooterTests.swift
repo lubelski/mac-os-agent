@@ -18,34 +18,40 @@ private func eventually(_ condition: @MainActor () -> Bool) async -> Bool {
     return condition()
 }
 
-/// What the footer says in each state, for each setting that changes it.
+/// What the status line says in each state, for each setting that changes it.
 @MainActor
 struct InputFooterContentTests {
-    private func make(_ state: InputFooterContent.State, recall: Bool = true, queue: Bool = false) -> InputFooterContent {
-        .make(state, modelName: "GPT-6 Luna", recallsMessages: recall, queuesWhileRunning: queue)
+    private func make(_ state: InputFooterContent.State, recall: Bool = true) -> InputFooterContent {
+        .make(state, recallsMessages: recall)
     }
 
-    @Test func idleSaysWhatAnEmptyFieldCanDoAndTheModel() {
+    @Test func idleSaysWhatAnEmptyFieldCanDo() {
         let content = make(.idle)
         #expect(content.leading.map(\.text) == ["↑ earlier messages", "/ commands"])
-        #expect(content.trailing?.text == "GPT-6 Luna")
+        #expect(content.trailing == nil, "the model's name is in the title bar")
         #expect(make(.idle, recall: false).leading.map(\.text) == ["/ commands"], "only hints that are true for the settings")
     }
 
     @Test func typingAMessage() {
         let content = make(.typing)
-        #expect(content.leading.map(\.text) == ["↵ ask the agent", "⇧↵ new line"])
-        #expect(content.trailing?.text == "GPT-6 Luna")
+        #expect(content.leading.map(\.text) == ["↵ send", "⇧↵ new line"])
+        #expect(content.trailing == nil)
     }
 
+    /// How to stop at the left, and how to queue at the right. There is no hint for steering.
     @Test func whileATaskRuns() {
         #expect(make(.running(queuedCount: 0)).leading.map(\.text) == ["⌘. stop"])
-        #expect(make(.running(queuedCount: 0), queue: true).leading.map(\.text) == ["⌘. stop", "↵ queue"])
-        #expect(make(.running(queuedCount: 2), queue: true).leading.map(\.text) == ["⌘. stop", "↵ queue", "↑ edit queued"])
+        #expect(make(.running(queuedCount: 0)).trailing?.text == "↵ queue")
+        #expect(make(.running(queuedCount: 2)).leading.map(\.text) == ["⌘. stop", "↑ edit queued"])
+        #expect(make(.running(queuedCount: 2)).spoken == "Command-Period, stop. Up Arrow, edit queued. Return, queue")
+        for queued in [0, 2] {
+            let content = make(.running(queuedCount: queued))
+            #expect(!(content.leading + [content.trailing].compactMap { $0 }).contains { $0.text.contains("steer") })
+        }
     }
 
     @Test func whileASuggestionShows() {
-        let app = InstantActionTarget.application(FooterPreview.applications[0])
+        let app = InstantActionTarget.application(StandInMatches.applications[0])
         let content = make(.suggestion(app, others: 2))
         #expect(content.leading.map(\.text) == ["↵ open", "↓ 2 more"])
         #expect(content.trailing?.text == "⌘↵ ask the agent")
@@ -53,7 +59,7 @@ struct InputFooterContentTests {
     }
 
     @Test func withTheListOpen() {
-        let app = InstantActionTarget.application(FooterPreview.applications[0])
+        let app = InstantActionTarget.application(StandInMatches.applications[0])
         #expect(make(.list(app)).leading.map(\.text) == ["↵ open", "↑↓ choose", "esc close"])
         #expect(make(.list(.quickAction(id: "x"))).leading.first?.text == "↵ run")
         #expect(make(.list(nil)).leading.first?.text == "↵ ask", "on the Ask row")
@@ -66,7 +72,7 @@ struct InputFooterContentTests {
     }
 
     @Test func voiceOverReadsTheKeysInWords() {
-        let content = make(.suggestion(.application(FooterPreview.applications[0]), others: 2))
+        let content = make(.suggestion(.application(StandInMatches.applications[0]), others: 2))
         #expect(content.spoken == "Return, open. Down Arrow, 2 more. Command-Return, ask the agent")
     }
 
@@ -76,10 +82,10 @@ struct InputFooterContentTests {
     }
 }
 
-/// The experiment in the real panel, driven with key presses as in `TextInputTests`. The panel
-/// is never put on screen and no app is opened: the opener is a stand-in. Since it is never
-/// shown, the window cannot grow, so the list is drawn over the conversation here. The
-/// growing is tested in `SuggestionListPlacementTests`.
+/// Suggestions in the field: the gray completion, the status line, and the match card's list,
+/// in the real panel, driven with key presses as in `TextInputTests`. The panel is never put on
+/// screen and no app is opened: the opener is a stand-in. The card's own window and its room
+/// are tested in `MatchCardTests`.
 @MainActor
 @Suite(.serialized) struct SuggestionFooterTests {
     init() { _ = NSApplication.shared }
@@ -88,10 +94,9 @@ struct InputFooterContentTests {
         var opened: [String] = []
     }
 
-    private func harness(on: Bool = true, incognito: Bool = false, preferences: StandInPreferences? = nil) throws -> (PanelHarness, Recorder) {
-        let session = AgentSession(previewEntries: FooterPreview.thread(), incognito: incognito)
-        FooterPreview.configure(session)
-        session.suggestionList.forcedOn = on
+    private func harness(incognito: Bool = false, preferences: StandInPreferences? = nil) throws -> (PanelHarness, Recorder) {
+        let session = AgentSession(previewEntries: StandInMatches.thread(), incognito: incognito)
+        StandInMatches.configure(session)
         if let preferences { session.preferences = preferences.defaults }
         let recorder = Recorder()
         session.instantActions.openApplication = { recorder.opened.append($0.name) }
@@ -107,40 +112,6 @@ struct InputFooterContentTests {
         harness.editor.subviews.compactMap { $0 as? InlineCompletionView }.first
     }
 
-    // MARK: - Switch off
-
-    @Test func withTheSwitchOffNothingChanges() async throws {
-        let (harness, _) = try harness(on: false)
-        harness.type("cal")
-        await harness.settle()
-        let session = harness.session
-        #expect(session.instantActions.suggestion?.choices.count ?? 0 > 1, "the stand-in apps offer a few choices for cal")
-        #expect(session.suggestionRows.isEmpty)
-        #expect(session.returnTarget == nil)
-        #expect(session.inlineCompletion == nil)
-        #expect(harness.editor.inlineCompletion == nil)
-        #expect(completionView(harness) == nil, "no gray text is drawn")
-        // Down chooses between the matches in the row above the field, as before.
-        press(harness, down)
-        #expect(session.instantActions.selection == 1)
-        #expect(!session.suggestionList.isOpen)
-        // The slash list is today's, above the field.
-        harness.session.draft = "/"
-        await harness.settle()
-        #expect(session.suggestionRows.isEmpty)
-        #expect(!session.commandSuggestions.isEmpty)
-    }
-
-    @Test func theSwitchIsOffByDefault() {
-        let preferences = StandInPreferences()
-        defer { preferences.forget() }
-        let session = AgentSession(previewEntries: [])
-        session.preferences = preferences.defaults
-        #expect(!session.suggestionsInFooter)
-        Experiment.suggestionsInFieldAndFooter.set(true, preferences.defaults)
-        #expect(session.suggestionsInFooter)
-    }
-
     // MARK: - The footer's state
 
     @Test func theFooterFollowsTheWindow() async throws {
@@ -152,15 +123,12 @@ struct InputFooterContentTests {
         #expect(session.footerState == .typing)
         session.draft = "chr"
         await harness.settle()
-        guard case .suggestion(.application(let app), let others) = session.footerState else {
-            Issue.record("expected a suggestion, got \(session.footerState)")
+        // The card opens by itself, on the best match.
+        guard case .list(.application(let app)) = session.footerState else {
+            Issue.record("expected the card on an app, got \(session.footerState)")
             return
         }
         #expect(app.name == "Google Chrome")
-        #expect(others == (session.instantActions.suggestion?.matches.count ?? 1) - 1)
-        #expect(others > 0)
-        press(harness, down)
-        #expect(session.footerState == .list(.application(app)))
         session.draft = "/"
         await harness.settle()
         #expect(session.footerState == .commands(count: session.commandSuggestions.count, completes: true))
@@ -183,7 +151,7 @@ struct InputFooterContentTests {
         // The gray text is never in the text: what is sent, copied, or recalled is "chr".
         #expect(harness.editor.string == "chr")
         #expect(session.draft == "chr")
-        // A message, not a match: the mark is the sparkle and there is no gray text.
+        // A message, not a match: there is no gray text.
         session.draft = "light mode please"
         await harness.settle()
         #expect(session.returnTarget == nil)
@@ -223,7 +191,7 @@ struct InputFooterContentTests {
         await harness.settle()
         let target = try #require(harness.session.returnTarget)
         #expect(target.target == .quickAction(id: "chrome-incognito"))
-        guard case .suggestion(.quickAction, _) = harness.session.footerState else {
+        guard case .list(.quickAction) = harness.session.footerState else {
             Issue.record("expected a quick action, got \(harness.session.footerState)")
             return
         }
@@ -231,16 +199,15 @@ struct InputFooterContentTests {
 
     // MARK: - The list
 
-    @Test func downOpensTheListAndTheArrowsMoveThroughIt() async throws {
+    @Test func theArrowsMoveThroughTheCard() async throws {
         let (harness, _) = try harness()
         harness.type("chr")
         await harness.settle()
         let session = harness.session
         let matches = try #require(session.instantActions.suggestion?.matches)
         #expect(matches.count > 1)
-        press(harness, down)
-        #expect(session.suggestionList.isOpen)
-        #expect(session.highlightedRowIndex == 0, "it opens on what the field already shows")
+        #expect(session.suggestionList.isOpen, "the card opens by itself")
+        #expect(session.highlightedRowIndex == 0, "on the best match")
         #expect(session.suggestionRows.count == matches.count + 1)
         #expect(session.suggestionRows.last == .ask("chr"))
         press(harness, down)
@@ -253,13 +220,11 @@ struct InputFooterContentTests {
         #expect(session.returnTarget == nil)
         #expect(session.inlineCompletion == nil)
         #expect(session.footerState == .list(nil))
-        // Up goes back, and Up from the first row closes the list.
-        for _ in 0..<session.suggestionRows.count - 1 { press(harness, up) }
+        // Up goes back, and stops at the first row.
+        for _ in 0..<session.suggestionRows.count + 2 { press(harness, up) }
         #expect(session.highlightedRowIndex == 0)
         #expect(session.suggestionList.isOpen)
-        press(harness, up)
-        #expect(!session.suggestionList.isOpen)
-        #expect(session.draft == "chr", "closing the list leaves the text alone")
+        #expect(session.draft == "chr", "the arrows leave the text alone")
     }
 
     @Test func returnOpensTheHighlightedApp() async throws {
@@ -269,7 +234,6 @@ struct InputFooterContentTests {
         let matches = try #require(harness.session.instantActions.suggestion?.matches)
         let canary = try #require(matches.firstIndex { $0.title == "Google Chrome Canary" })
         #expect(canary > 0)
-        press(harness, down)
         for _ in 0..<canary { press(harness, down) }
         #expect(harness.session.returnTarget?.title == "Google Chrome Canary")
         harness.press("\r", code: 36, [])
@@ -286,7 +250,6 @@ struct InputFooterContentTests {
         await harness.settle()
         let matches = try #require(harness.session.instantActions.suggestion?.matches)
         let action = try #require(matches.firstIndex { $0.target == .quickAction(id: "chrome-incognito") })
-        press(harness, down)
         for _ in 0..<action { press(harness, down) }
         #expect(harness.session.footerState == .list(.quickAction(id: "chrome-incognito")))
         harness.press("\r", code: 36, [])
@@ -297,7 +260,7 @@ struct InputFooterContentTests {
         #expect(!harness.session.suggestionList.isOpen)
     }
 
-    @Test func returnWithTheListClosedTakesTheFirstMatch() async throws {
+    @Test func returnTakesTheFirstMatch() async throws {
         let (harness, recorder) = try harness()
         harness.type("chr")
         await harness.settle()
@@ -311,13 +274,12 @@ struct InputFooterContentTests {
         let session = AgentSession(
             loop: AgentLoop(provider: provider, thread: InMemoryThreadStore(), tools: [], episodeTimeout: { 1800 }),
             authenticator: nil, episodeTimeout: { 1800 }, signedIn: true)
-        FooterPreview.configure(session)
+        StandInMatches.configure(session)
         var opened: [String] = []
         session.instantActions.openApplication = { opened.append($0.name) }
         let harness = try PanelHarness(session: session)
         harness.type("chr")
         await harness.settle()
-        press(harness, down)
         for _ in 0..<10 { press(harness, down) }
         #expect(session.highlightedRow == .ask("chr"))
         harness.press("\r", code: 36, [])
@@ -329,25 +291,22 @@ struct InputFooterContentTests {
 
         harness.type("chr")
         await harness.settle()
-        press(harness, down)
         harness.press("\r", code: 36, [.command])
         #expect(await eventually { provider.messages == ["chr", "chr"] }, "Command-Return always sends to the agent")
         await session.waitUntilIdle()
         #expect(opened.isEmpty)
     }
 
-    @Test func escapeClosesTheListThenGoesOnAsBefore() async throws {
+    /// The card would open again by itself, so Escape closes it and dismisses the suggestion.
+    @Test func escapeClosesTheCardAndDismissesTheSuggestion() async throws {
         let (harness, _) = try harness()
         let panel = try #require(harness.panel as? SummonPanel)
         harness.type("chr")
         await harness.settle()
-        press(harness, down)
         #expect(harness.session.suggestionList.isOpen)
         panel.escape()
         #expect(!harness.session.suggestionList.isOpen)
-        #expect(harness.session.instantActions.suggestion != nil, "the first press only closes the list")
-        panel.escape()
-        #expect(harness.session.instantActions.suggestion == nil, "the second dismisses the suggestion, as before")
+        #expect(harness.session.instantActions.suggestion == nil)
         #expect(harness.session.returnTarget == nil)
     }
 
@@ -357,7 +316,6 @@ struct InputFooterContentTests {
         await harness.settle()
         let matches = try #require(harness.session.instantActions.suggestion?.matches)
         let canary = try #require(matches.firstIndex { $0.title == "Google Chrome Canary" })
-        press(harness, down)
         for _ in 0..<canary { press(harness, down) }
         let highlighted = try #require(harness.session.returnTarget)
         #expect(highlighted.title == "Google Chrome Canary")
@@ -381,7 +339,7 @@ struct InputFooterContentTests {
             ThreadEntry(date: Date().addingTimeInterval(-50), item: .userMessage(text: "light mode")),
             ThreadEntry(date: Date().addingTimeInterval(-45), item: .assistantMessage(.init(text: "ok", provider: "t", model: "t"))),
         ])
-        FooterPreview.configure(session)
+        StandInMatches.configure(session)
         session.preferences = preferences.defaults
         let harness = try PanelHarness(session: session)
         await harness.settle()
@@ -395,10 +353,10 @@ struct InputFooterContentTests {
     }
 
     @Test func theListDoesNotOpenWhileATaskRuns() async throws {
-        let preferences = StandInPreferences(queue: true)
+        let preferences = StandInPreferences()
         defer { preferences.forget() }
         let session = AgentSession(previewEntries: [], isRunning: true)
-        FooterPreview.configure(session)
+        StandInMatches.configure(session)
         session.preferences = preferences.defaults
         session.draft = "chr"
         #expect(!session.chooseInFooter(by: 1))
@@ -422,14 +380,13 @@ struct InputFooterContentTests {
 
     /// A session that sends to a stand-in model, with the stand-in apps and two whose names
     /// start with a one-letter word.
-    private func sendingHarness(on: Bool) throws -> (PanelHarness, GateProvider, Recorder) {
+    private func sendingHarness() throws -> (PanelHarness, GateProvider, Recorder) {
         let provider = GateProvider(open: true)
         let session = AgentSession(
             loop: AgentLoop(provider: provider, thread: InMemoryThreadStore(), tools: [], episodeTimeout: { 1800 }),
             authenticator: nil, episodeTimeout: { 1800 }, signedIn: true)
-        FooterPreview.configure(session)
-        session.suggestionList.forcedOn = on
-        session.instantActions.setApplications(FooterPreview.applications + [
+        StandInMatches.configure(session)
+        session.instantActions.setApplications(StandInMatches.applications + [
             InstalledApplication(name: "iMovie", bundleIdentifier: "com.apple.iMovieApp",
                                  url: URL(filePath: "/Applications/iMovie.app", directoryHint: .isDirectory)),
             InstalledApplication(name: "App Store", bundleIdentifier: "com.apple.AppStore",
@@ -446,7 +403,7 @@ struct InputFooterContentTests {
         name.lowercased().split(whereSeparator: \.isWhitespace).contains { $0.hasPrefix(text) }
     }
 
-    @Test func oneCharacterShowsTheBestMatchAndDownOpensTheList() async throws {
+    @Test func oneCharacterShowsTheBestMatchInTheCard() async throws {
         let (harness, _) = try harness()
         let session = harness.session
         harness.type("x")
@@ -454,7 +411,7 @@ struct InputFooterContentTests {
         #expect(session.returnTarget?.title == "Xcode")
         #expect(session.inlineCompletion == InlineCompletion(rest: "code"))
         #expect(harness.editor.isShowingInlineCompletion)
-        #expect(session.footerState == .suggestion(session.returnTarget!.target, others: 0))
+        #expect(session.footerState == .list(session.returnTarget!.target))
 
         session.draft = ""
 
@@ -466,12 +423,6 @@ struct InputFooterContentTests {
         let target = try #require(session.returnTarget)
         #expect(target == suggestion.matches[0], "the best match")
         #expect(startsAWord(target.title, "c"))
-        guard case .suggestion(_, let others) = session.footerState else {
-            Issue.record("expected a suggestion, got \(session.footerState)")
-            return
-        }
-        #expect(others == suggestion.matches.count - 1)
-        press(harness, down)
         #expect(session.suggestionList.isOpen)
         #expect(session.suggestionRows == suggestion.matches.map(SuggestionRow.candidate) + [.ask("c")])
         press(harness, down)
@@ -497,7 +448,7 @@ struct InputFooterContentTests {
     }
 
     @Test func commandReturnSendsTheCharacterToTheAgent() async throws {
-        let (harness, provider, recorder) = try sendingHarness(on: true)
+        let (harness, provider, recorder) = try sendingHarness()
         harness.type("x")
         await harness.settle()
         #expect(harness.session.returnTarget?.title == "Xcode")
@@ -508,7 +459,7 @@ struct InputFooterContentTests {
     }
 
     @Test func aOneLetterWordSuggestsThenGoesAwayAndTheSentenceIsSent() async throws {
-        let (harness, provider, recorder) = try sendingHarness(on: true)
+        let (harness, provider, recorder) = try sendingHarness()
         let session = harness.session
         for (letter, name) in [("i", "iMovie"), ("a", "App Store")] {
             session.draft = ""
@@ -524,14 +475,12 @@ struct InputFooterContentTests {
             #expect(session.inlineCompletion == nil)
             #expect(completionView(harness)?.completion == nil, "no gray text is drawn")
             #expect(session.footerState == .typing)
-            press(harness, down)
-            #expect(!session.suggestionList.isOpen, "Down has nothing to open")
+            #expect(!session.suggestionList.isOpen, "the card closes")
         }
         session.draft = ""
         await harness.settle()
         harness.type("i")
         await harness.settle()
-        press(harness, down)
         #expect(session.suggestionList.isOpen)
         harness.type(" want to rename photos")
         await harness.settle()
@@ -588,48 +537,11 @@ struct InputFooterContentTests {
         #expect(session.returnTarget?.title == "Xcode", "the letter, once it is in the field")
     }
 
-    @Test func withTheSwitchOffOneCharacterStillSuggestsNothing() async throws {
-        let (harness, provider, recorder) = try sendingHarness(on: false)
-        let session = harness.session
-        for letter in ["x", "c", "s", "i", "a", "1"] {
-            session.draft = ""
-            await harness.settle()
-            harness.type(letter)
-            await harness.settle()
-            #expect(session.instantActions.mode == .row)
-            #expect(session.instantActions.suggestion == nil, "\(letter) offered \(session.instantActions.suggestion?.choices.map(\.title) ?? [])")
-            #expect(session.returnTarget == nil)
-        }
-        // Two letters with no clear leader offer nothing in the row either, as before.
-        session.draft = ""
-        await harness.settle()
-        harness.type("ca")
-        await harness.settle()
-        #expect(session.instantActions.suggestion == nil)
-        // Return sends the letter to the agent.
-        session.draft = ""
-        await harness.settle()
-        harness.type("x")
-        await harness.settle()
-        harness.press("\r", code: 36, [])
-        #expect(await eventually { provider.messages == ["x"] })
-        await session.waitUntilIdle()
-        #expect(recorder.opened.isEmpty)
-        await harness.settle()
-        // Turned on in Settings with the letter in the field, Return takes the suggestion.
-        harness.type("x")
-        await harness.settle()
-        session.suggestionList.forcedOn = true
-        harness.press("\r", code: 36, [])
-        await harness.settle()
-        #expect(recorder.opened == ["Xcode"])
-    }
-
     // MARK: - Slash commands
 
     @Test func slashOpensTheListByItself() async throws {
         let (harness, _) = try harness()
-        harness.session.skillCommands = SkillCommandsModel(menu: FooterPreview.skills)
+        harness.session.skillCommands = SkillCommandsModel(menu: StandInMatches.skills)
         harness.type("/")
         await harness.settle()
         let session = harness.session
@@ -661,7 +573,6 @@ struct InputFooterContentTests {
         let (harness, recorder) = try harness(incognito: true)
         harness.type("chr")
         await harness.settle()
-        press(harness, down)
         let rows = harness.session.suggestionRows
         #expect(!rows.isEmpty)
         #expect(!rows.contains { if case .candidate(let c) = $0, case .quickAction = c.target { true } else { false } },
@@ -673,258 +584,5 @@ struct InputFooterContentTests {
         harness.session.draft = "/"
         await harness.settle()
         #expect(harness.session.suggestionRows == [.command(.builtIn(.new)), .command(.builtIn(.incognito))])
-    }
-}
-
-/// The window growing downward for the list, and everything that must not see it, through the
-/// real panel with stand-in screens and a defaults suite of its own. Nothing goes on screen.
-@MainActor
-@Suite(.serialized) struct SuggestionListPlacementTests {
-    init() { _ = NSApplication.shared }
-
-    private let suiteName = "mac-os-agent-footer-tests-\(UUID().uuidString)"
-    private let standIn = StandInScreens()
-
-    private var laptop: CGRect { StandInScreens.laptop.visible }
-
-    private func makePanel(frame: CGRect = CGRect(x: 300, y: 200, width: 640, height: 560), role: SummonPanel.Role = .main)
-        throws -> (SummonPanel, AgentSession, UserDefaults)
-    {
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
-        let session = AgentSession(previewEntries: FooterPreview.thread(), incognito: role == .incognito)
-        FooterPreview.configure(session)
-        session.instantActions.openApplication = { _ in }
-        let standIn = standIn
-        let panel = SummonPanel(
-            session: session, role: role, remembersFrame: false, placementDefaults: defaults,
-            screens: { standIn.screens }, mouseLocation: { standIn.mouse })
-        panel.orderIn = { _, _ in }
-        panel.orderAway = { _ in }
-        panel.drivesSlidesWithTheDisplay = false
-        panel.reduceMotion = { false }
-        panel.summon()
-        panel.setFrame(frame, display: false)
-        return (panel, session, defaults)
-    }
-
-    private func cleanUp(_ defaults: UserDefaults) {
-        defaults.removePersistentDomain(forName: suiteName)
-    }
-
-    /// Types "chr" and opens the list with Down.
-    private func openList(_ session: AgentSession) {
-        session.draft = "chr"
-        #expect(session.chooseInFooter(by: 1))
-    }
-
-    @Test func theWindowGrowsDownwardAndNothingAboveMoves() throws {
-        let (panel, session, defaults) = try makePanel()
-        defer { cleanUp(defaults) }
-        let before = panel.frame
-        openList(session)
-        let height = session.suggestionListHeight
-        #expect(height > 0)
-        #expect(panel.footerGrowth == height)
-        #expect(session.suggestionList.growth == height)
-        #expect(panel.frame.maxY == before.maxY, "the top stays where it was")
-        #expect(panel.frame.minY == before.minY - height, "the bottom edge moves down by the list's height")
-        #expect(panel.panelFrame == before, "the panel's own frame does not change")
-        #expect(panel.glassFrameOnScreen.height == before.height + height, "the glass covers the list")
-        // Moving through the list keeps the size. Closing it shrinks the window back.
-        _ = session.chooseInFooter(by: 1)
-        #expect(panel.frame.minY == before.minY - height)
-        _ = session.chooseInFooter(by: -1)
-        _ = session.chooseInFooter(by: -1)
-        #expect(!session.suggestionList.isOpen)
-        #expect(panel.frame == before)
-        #expect(panel.footerGrowth == 0)
-        #expect(session.suggestionList.growth == 0)
-    }
-
-    @Test func typingResizesTheGrowthToTheList() async throws {
-        let (panel, session, defaults) = try makePanel()
-        defer { cleanUp(defaults) }
-        let before = panel.frame
-        openList(session)
-        let grown = panel.footerGrowth
-        session.draft = "chrome canary"
-        // Typing reaches the window a turn later.
-        #expect(await eventually { panel.footerGrowth == session.suggestionListHeight })
-        #expect(panel.footerGrowth < grown)
-        #expect(panel.frame.maxY == before.maxY)
-        session.draft = "chrzzz"
-        #expect(await eventually { panel.footerGrowth == 0 })
-        #expect(panel.frame == before)
-    }
-
-    @Test func theGrowthIsNeverSaved() throws {
-        let (panel, session, defaults) = try makePanel()
-        defer { cleanUp(defaults) }
-        // The real panel saves its frame under an autosave name. A test name stands in for it.
-        let name = "mac-os-agent-footer-test-\(UUID().uuidString)"
-        #expect(panel.setFrameAutosaveName(name))
-        defer {
-            panel.setFrameAutosaveName("")
-            UserDefaults.standard.removeObject(forKey: "NSWindow Frame \(name)")
-        }
-        let before = panel.frame
-        let saved = UserDefaults.standard.string(forKey: "NSWindow Frame \(name)")
-        openList(session)
-        #expect(panel.frameAutosaveName.isEmpty, "set aside while grown")
-        #expect(UserDefaults.standard.string(forKey: "NSWindow Frame \(name)") == saved)
-        panel.dismiss()
-        #expect(panel.frameAutosaveName == name)
-        #expect(panel.frame == before)
-        // The saved descriptor starts with the frame: x, y, width, height.
-        let descriptor = try #require(UserDefaults.standard.string(forKey: "NSWindow Frame \(name)"))
-        let numbers = descriptor.split(separator: " ").prefix(4).compactMap { Double($0) }.map { CGFloat($0) }
-        #expect(numbers == [before.minX, before.minY, before.width, before.height], "the panel's own frame is what is saved")
-    }
-
-    @Test func choosingALayoutWhileGrownKeepsThePanelsOwnFrame() throws {
-        let (panel, session, defaults) = try makePanel()
-        defer { cleanUp(defaults) }
-        let before = panel.frame
-        openList(session)
-        panel.choose(.slideOverLeft)
-        #expect(!session.suggestionList.isOpen)
-        #expect(panel.footerGrowth == 0)
-        #expect(defaults.string(forKey: SummonPanel.centeredFrameKey) == NSStringFromRect(before), "the saved centered frame")
-        #expect(panel.frame == PanelGeometry.slideOverWindowFrame(
-            panel: PanelGeometry.slideOverFrame(.left, width: 640, minimumWidth: 440, in: laptop), edge: .left, in: laptop))
-        #expect(defaults.double(forKey: SummonPanel.slideOverWidthKey) == 0 || defaults.double(forKey: SummonPanel.slideOverWidthKey) == 640)
-        panel.choose(.centered)
-        #expect(panel.frame == before, "comes back to the frame from before, not the grown one")
-    }
-
-    @Test func slideOverHasNoRoomSoTheListCoversTheConversation() throws {
-        let (panel, session, defaults) = try makePanel()
-        defer { cleanUp(defaults) }
-        panel.choose(.slideOverRight)
-        let before = panel.frame
-        openList(session)
-        #expect(session.suggestionList.isOpen)
-        #expect(!session.suggestionRows.isEmpty)
-        #expect(!panel.canGrowDownward(by: session.suggestionListHeight))
-        #expect(panel.footerGrowth == 0)
-        #expect(session.suggestionList.growth == 0, "growth zero draws the list over the conversation")
-        #expect(panel.frame == before)
-        #expect(defaults.double(forKey: SummonPanel.slideOverWidthKey) == panel.panelFrame.width || defaults.double(forKey: SummonPanel.slideOverWidthKey) == 0)
-    }
-
-    @Test(arguments: [CGFloat(4), 60, 120])
-    func aPanelNearTheBottomOfTheScreenCoversTheConversationInstead(_ room: CGFloat) throws {
-        let (panel, session, defaults) = try makePanel(frame: CGRect(x: 300, y: laptop.minY + room, width: 640, height: 560))
-        defer { cleanUp(defaults) }
-        session.draft = "chr"
-        let height = SuggestionListView.height(rowCount: (session.instantActions.suggestion?.matches.count ?? 0) + 1)
-        _ = session.chooseInFooter(by: 1)
-        let fits = room >= height + SummonPanel.footerGrowthMargin
-        #expect(panel.footerGrowth == (fits ? height : 0))
-        #expect(panel.panelFrame.minY == laptop.minY + room)
-    }
-
-    @Test func theChoiceOfWhereTheListGoes() throws {
-        let (panel, _, defaults) = try makePanel()
-        defer { cleanUp(defaults) }
-        #expect(panel.canGrowDownward(by: 100), "a centered panel with room below")
-        #expect(!panel.canGrowDownward(by: 200 - SummonPanel.footerGrowthMargin + 1), "not quite enough room")
-        panel.dismiss()
-        #expect(!panel.canGrowDownward(by: 100), "a hidden panel does not grow")
-        panel.summon()
-        panel.choose(.slideOverLeft)
-        #expect(!panel.canGrowDownward(by: 10), "slide over is full height")
-    }
-
-    @Test func returnToThePresetAndTheDoubleClickResetIgnoreTheGrowth() throws {
-        let (panel, session, defaults) = try makePanel()
-        defer { cleanUp(defaults) }
-        openList(session)
-        panel.returnToPresetFrame()
-        #expect(!session.suggestionList.isOpen)
-        #expect(panel.footerGrowth == 0)
-        #expect(panel.frame.size == SummonPanel.defaultSize)
-        openList(session)
-        #expect(panel.footerGrowth > 0)
-        panel.resetToDefaultPlace()
-        #expect(panel.footerGrowth == 0)
-        #expect(panel.frame.size == SummonPanel.defaultSize)
-    }
-
-    @Test func flushEdgesTheInspectorAndTheIncognitoWindowSeeThePanelsOwnFrame() throws {
-        // A panel whose bottom is just above the bottom of the screen: grown, its glass would be
-        // close to the edge, but the corners are worked out from its own frame.
-        let (panel, session, defaults) = try makePanel(frame: CGRect(x: 0, y: 300, width: 640, height: 560))
-        defer { cleanUp(defaults) }
-        let before = panel.panelFrame
-        let edgesBefore = panel.squareEdges
-        openList(session)
-        #expect(panel.footerGrowth > 0)
-        #expect(panel.placement.panelFrame == before, "what the inspector and the corners read")
-        #expect(panel.squareEdges == edgesBefore)
-        #expect(panel.placedFrame == before, "where the incognito window opens beside")
-    }
-
-    @Test func hidingClosesTheListAndShrinksTheWindow() throws {
-        let (panel, session, defaults) = try makePanel()
-        defer { cleanUp(defaults) }
-        let before = panel.frame
-        openList(session)
-        panel.dismiss()
-        #expect(!session.suggestionList.isOpen)
-        #expect(panel.footerGrowth == 0)
-        #expect(panel.frame == before)
-    }
-
-    @Test func theOwnersResizeWhileGrownIsKept() throws {
-        let (panel, session, defaults) = try makePanel()
-        defer { cleanUp(defaults) }
-        openList(session)
-        var resized = panel.frame
-        resized.size.height += 40
-        resized.origin.y -= 40
-        panel.setFrame(resized, display: false)
-        #expect(panel.footerGrowth == 0)
-        #expect(!session.suggestionList.isOpen)
-        #expect(panel.frame == resized)
-        #expect(panel.panelFrame == resized)
-    }
-
-    @Test func theOwnersMoveWhileGrownKeepsTheList() throws {
-        let (panel, session, defaults) = try makePanel()
-        defer { cleanUp(defaults) }
-        let before = panel.frame
-        openList(session)
-        let growth = panel.footerGrowth
-        panel.setFrameOrigin(CGPoint(x: panel.frame.minX + 50, y: panel.frame.minY + 30))
-        #expect(session.suggestionList.isOpen)
-        #expect(panel.footerGrowth == growth)
-        #expect(panel.panelFrame == before.offsetBy(dx: 50, dy: 30))
-        _ = session.closeSuggestionList()
-        #expect(panel.frame == before.offsetBy(dx: 50, dy: 30))
-    }
-
-    @Test func theSlashListGrowsTheWindowByItself() async throws {
-        let (panel, session, defaults) = try makePanel()
-        defer { cleanUp(defaults) }
-        session.skillCommands = SkillCommandsModel(menu: FooterPreview.skills)
-        let before = panel.frame
-        session.draft = "/"
-        #expect(await eventually { panel.footerGrowth == session.suggestionListHeight })
-        #expect(panel.frame.maxY == before.maxY)
-        session.draft = ""
-        #expect(await eventually { panel.footerGrowth == 0 })
-        #expect(panel.frame == before)
-    }
-
-    @Test func theIncognitoWindowGrowsTheSameWay() throws {
-        let (panel, session, defaults) = try makePanel(role: .incognito)
-        defer { cleanUp(defaults) }
-        let before = panel.panelFrame
-        openList(session)
-        #expect(panel.footerGrowth == session.suggestionListHeight)
-        #expect(panel.panelFrame == before)
-        panel.dismiss()
-        #expect(panel.footerGrowth == 0)
     }
 }

@@ -78,17 +78,16 @@ private final class Setup {
     var serversText: String { (try? String(contentsOf: servers, encoding: .utf8)) ?? "" }
 
     /// A pool made from the servers file as it is now, as a launch makes it.
-    func pool(active: Bool = true) -> MCPServerPool {
+    func pool() -> MCPServerPool {
         let config = MCPServerConfig.read(from: servers)
-        let loader: (@Sendable () -> (MCPServerConfig, MCPToolCache))? = active ? nil : { @Sendable in (config, MCPToolCache()) }
         let factory: MCPConnectionFactory = { _ in StandInConnection() }
         return MCPServerPool(
             config: config, settings: MCPSettingsStore(file: settings), cache: MCPToolCache(), cacheFile: nil,
-            loader: loader, factory: factory)
+            factory: factory)
     }
 
-    func access(pool: MCPServerPool, toolsInThisRun: [String: Int] = [:], onAtLaunch: Set<Experiment> = []) -> AppSettingsAccess {
-        AppSettingsAccess(serversFile: servers, mcp: pool, toolsInThisRun: toolsInThisRun, defaults: defaults, experimentsOnAtLaunch: onAtLaunch)
+    func access(pool: MCPServerPool, toolsInThisRun: [String: Int] = [:]) -> AppSettingsAccess {
+        AppSettingsAccess(serversFile: servers, mcp: pool, toolsInThisRun: toolsInThisRun, defaults: defaults)
     }
 }
 
@@ -185,7 +184,7 @@ private let sampleServers = """
         #expect(Self.use.summary(arguments: ["group": "small", "name": "read_notes", "arguments": ["title": "Groceries"]]) == "Stand-in read_notes Groceries")
         let summaries = ToolCallSummaries([Self.use])
         #expect(summaries.summary(name: "use_tool", arguments: #"{"group":"small","name":"read_notes","arguments":{"title":"Errands"}}"#) == "Stand-in read_notes Errands")
-        // A row from a run without the experiment still reads as the settings call, and an
+        // A row read without the settings group still reads as the settings call, and an
         // unknown group's as the tool and its group.
         #expect(ToolCallSummaries.builtIn.summary(name: "use_tool", arguments: #"{"group":"settings","name":"read_settings","arguments":{"area":"experiments"}}"#) == "Settings read experiments")
         #expect(ToolCallSummaries.builtIn.summary(name: "use_tool", arguments: #"{"group":"linear","name":"get_issue","arguments":{}}"#) == "get_issue in linear")
@@ -198,7 +197,7 @@ private let sampleServers = """
         let on = BuiltInTools.make(onDemandGroups: [Self.small]).map(\.definition.name)
         #expect(on == off + ["find_tools", "use_tool"])
         let mcpLike = StandInGroupTool("aaa__first", "An MCP tool.")
-        let registry = ToolRegistry(builtIn: BuiltInTools.make(onDemandGroups: [Self.small]), additional: [mcpLike]).addingRunScript(true, helper: nil)
+        let registry = ToolRegistry(builtIn: BuiltInTools.make(onDemandGroups: [Self.small]), additional: [mcpLike]).addingRunScript(helper: nil)
         #expect(Array(registry.definitions.map(\.name).suffix(4)) == ["find_tools", "use_tool", "aaa__first", "run_script"])
         let script = registry.tools.last as? RunScriptTool
         #expect(script?.tools.contains { $0.definition.name == "use_tool" } == true)
@@ -219,7 +218,7 @@ private let sampleServers = """
 @Suite struct SettingsToolsInstructionsTests {
     let folder = URL(filePath: "/tmp/skills")
 
-    @Test func withTheExperimentOffTheInstructionsAreAsBefore() {
+    @Test func withoutGroupsTheInstructionsHaveNoRuleForThem() {
         let off = AgentInstructions.assemble(editable: "Be brief.", skills: [], skillsFolder: folder)
         #expect(off == AgentInstructions.assemble(editable: "Be brief.", skills: [], skillsFolder: folder, toolGroups: []))
         #expect(!off.contains("find_tools"))
@@ -227,7 +226,7 @@ private let sampleServers = """
         #expect(AgentPrompt().toolGroups.isEmpty)
     }
 
-    @Test func withItOnTheyNameTheAppAndListEachGroupInOneLine() {
+    @Test func withGroupsTheyNameTheAppAndListEachGroupInOneLine() {
         let on = AgentInstructions.assemble(editable: "Be brief.", skills: [], skillsFolder: folder, toolGroups: [SettingsToolGroup.listing])
         #expect(on.contains("This app is MacOS Agent, also called MOA or mac-os-agent."))
         #expect(on.contains("Call find_tools with a group's name"))
@@ -243,11 +242,10 @@ private let sampleServers = """
     @Test func mcpServersAreReportedInLayersWithoutAnyEnvValue() async throws {
         let setup = try Setup()
         try setup.writeServers(sampleServers)
-        Experiment.mcpServers.set(true, setup.defaults)
         let pool = setup.pool()
         try await pool.setEnabled(false, server: "tasks")
         _ = try await pool.connection(to: "weather")
-        let tool = ReadSettingsTool(access: setup.access(pool: pool, toolsInThisRun: ["weather": 3], onAtLaunch: [.mcpServers]))
+        let tool = ReadSettingsTool(access: setup.access(pool: pool, toolsInThisRun: ["weather": 3]))
 
         let output = await tool.run(arguments: ["area": "mcp_servers"], context: context())
         #expect(!output.contains("secret-value-123"))
@@ -269,13 +267,13 @@ private let sampleServers = """
         #expect(tasks["bridge"]?["remote_url"] == "https://tasks.example.com/mcp")
         #expect(tasks["bridge"]?["through"] == "run with npx")
         #expect(tasks["command"]?.stringValue?.contains("Authorization: (hidden)") == true)
-        #expect(result["mcp_servers_experiment"]?["on"] == true)
+        #expect(result["mcp_servers_experiment"] == nil)
         #expect(result["change_settings_accepts"]?.arrayValue?.count == 4)
         #expect(result["takes_effect"]?.stringValue?.contains("next launch") == true)
         #expect(result["change_rules"]?.encodedString().contains("mcp-remote") == true)
     }
 
-    @Test func aServerAddedAfterLaunchOrWithTheExperimentOffSaysWhyItIsNotStarted() async throws {
+    @Test func aServerAddedAfterLaunchSaysWhyItIsNotStarted() async throws {
         let setup = try Setup()
         try setup.writeServers(#"{"mcpServers": {}}"#)
         let pool = setup.pool()
@@ -283,28 +281,18 @@ private let sampleServers = """
         let tool = ReadSettingsTool(access: setup.access(pool: pool))
         let added = try #require(JSONValue.parse(await tool.run(arguments: ["area": "mcp_servers"], context: context())))
         #expect(added["servers"]?.arrayValue?.first?["status"]?.stringValue?.contains("added after launch") == true)
-
-        let inactive = ReadSettingsTool(access: setup.access(pool: setup.pool(active: false)))
-        let off = try #require(JSONValue.parse(await inactive.run(arguments: ["area": "mcp_servers"], context: context())))
-        #expect(off["servers"]?.arrayValue?.first?["status"]?.stringValue?.contains("experiment is off") == true)
-        #expect(off["mcp_servers_experiment"]?["on"] == false)
     }
 
     @Test func experimentsListEveryKeyWithItsSwitchAndWhenAChangeTakesEffect() async throws {
         let setup = try Setup()
-        Experiment.scripts.set(true, setup.defaults)
-        let tool = ReadSettingsTool(access: setup.access(pool: .empty, onAtLaunch: [.settingsTools]))
+        Experiment.launcherWithStackedPanels.set(true, setup.defaults)
+        let tool = ReadSettingsTool(access: setup.access(pool: .empty))
         let result = try #require(JSONValue.parse(await tool.run(arguments: ["area": "experiments"], context: context())))
         let experiments = try #require(result["experiments"]?.arrayValue)
         #expect(experiments.compactMap { $0["key"]?.stringValue } == Experiment.allCases.map(\.rawValue))
-        let scripts = try #require(experiments.first { $0["key"] == "scripts" })
-        #expect(scripts["on"] == true)
-        #expect(scripts["on_at_launch"] == false)
-        #expect(scripts["takes_effect"]?.stringValue?.contains("next launch") == true)
-        let queue = try #require(experiments.first { $0["key"] == "queueMessagesWhileRunning" })
-        #expect(queue["takes_effect"] == "Now.")
-        #expect(queue["on_at_launch"] == nil)
-        #expect(experiments.first { $0["key"] == "settingsTools" }?["on_at_launch"] == true)
+        let launcher = try #require(experiments.first { $0["key"] == "launcherWithStackedPanels" })
+        #expect(launcher["on"] == true)
+        #expect(launcher["takes_effect"] == "Now.")
     }
 
     @Test func anUnknownAreaIsAnError() async throws {
@@ -369,7 +357,7 @@ private let sampleServers = """
         #expect(asked.requests.first?.text.contains("figma is a remote server. MOA will reach it through mcp-remote, run with npx.") == true)
         #expect(output.contains("It is a bridge"))
         #expect(output.contains("sign-in"))
-        #expect(output.contains("MCP servers experiment is off"))
+        #expect(!output.contains("experiment"))
         #expect(MCPServerConfig.read(from: setup.servers).servers.map(\.name) == ["figma"])
         #expect(Self.mode(setup.servers) == 0o600)
     }
@@ -413,9 +401,9 @@ private let sampleServers = """
         }
         #expect(setup.serversText == before)
         #expect(pool.settings.isEnabled("weather"))
-        let experiment = await tool.run(arguments: ["area": "experiments", "change": ["experiment": "scripts", "on": true]], context: context(approve: false))
+        let experiment = await tool.run(arguments: ["area": "experiments", "change": ["experiment": "launcherWithStackedPanels", "on": true]], context: context(approve: false))
         #expect(experiment == ChangeSettingsTool.declinedOutput)
-        #expect(!Experiment.scripts.isOn(setup.defaults))
+        #expect(!Experiment.launcherWithStackedPanels.isOn(setup.defaults))
     }
 
     @Test func removingAServerKeepsTheOthers() async throws {
@@ -454,27 +442,30 @@ private let sampleServers = """
         let setup = try Setup()
         let asked = Asked()
         let tool = ChangeSettingsTool(access: setup.access(pool: .empty))
-        let on = await tool.run(arguments: ["area": "experiments", "change": ["experiment": "scripts", "on": true]], context: context(asked: asked))
-        #expect(Experiment.scripts.isOn(setup.defaults))
-        #expect(on.contains("next launch"))
-        #expect(asked.requests.first?.text.contains("Turn on the experiment “Scripts that call tools”") == true)
-        let off = await tool.run(arguments: ["area": "experiments", "change": ["experiment": "scripts", "on": false]], context: context())
+        let on = await tool.run(arguments: ["area": "experiments", "change": ["experiment": "launcherWithStackedPanels", "on": true]], context: context(asked: asked))
+        #expect(Experiment.launcherWithStackedPanels.isOn(setup.defaults))
+        #expect(on.contains("Takes effect: Now."))
+        #expect(asked.requests.first?.text.contains("Turn on the experiment “Launcher with a bar and stacked panels”") == true)
+        let again = await tool.run(arguments: ["area": "experiments", "change": ["experiment": "launcherWithStackedPanels", "on": true]], context: context(asked: asked))
+        #expect(again.contains("already on"))
+        #expect(asked.requests.count == 1)
+        let off = await tool.run(arguments: ["area": "experiments", "change": ["experiment": "launcherWithStackedPanels", "on": false]], context: context())
         #expect(off.contains("Turned off"))
-        #expect(!Experiment.scripts.isOn(setup.defaults))
+        #expect(!Experiment.launcherWithStackedPanels.isOn(setup.defaults))
         let unknown = await tool.run(arguments: ["area": "experiments", "change": ["experiment": "darkMode", "on": true]], context: context())
-        #expect(unknown.hasPrefix("Error:") && unknown.contains("queueMessagesWhileRunning") && unknown.contains("settingsTools"))
+        #expect(unknown.hasPrefix("Error:") && unknown.contains("launcherWithStackedPanels"))
     }
 
     @Test func throughUseToolTheCardIsOnTheUseToolRowAndItsRowReadsAsTheChange() async throws {
         let setup = try Setup()
         let group = SettingsToolGroup.make(access: setup.access(pool: .empty))
         let use = UseToolTool(groups: [group])
-        let arguments: JSONValue = ["group": "settings", "name": "change_settings", "arguments": ["area": "experiments", "change": ["experiment": "scripts", "on": true]]]
-        #expect(use.summary(arguments: arguments) == "Settings turn on the experiment Scripts that call tools")
+        let arguments: JSONValue = ["group": "settings", "name": "change_settings", "arguments": ["area": "experiments", "change": ["experiment": "launcherWithStackedPanels", "on": true]]]
+        #expect(use.summary(arguments: arguments) == "Settings turn on the experiment Launcher with a bar and stacked panels")
         let asked = Asked()
         _ = await use.run(arguments: arguments, context: context(asked: asked, callID: "call_use"))
         #expect(asked.requests.map(\.callID) == ["call_use"])
-        #expect(Experiment.scripts.isOn(setup.defaults))
+        #expect(Experiment.launcherWithStackedPanels.isOn(setup.defaults))
         #expect(ChangeSettingsTool(access: setup.access(pool: .empty)).goAhead == .always)
     }
 }

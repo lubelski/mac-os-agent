@@ -202,45 +202,13 @@ private final class QuickActionSavingProvider: ModelProvider, @unchecked Sendabl
     }
 }
 
-/// Renders the instant row offering a quick action, and the Quick Actions section of Settings,
-/// offscreen for a pull request when screen capture is not available. Run with
+/// Renders the Quick Actions section of Settings, offscreen for a pull request when screen capture is not available. Run with
 /// MAC_OS_AGENT_RENDER_QUICK_ACTIONS set to a folder. The Liquid Glass is drawn as its fallback fill.
 @MainActor
 @Suite(.enabled(if: ProcessInfo.processInfo.environment["MAC_OS_AGENT_RENDER_QUICK_ACTIONS"] != nil))
 struct QuickActionRenders {
     private var out: URL {
         URL(filePath: ProcessInfo.processInfo.environment["MAC_OS_AGENT_RENDER_QUICK_ACTIONS"]!, directoryHint: .isDirectory)
-    }
-
-    @Test func rendersTheRowOfferingAnAction() throws {
-        try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
-        for name in ["instant-action", "instant-action-beside-apps"] {
-            let session = try #require(InstantActionPreview.session(named: name))
-            for (themeID, scheme) in [("glass", ColorScheme.light), ("glass", .dark)] {
-                let theme = try #require(BuiltInThemes.all.first { $0.id == themeID }?.theme)
-                let palette = PanelPalette(theme: theme, dark: scheme == .dark, allowsGlass: false)
-                let view = VStack(spacing: 0) {
-                    InstantActionRow(actions: session.instantActions)
-                    PanelDivider()
-                    HStack(spacing: 10) {
-                        InputMark(target: nil)
-                        Text(verbatim: session.draft).font(.system(size: 15))
-                        Spacer()
-                    }
-                    .padding(.horizontal, 16).padding(.vertical, 12)
-                }
-                .frame(width: 640)
-                .foregroundStyle(palette.primary)
-                .background(palette.fallbackFill)
-                .environment(\.panelPalette, palette)
-                .environment(\.colorScheme, scheme)
-                let renderer = ImageRenderer(content: view)
-                renderer.scale = 2
-                let image = try #require(renderer.nsImage)
-                let data = try #require(NSBitmapImageRep(data: image.tiffRepresentation!)?.representation(using: .png, properties: [:]))
-                try data.write(to: out.appending(path: "\(name)-\(scheme == .dark ? "dark" : "light").png"))
-            }
-        }
     }
 
     @Test func rendersTheActionsSection() throws {

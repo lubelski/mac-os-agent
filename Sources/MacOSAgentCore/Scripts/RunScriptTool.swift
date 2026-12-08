@@ -4,8 +4,7 @@ import Foundation
 /// the script outputs reaches the model. A script can chain calls, such as looking something
 /// up and then acting on it, and cut a long result down, in one step.
 ///
-/// It is the scripts experiment, in the tool list only when that switch was on at launch. It
-/// goes last, after the MCP tools, so every other tool keeps its place.
+/// It goes last in the tool list, after the MCP tools, so every other tool keeps its place.
 ///
 /// The script never asks for a go-ahead of its own. Each call it makes runs through the called
 /// tool's own `run`, with the same `confirm`, so it asks exactly when a direct call would.

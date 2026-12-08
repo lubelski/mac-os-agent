@@ -246,7 +246,7 @@ import Testing
 
         harness.session.draft = "one\ntwo\nthree"
         let threeLines = await harness.fieldHeight()
-        #expect(abs(threeLines - (InputField.lineHeight * 3 + InputField.verticalInset * 2)) <= 1)
+        #expect(abs(threeLines - (InputField.lineHeight * 3 + InputFieldMetrics.pill.verticalInset * 2)) <= 1)
 
         harness.session.draft = "a trailing new line\n"
         let withTrailingLine = await harness.fieldHeight()
@@ -367,7 +367,7 @@ struct PanelHarness {
             let window = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 500, height: 300), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
             let recorder = recorder, cancelRecorder = cancelRecorder
             window.contentView = NSHostingView(rootView: InputField(
-                text: Bindable(session).draft, placeholder: "Tell your Mac what to do", isEnabled: true, focusRequest: 1,
+                text: Bindable(session).draft, placeholder: "Tell your Mac what to do", focusRequest: 1,
                 onSubmit: { recorder.record(nil) }, onCancel: { cancelRecorder.record(nil) }))
             panel = window
         } else {

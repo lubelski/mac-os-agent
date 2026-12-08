@@ -1,7 +1,7 @@
 import Foundation
 import Synchronization
 
-/// Models served by Ollama on this Mac, behind the local models experiment.
+/// Models served by Ollama on this Mac, listed beside OpenAI's in the model pickers.
 ///
 /// Ollama answers the same Responses API requests the OpenAI provider sends, at
 /// `/v1/responses`, with the same stream events, so a local model goes through
@@ -111,17 +111,6 @@ public final class LocalModelList: Sendable {
 }
 
 extension ModelSetting {
-    /// The model the next reply uses: the setting, unless it names a local model while the
-    /// local models experiment is off, when it is the default OpenAI model. The setting itself
-    /// is kept, so turning the switch back on returns to the local model.
-    public static func effective(_ defaults: UserDefaults = .standard) -> String {
-        let id = current(defaults)
-        if Ollama.modelName(fromID: id) != nil, !Experiment.localModelsThroughOllama.isOn(defaults) {
-            return OpenAIModel.defaultID
-        }
-        return id
-    }
-
     /// A model's name for display, whether it is an OpenAI model, a local one, or neither.
     public static func displayName(id: String) -> String {
         if let name = Ollama.modelName(fromID: id) { return Ollama.displayName(name) }

@@ -197,20 +197,17 @@ private func step(_ tool: String, _ value: String) -> QuickAction.Step {
         let engine = InstantActionEngine(providers: [
             QuickActionInstantActions(actions: actions), ApplicationInstantActions(applications: applications),
         ])
-        for mode in [InstantActionRule.Mode.row, .inField] {
-            for (input, title) in [("dar", "Dark mode"), ("dark", "Dark mode"), ("Dark", "Dark mode"), ("ligh", "Light mode"),
-                                   ("light", "Light mode"), ("run dark", "Dark mode"), ("dark mode", "Dark mode")] {
-                let suggestion = try #require(engine.suggestion(for: input, mode: mode), "\(input) \(mode)")
-                #expect(suggestion.top.title == title, "\(input) \(mode)")
-                if mode == .row, input != "dar" { #expect(suggestion.choices.count == 1, "\(input) is offered alone") }
-            }
-            // The word starts Darkroom export only as letters, and starts the app's name, which
-            // the owner did not choose, so "dark" offers neither.
-            let dark = try #require(engine.suggestion(for: "dark", mode: mode))
-            #expect(!dark.matches.map(\.title).contains("Darkroom export"), "\(mode)")
-            #expect(!dark.matches.map(\.title).contains("Dark Reader"), "\(mode)")
-            #expect(engine.suggestion(for: "find", mode: mode) == nil, "find never offers Finder or Find My (\(mode))")
+        for (input, title) in [("dar", "Dark mode"), ("dark", "Dark mode"), ("Dark", "Dark mode"), ("ligh", "Light mode"),
+                               ("light", "Light mode"), ("run dark", "Dark mode"), ("dark mode", "Dark mode")] {
+            let suggestion = try #require(engine.suggestion(for: input), "\(input)")
+            #expect(suggestion.top.title == title, "\(input)")
         }
+        // The word starts Darkroom export only as letters, and starts the app's name, which
+        // the owner did not choose, so "dark" offers neither.
+        let dark = try #require(engine.suggestion(for: "dark"))
+        #expect(!dark.matches.map(\.title).contains("Darkroom export"))
+        #expect(!dark.matches.map(\.title).contains("Dark Reader"))
+        #expect(engine.suggestion(for: "find") == nil, "find never offers Finder or Find My")
     }
 
     @Test func aLongReadingIsShortened() {

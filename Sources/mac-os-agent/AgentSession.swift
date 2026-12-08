@@ -60,7 +60,6 @@ final class AgentSession {
     private(set) var pendingDiscard: Discard?
     var draft = "" {
         didSet {
-            syncInstantActionMode()
             instantActions.draftChanged(instantActionDraft)
             if draft != oldValue { draftChangedForHint() }
             suggestionListFollowsDraft()
@@ -153,27 +152,21 @@ final class AgentSession {
     @ObservationIgnored var previewFreshStartContent: [String]?
     /// For a preview of the hover controls: shows them all, since a capture has no pointer.
     @ObservationIgnored var previewRevealsControls = false
-    /// For previews and tests: the panel with bars experiment's switch, in place of the
-    /// preferences. See `panelWithBars`.
-    @ObservationIgnored var forcedPanelWithBars: Bool?
-    /// For previews and tests: the queue experiment's switch, in place of the preferences.
-    @ObservationIgnored var forcedQueuesWhileRunning: Bool?
-    /// For a preview of the panel with bars: draws the working row as if the pointer were over it.
+    /// For a preview: draws the working row as if the pointer were over it.
     @ObservationIgnored var previewHoversWorkingRow = false
-    /// For a preview of the panel with bars: draws queued messages as if the pointer were over them.
+    /// For a preview: draws queued messages as if the pointer were over them.
     @ObservationIgnored var previewHoversQueuedMessage = false
-    /// The task links the row above the pill shows, with the panel with bars experiment on: the
-    /// ones `set_links` kept for the current episode. See `TaskLinksRow`.
+    /// The task links the row above the pill shows: the ones `set_links` kept for the current
+    /// episode. See `TaskLinksRow`.
     var taskLinks: [TaskLink] = []
-    /// Where `set_links` keeps them. Nil in the incognito window, and when the experiment was
-    /// off at launch, so the tool is not in the run's list.
+    /// Where `set_links` keeps them. Nil in the incognito window, which has no `set_links`.
     @ObservationIgnored var taskLinkStore: TaskLinkStore?
     /// True after a fresh start in the panel, until the next message starts the episode.
     @ObservationIgnored private var startsNewEpisode = false
-    /// The entries a preview session was made from, so its history can be drawn again when the
-    /// panel with bars switch is forced on after it was made.
+    /// The entries a preview session was made from, so its history can be drawn again when an
+    /// MCP display name changes.
     @ObservationIgnored private var previewEntries: [ThreadEntry]?
-    /// Logging an app the owner opened, with the panel with bars experiment on. A message or a
+    /// Logging an app the owner opened. A message or a
     /// quick action waits for it, so the opening is in the thread before the entry that follows.
     @ObservationIgnored private var openingLog: Task<Void, Never>?
     /// Where the switches in Settings, Behaviors and Experiments are read. Previews and tests
@@ -182,10 +175,9 @@ final class AgentSession {
     /// Up and Down Arrow through the owner's earlier messages in this window.
     @ObservationIgnored private var recall = MessageRecall()
     /// Messages sent while a task ran, waiting for their turn. Held in memory only, one per
-    /// window. An experiment, behind `Experiment.queueMessagesWhileRunning`.
+    /// window.
     private(set) var queue = MessageQueue()
-    /// The list under the text field, with the suggestions-in-the-field experiment on. See
-    /// `SuggestionListState`.
+    /// The match card's list. See `SuggestionListState`.
     @ObservationIgnored let suggestionList = SuggestionListState()
     /// True while Up and Down Arrow are moving through the owner's earlier messages.
     var isRecallingMessage: Bool { recall.isRecalling }
@@ -236,7 +228,7 @@ final class AgentSession {
     /// Draws the rows again from the thread, now or once the running task is done.
     private func displayNamesDidChange() {
         namesChangedSinceDrawn = true
-        followPanelWithBarsSwitch()
+        redrawIfNamesChanged()
     }
 
     /// An incognito window's session. It starts a conversation at once.
@@ -272,7 +264,7 @@ final class AgentSession {
             transcript.beginEpisode(at: previewEntries.first?.date ?? Date())
             for entry in previewEntries { transcript.apply(entry) }
         } else {
-            transcript = Transcript(entries: previewEntries, summaries: summaries)
+            transcript = Transcript(entries: previewEntries, summaries: summaries, showsLines: true)
             self.previewEntries = previewEntries
             previewSummaries = summaries
         }
@@ -310,7 +302,7 @@ final class AgentSession {
     func start() async {
         if let loop, kind == .kept {
             transcript = Transcript(
-                entries: await loop.thread.entries, summaries: Self.rowSummaries(loop.tools, savedNames: mcpSettings), showsLines: panelWithBars)
+                entries: await loop.thread.entries, summaries: Self.rowSummaries(loop.tools, savedNames: mcpSettings), showsLines: true)
             reloadTaskLinks()
         }
         if let authenticator {
@@ -329,38 +321,37 @@ final class AgentSession {
         if let loop, kind == .kept, !isRunning {
             Task { await loop.warm() }
         }
-        followPanelWithBarsSwitch()
+        redrawIfNamesChanged()
         focusRequest += 1
         instantActions.refresh()
         skillCommands?.reload()
         refreshEpisode()
     }
 
-    /// Draws the main panel's history again when the panel with bars switch changed since it was
-    /// drawn, since the switch decides whether a quick action's run and an opened app read as
-    /// one line, or when an MCP display name changed, since a call's row reads by it. A fresh
-    /// page stays fresh. Nothing in the thread changes. While a task runs, it waits for the next
-    /// time the panel comes up.
-    func followPanelWithBarsSwitch() {
-        let wanted = panelWithBars
-        guard kind == .kept, transcript.showsLines != wanted || namesChangedSinceDrawn, !isRunning else { return }
+    /// Draws the main panel's history again when an MCP display name changed since it was
+    /// drawn, since a call's row reads by it. A fresh page stays fresh. Nothing in the thread
+    /// changes. While a task runs, it waits for the next time the panel comes up.
+    func redrawIfNamesChanged() {
+        guard kind == .kept, namesChangedSinceDrawn, !isRunning else { return }
         if let previewEntries {
             namesChangedSinceDrawn = false
-            redraw(previewEntries, summaries: previewSummaries, showsLines: wanted)
+            redraw(previewEntries, summaries: previewSummaries)
             return
         }
         guard let loop else { return }
         Task {
             let entries = await loop.thread.entries
-            guard !isRunning, transcript.showsLines != panelWithBars || namesChangedSinceDrawn else { return }
+            guard !isRunning, namesChangedSinceDrawn else { return }
             namesChangedSinceDrawn = false
-            redraw(entries, summaries: Self.rowSummaries(loop.tools, savedNames: mcpSettings), showsLines: panelWithBars)
+            redraw(entries, summaries: Self.rowSummaries(loop.tools, savedNames: mcpSettings))
         }
     }
 
-    private func redraw(_ entries: [ThreadEntry], summaries: ToolCallSummaries, showsLines: Bool) {
+    /// The main panel's rows: what the owner did without a message, a quick action's run or an
+    /// app opened, is one line each.
+    private func redraw(_ entries: [ThreadEntry], summaries: ToolCallSummaries) {
         let fresh = transcript.hasPendingEpisode
-        transcript = Transcript(entries: entries, summaries: summaries, showsLines: showsLines)
+        transcript = Transcript(entries: entries, summaries: summaries, showsLines: true)
         if fresh { transcript.beginEpisode(at: clock()) }
     }
 
@@ -446,18 +437,18 @@ final class AgentSession {
         return true
     }
 
-    /// Escape's first step: the list under the text field when it is open, then an instant
+    /// Escape's first step: the match card when it is open, then an instant
     /// action suggestion or the command list, whichever is showing. A slash rules out a
     /// suggestion, so at most one of them is.
     func dismissSuggestionOrHint() -> Bool {
         // The match card opens by itself, so closing it alone would bring it straight back.
         // Escape dismisses the suggestion too, which keeps it away while the owner types on.
-        if panelWithBars, suggestionList.isOpen {
+        if suggestionList.isOpen {
             closeSuggestionList()
             _ = instantActions.dismiss()
             return true
         }
-        return closeSuggestionList() || instantActions.dismiss() || dismissHint()
+        return instantActions.dismiss() || dismissHint()
     }
 
     private func beginFreshEpisode() {
@@ -556,14 +547,11 @@ final class AgentSession {
     /// Return. Takes the instant action the row offers when there is one, and otherwise sends
     /// the text to the agent.
     func submit() {
-        guard !isRunning || queuesWhileRunning else { return }
         // With an image attached, Return sends to the agent and takes no instant action.
         if !attachments.isEmpty {
             submitToAgent()
             return
         }
-        // The switch may have changed in Settings since the last keystroke.
-        syncInstantActionMode()
         // With the list under the field open, Return acts on its highlighted row.
         if submitFromSuggestionList() { return }
         // While a task runs, what the app does itself, an instant action or one of its own
@@ -587,10 +575,9 @@ final class AgentSession {
     }
 
     /// An instant action, such as opening an app. Nothing is sent to the model, so the episode's
-    /// request, and its prompt cache, stay as they were. With the panel with bars experiment on,
-    /// the main panel logs the opening in the thread, where it shows as a line and joins the next
-    /// request of its episode. With it off nothing is written. The main panel hides the normal way. The incognito window stays, since hiding it is
-    /// closing it. If the action fails, the window comes back with the text and a line saying
+    /// request, and its prompt cache, stay as they were. The main panel logs the opening in the
+    /// thread, where it shows as a line and joins the next request of its episode. The main
+    /// panel hides the normal way. The incognito window stays, since hiding it is closing it. If the action fails, the window comes back with the text and a line saying
     /// why, which is shown only and never kept.
     func perform(_ candidate: InstantActionCandidate) {
         if case .quickAction(let id) = candidate.target {
@@ -619,11 +606,10 @@ final class AgentSession {
         }
     }
 
-    /// Logs an app the owner opened, with the panel with bars experiment on, in the main panel
-    /// only: the incognito window writes nothing. Nothing is sent to the model. An opening that
+    /// Logs an app the owner opened, in the main panel only: the incognito window writes nothing. Nothing is sent to the model. An opening that
     /// lands while a task runs is not logged, since it could fall between a call and its result.
     private func logOpening(_ application: InstalledApplication, in conversation: Int) async {
-        guard kind == .kept, panelWithBars, let loop, !isRunning, conversation == self.conversation else { return }
+        guard kind == .kept, let loop, !isRunning, conversation == self.conversation else { return }
         let startsNew = startsNewEpisode
         startsNewEpisode = false
         let now = clock()
@@ -741,27 +727,20 @@ final class AgentSession {
     }
 
     /// A request from the launcher: shows the panel and sends the text to the agent there, in the
-    /// one conversation. The field's own text stays. While a task runs it is queued with the queue
-    /// experiment on, and otherwise waits in the field when the field is empty, with a line
-    /// saying so.
+    /// one conversation. The field's own text stays. While a task runs it is queued.
     func sendFromLauncher(_ text: String) {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
         showPanel?()
         if isRunning {
-            if queuesWhileRunning {
-                queue.append(text)
-            } else {
-                if draft.isEmpty { draft = text }
-                transcript.appendNotice("The request from the launcher can be sent when the task ends.")
-            }
+            queue.append(text)
             return
         }
         if !send(text), draft.isEmpty { draft = text }
     }
 
     /// Command-Return, and Return when nothing is offered: sends the text to the agent. While a
-    /// task runs with the queue experiment on, the message waits in the queue instead.
+    /// task runs, the message waits in the queue instead.
     func submitToAgent() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         let images = attachments
@@ -776,7 +755,6 @@ final class AgentSession {
             return
         }
         if isRunning {
-            guard queuesWhileRunning else { return }
             queue.append(text, images: images)
             draft = ""
             attachments = []
@@ -864,14 +842,11 @@ final class AgentSession {
 
     /// One of the app's own commands, typed and sent, or from keys, such as Delete twice for
     /// `/new`. Both come here, so they behave the same. While a task runs it is not run and not
-    /// queued: with the queue experiment on a line says it can be used when the task ends, and
-    /// with it off nothing happens, as Return does nothing then. Returns true when it ran.
+    /// queued: a line says it can be used when the task ends. Returns true when it ran.
     @discardableResult
     private func submitCommand(_ command: SlashCommand, typed: String) -> Bool {
         if isRunning {
-            if queuesWhileRunning {
-                transcript.appendNotice("\(typed) can be used when the task ends.")
-            }
+            transcript.appendNotice("\(typed) can be used when the task ends.")
             return false
         }
         perform(command)
@@ -889,10 +864,6 @@ final class AgentSession {
         return true
     }
 
-    /// Whether Return while a task runs queues the message. Read each time, so the switch in
-    /// Settings applies at once.
-    var queuesWhileRunning: Bool { forcedQueuesWhileRunning ?? Experiment.queueMessagesWhileRunning.isOn(preferences) }
-
     /// Sends one message to the agent as its own turn: the field's text, or a queued message.
     /// Returns false when nothing was sent and the text should stay where it was.
     @discardableResult
@@ -900,7 +871,7 @@ final class AgentSession {
         guard !isRunning else { return false }
         // A model known not to read images is not sent them. The text and images stay.
         if !images.isEmpty, imageInputSupported() == false {
-            attachmentNotice = ImageInput.unsupportedMessage(modelID: ModelSetting.effective(preferences))
+            attachmentNotice = ImageInput.unsupportedMessage(modelID: ModelSetting.current(preferences))
             return false
         }
         // A known command is the app's to handle. It is never sent or written down.
@@ -1100,7 +1071,7 @@ final class AgentSession {
             attachments = item.images
             return true
         }
-        guard HarnessBehavior.recallEarlierMessages.isOn(preferences), !isRunning || queuesWhileRunning else { return false }
+        guard HarnessBehavior.recallEarlierMessages.isOn(preferences) else { return false }
         let text = offset < 0
             ? recall.older(current: draft, history: { recallHistory })
             : recall.newer(current: draft)

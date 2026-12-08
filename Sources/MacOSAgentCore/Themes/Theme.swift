@@ -29,7 +29,7 @@ import Foundation
 /// before the key existed reads exactly as before.
 ///
 /// An appearance may also set `field`, a fill and an edge for the text field drawn as a pill in
-/// the band, with the panel with bars and an input pill experiment on. It is optional too.
+/// the band. It is optional too.
 /// Without it the pill is the primary text at 6 percent with an edge at 12 percent. See
 /// `derivedField`.
 ///
@@ -197,7 +197,7 @@ public struct ThemeAppearance: Sendable, Hashable {
     }
 
     /// How strong the bars' fill is when a theme does not set one: the primary text at this
-    /// fraction of its own strength. It is the fill the suggestions experiment's footer had.
+    /// fraction of its own strength.
     public static let derivedBarStrength = 0.03
 
     /// The bars' fill when the theme does not set one: the primary text at 3 percent. Over a

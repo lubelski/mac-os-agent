@@ -5,8 +5,8 @@ import Foundation
 ///
 /// A stack shows a base pane, and each entry of the path opens one more pane over the one
 /// before it. The path holds only item ids, any number of them. It says nothing about what an
-/// id means or where the base is: a Settings section uses it from inside the section today, and
-/// the same path could start with the section's id if the sidebar became the base.
+/// id means or where the base is: Settings' window path starts with the section's id, over the
+/// section list (`SettingsPaneStack`), and an MCP server's tools use one inside the section.
 ///
 /// Depth counts panes above the base: depth 0 is the base alone, and depth 2 is the base with
 /// two panes over it, the second of which is on top.

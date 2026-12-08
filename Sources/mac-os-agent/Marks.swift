@@ -14,8 +14,7 @@ import SwiftUI
 ///   left side, and `└──` below.
 /// - `↑`, `↓`, and `↵` stand in for arrows, as in Pi's footer hints.
 ///
-/// The text field's own mark is the one symbol among them: the SF Symbol `sparkle`, the single
-/// four-pointed star, drawn by `PromptMark`.
+/// The text field's own mark is the app's logo, drawn by `LogoMark`.
 enum Mark {
     static let call = "›"
     static let failed = "✗"
@@ -23,7 +22,7 @@ enum Mark {
     static let lastBranch = "└"
     static let bracketTop = "┌──"
     static let bracketBottom = "└──"
-    /// The SF Symbol the text field starts with: one four-pointed star, not `sparkles`.
+    /// The SF Symbol of `PromptMark`: one four-pointed star, not `sparkles`.
     static let promptSymbol = "sparkle"
     static let up = "↑"
     static let down = "↓"
@@ -36,9 +35,7 @@ enum Mark {
     static let rowColumn: CGFloat = 13
 }
 
-/// The text field's resting mark, the four-pointed sparkle, in the secondary level. The field,
-/// the list's Ask row, and the theme samples in Settings all draw this one view, so every
-/// picture of the field matches the field.
+/// The four-pointed sparkle, in the secondary level. The launcher's field draws it.
 struct PromptMark: View {
     /// The point size of the symbol.
     var size: CGFloat = 13
@@ -170,8 +167,8 @@ struct LogoTriangle: Shape {
     }
 }
 
-/// The mark at the left of the pill with the panel with bars experiment on: the logo, in the
-/// theme's accent. It never changes. It does not become the icon of what Return will act on.
+/// The mark at the left of the pill: the logo, in the theme's accent. The theme samples in
+/// Settings, Appearance draw it too, so every picture of the field matches the field. It never changes. It does not become the icon of what Return will act on.
 struct LogoMark: View {
     /// The triangle's height, its longest extent.
     var size: CGFloat = 12

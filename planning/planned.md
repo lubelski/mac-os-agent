@@ -24,11 +24,11 @@ What is not built yet: proposals waiting for agreement, open questions, and work
     - Whether a spoken app or quick action name may run without Return.
     - Whether the ChatGPT sign-in covers OpenAI's transcription, or it needs an API key.
     - How long a hold is. 0.3 seconds is the starting value.
-- A panel with bars and an input pill: a redesign of the panel's frame and of where matches show. The frame, the working row, the lines in the conversation, the task links, and the match card are built behind a switch in Settings, Experiments (see Experiments in [decided.md](decided.md)). It has a file of its own, [panel-with-input-pill.md](panel-with-input-pill.md), with the mockups, what is settled, and what is open.
+- A panel with bars and an input pill: a redesign of the panel's frame and of where matches show. The frame, the working row, the lines in the conversation, the task links, and the match card are built and are how the panel works (see "The panel's frame" in [decided.md](decided.md)). It has a file of its own, [panel-with-input-pill.md](panel-with-input-pill.md), with the mockups, what is settled, and what is still open.
 - A launcher with a bar and stacked panels: the summon shortcut opens a launcher, apart from the conversation, that opens apps, takes actions on them, and hands a typed request to the agent. Each level is a panel that slides in over the one before. The first slice, for apps, is being built behind a switch in Settings, Experiments. It has a file of its own, [launcher-with-stacked-panels.md](launcher-with-stacked-panels.md), with the mockups, the shape, and what is open.
 - One typed parameter per quick action, such as the 40 in "volume 40": the rest of the typed text, checked against a declared type, filled into one argument. The file has room for it: a top-level `parameters` list, and an argument value of the form `{"$parameter": "level"}`, in a file marked `"format": 2`, which this version lists with a problem instead of running the placeholder as written. A stored call with a parameter is the same piece the agent-built controls idea needs (a slider or field that fills one argument of a fixed call), so the two should share it.
 
-- Settings as one pane stack. The stack won (owner, 2026-11-27: "yes every section. the whole settings app becomes 'oops all sliding panes'", with the stack the default "whenever possible/sensible"). Tools and History are on it. The section list as the stack's base pane is built behind the experiment "Settings as One Stack of Panes" (see Experiments in [decided.md](decided.md)). Next, the other sections move onto it where a stack makes sense: Memory, Skills, Quick Actions, and MCP Servers are lists beside a detail pane today, with only an MCP server's tools opening a pane, as a stack nested inside the section. Then the switch and the fixed sidebar go. A pane never changes what it shows for the window's width (owner, 2026-11-27: "the trick of the panes is that they are a physical metaphor"), and the minimum width stays 440 points.
+- Settings as one pane stack. The stack won (owner, 2026-11-27: "yes every section. the whole settings app becomes 'oops all sliding panes'", with the stack the default "whenever possible/sensible"). Tools and History are on it. The section list as the stack's base pane won too, and the fixed sidebar is gone (see "One stack for the whole window" in [decided.md](decided.md)). Next, the other sections move onto it where a stack makes sense: Memory, Skills, Quick Actions, and MCP Servers are lists beside a detail pane today, cramped over the section list at narrow widths, with only an MCP server's tools opening a pane, as a stack nested inside the section. A pane never changes what it shows for the window's width (owner, 2026-11-27: "the trick of the panes is that they are a physical metaphor"), and the minimum width stays 440 points.
   - Open: how VoiceOver chooses another section while the list is covered. The stack's rule hides a covered pane apart from its "Back to" button.
 - An MCP tool's row in Settings, Tools, marking always allow and always deny, as the list beside a detail did before the stack replaced it. The stack's row shows the hand for any go-ahead but never asking, a tool set to always deny included.
 - Editing a tool in Settings, Tools, on the pane stack: MAC-33. The Figma frames show an Edited badge and Revert.
@@ -39,12 +39,6 @@ What is not built yet: proposals waiting for agreement, open questions, and work
 - Whether the ChatGPT sign-in token covers OpenAI's hosted web search. It is built but has not been tried with a real sign-in. Also unchecked: whether a kept `web_search_call` is accepted when the request no longer offers the tool, such as after a relaunch with web search turned off partway through an episode.
 - Whether a new episode should start with a short summary of the recent ones, and whether the agent should name episodes by topic. For now it starts with nothing from before and searches when it needs to.
 - Whether an experiment that wins may keep the path it replaced as a setting, as Behaviors keeps a switch per habit, or whether the old path is always deleted. The rule in [decided.md](decided.md) under Experiments says deleted, and names this as undecided.
-- What each of the three experiments is asking, what would make it win, and what settles it. Their "Not set" lines are in [decided.md](decided.md) under Experiments.
-- For the suggestions-in-the-field experiment, which is built behind its switch (see Experiments in [decided.md](decided.md)):
-  - Whether the list under the field should open by itself when there are two or more matches, as Alfred does, instead of on Down Arrow.
-  - Whether queued messages should move into the footer instead of the rows above the field.
-  - The panel with bars and an input pill, in [panel-with-input-pill.md](panel-with-input-pill.md), answers those two differently for its own design: its list opens by itself, and its queued messages show in the conversation.
-  - If the experiment wins, the rows above the field go away: the instant action row and the slash command list.
 
 ## Not started
 
@@ -69,7 +63,7 @@ Ideas the owner has raised that nobody has designed or built yet.
 
 ## MCP servers
 
-Agreed with the owner on 2026-11-22, as three slices in this order. The first is built. The third's first stage is built as the settings tools experiment. The rest is not started. All of it is behind the MCP servers switch in Settings, Experiments, including the next two slices.
+Agreed with the owner on 2026-11-22, as three slices in this order. The first is built. The third's first stage is built, as the settings tools. The rest is not started.
 
 ### First slice: the bones
 
@@ -87,7 +81,7 @@ A change to the servers takes effect at the next episode, with no relaunch.
 
 A server costs the prompt a line, not its whole tool list, as a skill does.
 
-- Stage 1 is built, behind the settings tools experiment: the pair `find_tools` and `use_tool`, with one group, `settings`. See "Settings the agent can change" under Experiments in [decided.md](decided.md). The probe on MAC-2 found the model finds and calls grouped tools about as reliably as listed ones, for one or two more steps and far fewer input tokens.
+- Stage 1 is built: the pair `find_tools` and `use_tool`, with one group, `settings`. See "Settings the agent can change" in [decided.md](decided.md). The probe on MAC-2 found the model finds and calls grouped tools about as reliably as listed ones, for one or two more steps and far fewer input tokens.
 - Stage 2 puts each MCP server in a group of its own behind the same pair, listed in the prompt by its name and a line about it. The tool list sent to the model then never changes for MCP, so a server can come and go in the middle of an episode, and many servers do not crowd the prompt.
 - To work out: whether this replaces sending a server's tools directly or is a choice per server, where a server's one line comes from, and how its tools' go-ahead settings show in Settings.
 
@@ -95,6 +89,6 @@ A server costs the prompt a line, not its whole tool list, as a skill does.
 
 - Remote servers over HTTP, with OAuth sign-in and the tokens kept where the app's own sign-in is.
 - Adding and editing a server in Settings instead of the file.
-- The agent adding a server itself. Built, behind the settings tools experiment: `change_settings` adds, removes, and turns servers on and off with the owner's go-ahead. See decided.md. Still to build: a card in Settings for the secret values the agent cannot set.
+- The agent adding a server itself. Built: `change_settings` adds, removes, and turns servers on and off with the owner's go-ahead. See decided.md. Still to build: a card in Settings for the secret values the agent cannot set.
 - MCP tools as steps of a quick action. A step is checked against the built-in tools today.
 - Resources and prompts from a server. Only tools are used.

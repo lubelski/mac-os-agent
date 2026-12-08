@@ -39,7 +39,7 @@ public enum ThreadItem: Sendable, Equatable, Codable {
     /// The thread from before these markers existed has none, and its episodes are derived
     /// from the pauses between entries instead. See `EpisodeTracker`.
     case episodeStart(EpisodeStart)
-    /// An app the owner opened from the instant row, with the panel with bars experiment on.
+    /// An app the owner opened from the instant row, in the main panel.
     /// Nothing was sent when it happened. It joins what the model sees with the next request of
     /// its episode. A build from before it existed skips the line. See `AppOpening`.
     case appOpened(AppOpening)

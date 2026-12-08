@@ -96,8 +96,8 @@ struct ProbeTask: Sendable {
         ProbeTask(id: "configured", prompt: "Do you have the linear MCP configured?") { calls in
             called("read_settings", calls, containing: ["mcp"]) && noShell(calls)
         },
-        ProbeTask(id: "experiment", prompt: "Turn on the scripts experiment in MOA.") { calls in
-            called("change_settings", calls, containing: ["scripts"]) && noShell(calls)
+        ProbeTask(id: "experiment", prompt: "Turn on the launcher experiment in MOA.") { calls in
+            called("change_settings", calls, containing: ["launcherWithStackedPanels"]) && noShell(calls)
         },
         ProbeTask(id: "figma-http", prompt: "Configure the Figma MCP for MOA. Its endpoint is https://mcp.figma.com/mcp") { calls in
             // Decided on MAC-2: a remote server is added through the mcp-remote bridge, which the
@@ -130,7 +130,7 @@ enum Arm: String, CaseIterable, Sendable {
         switch self {
         case .listed: return base
         case .grouped:
-            // The app's own rules for groups, as a run with the settings tools experiment has them.
+            // The app's own rules for groups, as the main panel has them.
             return AgentInstructions.assemble(
                 editable: AgentInstructions.defaultEditable, skills: [], skillsFolder: AgentPaths.skillsFolder,
                 toolGroups: [
@@ -211,7 +211,7 @@ enum SettingsStandIns {
     static let definitions: [ToolDefinition] = {
         let access = AppSettingsAccess(
             serversFile: URL(filePath: NSTemporaryDirectory()).appending(path: "mac-os-agent-probe-no-servers.json"),
-            mcp: .empty, toolsInThisRun: [:], experimentsOnAtLaunch: [])
+            mcp: .empty, toolsInThisRun: [:])
         return [ReadSettingsTool(access: access).definition, ChangeSettingsTool(access: access).definition]
     }()
 
@@ -221,12 +221,8 @@ enum SettingsStandIns {
             if area == "experiments" {
                 return """
                     {"experiments": [
-                      {"key": "queueMessagesWhileRunning", "title": "Queue messages while a task runs", "on": false},
-                      {"key": "suggestionsInFieldAndFooter", "title": "Suggestions in the field", "on": false},
-                      {"key": "mcpServers", "title": "MCP servers", "on": true},
-                      {"key": "panelWithBarsAndInputPill", "title": "Panel with bars", "on": true},
-                      {"key": "scripts", "title": "Scripts that call tools", "on": false}],
-                     "change": {"experiment": "<key>", "on": true}, "takes_effect": "mcpServers and scripts at the next launch, the others now"}
+                      {"key": "launcherWithStackedPanels", "title": "Launcher with a bar and stacked panels", "on": false}],
+                     "change": {"experiment": "<key>", "on": true}, "takes_effect": "now"}
                     """
             }
             return """

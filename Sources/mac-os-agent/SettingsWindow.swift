@@ -4,7 +4,7 @@ import MacOSAgentCore
 import Observation
 import SwiftUI
 
-/// The sections of the Settings window, in sidebar order.
+/// The sections of the Settings window, in the order the section list shows them.
 ///
 /// Debugging is always last. A new section goes above it, with its view in
 /// `SettingsSectionContent`.
@@ -43,11 +43,6 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         }
     }
 
-    /// The sections in the sidebar. MCP Servers shows only with its experiment on.
-    static func visible(mcpServersOn: Bool) -> [SettingsSection] {
-        allCases.filter { $0 != .mcpServers || mcpServersOn }
-    }
-
     var symbolName: String {
         switch self {
         case .general: "gearshape"
@@ -79,44 +74,24 @@ final class SettingsNavigation {
         }
     }
 
-    /// Whether the MCP Servers section is in the sidebar: the MCP servers experiment is on.
-    private(set) var mcpServersOn: Bool
-
-    /// The whole window as one pane stack, with the experiment "Settings as One Stack of Panes"
-    /// on: the section list, the section, and the section's own levels. Kept here so it lasts
-    /// while the window is open. See `SettingsPaneStack` and `SettingsOneStackView`.
+    /// The whole window as one pane stack: the section list, the section, and the section's own
+    /// levels. Kept here so it lasts while the window is open. See `SettingsPaneStack` and
+    /// `SettingsOneStackView`.
     let stack = PaneStackState()
-    /// Set for a preview that asks for one stack, which shows it whatever the preference says.
-    @ObservationIgnored let oneStackOverride: Bool?
 
     /// Called after the section changes, so the window can title itself with it.
     @ObservationIgnored var didChange: ((SettingsSection) -> Void)?
 
     @ObservationIgnored private let defaults: UserDefaults
-    /// Set for a preview that asks for MCP, which shows the section whatever the preference says.
-    @ObservationIgnored private let mcpServersOverride: Bool?
 
-    init(defaults: UserDefaults, mcpServersOverride: Bool? = nil, oneStackOverride: Bool? = nil) {
+    init(defaults: UserDefaults) {
         self.defaults = defaults
-        self.mcpServersOverride = mcpServersOverride
-        self.oneStackOverride = oneStackOverride
-        let mcpServersOn = mcpServersOverride ?? Experiment.mcpServers.isOn(defaults)
-        self.mcpServersOn = mcpServersOn
-        let stored = defaults.string(forKey: Self.key).flatMap(SettingsSection.init(rawValue:))
-        // A remembered section that is hidden now falls back as an unknown one does.
-        section = stored.flatMap { SettingsSection.visible(mcpServersOn: mcpServersOn).contains($0) ? $0 : nil } ?? .general
+        // An unknown remembered section falls back to General.
+        section = defaults.string(forKey: Self.key).flatMap(SettingsSection.init(rawValue:)) ?? .general
         stack.path = SettingsPaneStack.path(section: section.rawValue)
     }
 
-    var sections: [SettingsSection] { SettingsSection.visible(mcpServersOn: mcpServersOn) }
-
-    /// The MCP servers experiment was turned on or off. Turning it off while its section shows
-    /// lands on Experiments, where the switch is.
-    func mcpServersExperimentChanged(_ on: Bool) {
-        guard mcpServersOverride == nil, on != mcpServersOn else { return }
-        mcpServersOn = on
-        if !on, section == .mcpServers { section = .experiments }
-    }
+    var sections: [SettingsSection] { SettingsSection.allCases }
 }
 
 /// What the Settings window shows, one model per section that keeps state.
@@ -137,71 +112,8 @@ struct SettingsModels {
     let updater: AppUpdater
 }
 
-/// The window's content: a sidebar of sections and the selected section beside it. The window's
-/// own title bar spans both and says the section's name.
-struct SettingsRootView: View {
-    /// The sidebar's width. It is fixed: the sidebar cannot be dragged wider or collapsed.
-    static let sidebarWidth: CGFloat = 200
-
-    let models: SettingsModels
-    @Bindable var navigation: SettingsNavigation
-    @AppStorage(Experiment.mcpServers.key) private var mcpServersExperiment = false
-    @AppStorage(Experiment.settingsAsOneStackOfPanes.key) private var oneStackExperiment = false
-
-    var body: some View {
-        Group {
-            if navigation.oneStackOverride ?? oneStackExperiment {
-                SettingsOneStackView(models: models, navigation: navigation)
-            } else {
-                sidebarAndSection
-            }
-        }
-        .onChange(of: mcpServersExperiment) { _, on in navigation.mcpServersExperimentChanged(on) }
-    }
-
-    /// The fixed sidebar beside the selected section, with the one stack experiment off.
-    private var sidebarAndSection: some View {
-        // A plain row rather than a split view, so the sidebar keeps its width: it cannot be
-        // dragged or collapsed, and there is no sidebar button.
-        HStack(spacing: 0) {
-            // A render draws offscreen, where the sidebar's selection material comes out as a
-            // solid block over the row. It selects nothing there and draws the highlight itself,
-            // as meeting-agenda-clock does. See `PreviewRender`.
-            List(selection: Binding<SettingsSection?>(
-                get: { PreviewRender.isRendering ? nil : navigation.section },
-                set: { if let section = $0 { navigation.section = section } }
-            )) {
-                ForEach(navigation.sections) { section in
-                    // The sidebar draws the selected row's title in a heavier weight, which widens
-                    // it. A weight set on the title's own Text overrides that, so the row keeps
-                    // one weight across hover and selection. On the Label it has no effect.
-                    Label {
-                        Text(section.title).fontWeight(.regular)
-                    } icon: {
-                        Image(systemName: section.symbolName)
-                    }
-                    .tag(section)
-                    .listRowBackground(
-                        PreviewRender.isRendering && navigation.section == section
-                            ? RoundedRectangle(cornerRadius: 8)
-                                .fill(Color(nsColor: .unemphasizedSelectedContentBackgroundColor))
-                                .padding(.horizontal, 10)
-                            : nil)
-                }
-            }
-            .listStyle(.sidebar)
-            .frame(width: Self.sidebarWidth)
-            Divider()
-            // A minimum of zero keeps a section's ideal size, such as a long line in the
-            // instructions editor, from pushing the window or the sidebar around.
-            SettingsSectionContent(section: navigation.section, models: models)
-                .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
-        }
-    }
-}
-
-/// A section's view, beside the fixed sidebar, or as the pane over the section list with one
-/// stack.
+/// A section's view, as the pane over the section list. Tools and History are stacks of their
+/// own levels, which `SettingsOneStackView` draws, so they have none here.
 struct SettingsSectionContent: View {
     let section: SettingsSection
     let models: SettingsModels
@@ -221,12 +133,10 @@ struct SettingsSectionContent: View {
             SkillsSettingsView(model: models.skills)
         case .quickActions:
             QuickActionsSettingsView(model: models.quickActions)
-        case .tools:
-            ToolsSettingsView(model: models.tools)
+        case .tools, .history:
+            EmptyView()
         case .mcpServers:
             MCPServersSettingsView(model: models.mcpServers, tools: models.tools)
-        case .history:
-            HistorySettingsView(model: models.history)
         case .behaviors:
             BehaviorsSettingsView()
         case .experiments:
@@ -237,15 +147,16 @@ struct SettingsSectionContent: View {
     }
 }
 
-/// The Settings window: a SwiftUI split view with a sidebar, hosted in an AppKit window. The
-/// app has no SwiftUI `App`, so it cannot use the `Settings` scene.
+/// The Settings window: one SwiftUI pane stack, the section list under the chosen section,
+/// hosted in an AppKit window. The app has no SwiftUI `App`, so it cannot use the `Settings`
+/// scene.
 ///
 /// The window keeps one size whichever section is showing. The owner can resize it, and its
 /// size and position are remembered.
 @MainActor
 final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     static let defaultSize = NSSize(width: 900, height: 620)
-    /// As narrow as the summon panel can be, sidebar included, so the two windows share one
+    /// As narrow as the summon panel can be, so the two windows share one
     /// minimum width. The width is the panel's, read from `SummonPanel.minimumSize`.
     static let minimumSize = NSSize(width: SummonPanel.minimumSize.width, height: 480)
     static let frameName = "SettingsWindow"
@@ -262,15 +173,14 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         summonTrigger: SummonTriggerController, defaults: UserDefaults = .standard, remembersFrame: Bool = true,
         privacyAccess: any PrivacyAccessGate = EventKitStore.shared,
         quickActions: QuickActionLibrary = QuickActionLibrary(),
-        mcp: MCPServerPool = .empty, mcpServersOverride: Bool? = nil, oneStackOverride: Bool? = nil,
+        mcp: MCPServerPool = .empty,
         webSearch: WebSearchContext = WebSearchContext(launched: .off, key: nil),
         updater: AppUpdater = .unavailable()
     ) {
         models = SettingsModels(
             session: session,
             shortcut: ShortcutRecorderModel(controller: summonTrigger),
-            navigation: SettingsNavigation(
-                defaults: defaults, mcpServersOverride: mcpServersOverride, oneStackOverride: oneStackOverride),
+            navigation: SettingsNavigation(defaults: defaults),
             instructions: InstructionsSettingsModel(prompt: prompt),
             memory: MemorySettingsModel(prompt: prompt),
             skills: SkillsSettingsModel(library: prompt.skills),
@@ -285,7 +195,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
             webSearch: WebSearchSettingsModel(context: webSearch),
             updater: updater)
 
-        let root = SettingsRootView(models: models, navigation: models.navigation)
+        let root = SettingsOneStackView(models: models, navigation: models.navigation)
             .defaultAppStorage(defaults)
         let hosting = NSHostingController(rootView: root)
         // The window keeps its own size, so switching sections never resizes it.
@@ -297,7 +207,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
             contentRect: NSRect(origin: .zero, size: Self.defaultSize),
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered, defer: false)
-        // A title bar across the whole window, above the sidebar and the section, with a hairline
+        // A title bar across the whole window, above the stack, with a hairline
         // under it. The content starts below it. The system draws a window's own title at the
         // leading edge, so the title is hidden and the toolbar's one centered item says it.
         window.titleVisibility = .hidden
@@ -421,9 +331,6 @@ final class SettingsTitleBar: NSObject, NSToolbarDelegate {
 /// shows it, and `--preview-item <name>` selects a skill or tool in that section.
 @MainActor
 enum SettingsPreview {
-    /// The tools of the settings tools experiment, any of which `--preview-item` can select.
-    static let settingsToolNames: Set = [FindToolsTool.name, UseToolTool.name, ReadSettingsTool.name, ChangeSettingsTool.name]
-
     private static var controller: SettingsWindowController?
 
     static func show(_ section: SettingsSection, item: String?) {
@@ -448,9 +355,8 @@ enum SettingsPreview {
         let hotKey = StandInHotKey()
         let summonTrigger = SettingsPreview.summonTrigger(hotKey: hotKey, defaults: defaults, state: section == .general ? item : nil)
         let webSearch = SettingsPreview.webSearch(defaults: defaults, state: section == .general ? item : nil)
-        // A preview of MCP Servers, or of an MCP tool, asks for MCP, so it shows as if the
-        // experiment were on without reading or writing its preference. Other previews follow
-        // the preview's own preferences, where it is off.
+        // A preview of MCP Servers, or of an MCP tool, has the stand-in servers. Other previews
+        // have none.
         // A Tools item is dot-separated words, any of which may name a tool.
         let toolWords = section == .tools ? Set((item ?? "").split(separator: ".").map(String.init)) : []
         let showsMCP = section == .mcpServers || (section == .tools && item?.contains(MCPToolNaming.separator) == true)
@@ -460,21 +366,11 @@ enum SettingsPreview {
             tools: ToolRegistry(
                 builtIn: BuiltInTools.make(
                     skills: prompt.skills, history: history,
-                    // `--preview-item set_links` shows the tool as a run with the panel with bars
-                    // experiment on has it, without reading or writing its preference.
-                    taskLinks: toolWords.contains(SetLinksTool.name) ? SetLinksTool(store: TaskLinkStore(fileURL: URL(filePath: "/dev/null"))) : nil,
-                    // `--preview-item` with a tool of the settings tools experiment, such as
-                    // `use_tool` or `change_settings`, shows the tools as a run with it on has
-                    // them, without reading or writing its preference.
-                    onDemandGroups: !toolWords.isDisjoint(with: SettingsPreview.settingsToolNames)
-                        ? [SettingsToolGroup.make(access: AppSettingsAccess(
-                            serversFile: URL(filePath: "/dev/null"), mcp: mcp, toolsInThisRun: [:], defaults: defaults,
-                            experimentsOnAtLaunch: []))]
-                        : []),
+                    taskLinks: SetLinksTool(store: TaskLinkStore(fileURL: URL(filePath: "/dev/null"))),
+                    onDemandGroups: [SettingsToolGroup.make(access: AppSettingsAccess(
+                        serversFile: URL(filePath: "/dev/null"), mcp: mcp, toolsInThisRun: [:], defaults: defaults))]),
                 additional: mcp.makeTools()
-                // `--preview-item run_script` shows the tool as a run with the scripts
-                // experiment on has it, without reading or writing its preference.
-            ).addingRunScript(toolWords.contains(RunScriptTool.name)),
+            ).addingRunScript(),
             history: history,
             historyImages: historyImages,
             problems: problems,
@@ -487,10 +383,7 @@ enum SettingsPreview {
             secretStorage: SecretStorage.Status(location: .file, reason: .anotherDataFolder, migration: nil),
             modelAccess: modelAccess,
             summonTrigger: summonTrigger, defaults: defaults, remembersFrame: false,
-            privacyAccess: StandInPrivacyAccess(), mcp: mcp, mcpServersOverride: showsMCP ? true : nil,
-            // `--preview-settings-one-stack on` shows Settings as one stack of panes without
-            // reading or writing the experiment's preference.
-            oneStackOverride: showsOneStack() ? true : nil,
+            privacyAccess: StandInPrivacyAccess(), mcp: mcp,
             webSearch: webSearch)
         self.controller = controller
         if section == .general, let item {
@@ -511,7 +404,7 @@ enum SettingsPreview {
             controller.models.debugging.scrollTarget = item == "gateway" ? "sign-in" : item
             // `--preview-item messages` in Appearance scrolls to the message layout.
             if section == .appearance { ThemeModel.shared.previewScrollTarget = item }
-            // `--preview-item firstClickActsOnPanel` in Experiments scrolls to that switch.
+            // `--preview-item launcherWithStackedPanels` in Experiments scrolls to that switch.
             if section == .experiments { ExperimentsSettingsView.previewScrollTarget = item }
         }
         controller.models.debugging.reload()
@@ -541,17 +434,6 @@ enum SettingsPreview {
         let value = arguments[index + 1]
         let width = value == "minimum" ? SettingsWindowController.minimumSize.width : Double(value).map { CGFloat($0) }
         return width.map { max($0, SettingsWindowController.minimumSize.width) }
-    }
-
-    /// `--preview-settings-one-stack on` shows Settings as one stack of panes, as with the
-    /// experiment "Settings as One Stack of Panes" on, without reading or writing its preference.
-    /// Without it, a preview follows the preview's own preferences, where it is off.
-    static let oneStackArgument = "--preview-settings-one-stack"
-
-    private static func showsOneStack() -> Bool {
-        let arguments = CommandLine.arguments
-        guard let index = arguments.firstIndex(of: oneStackArgument), index + 1 < arguments.count else { return false }
-        return arguments[index + 1] == "on"
     }
 
     /// A first word that older preview commands put before a pane stack's words, from when the
@@ -787,7 +669,7 @@ enum SettingsPreview {
                     try? await store.append(.assistantMessage(.init(text: reply, provider: "openai", model: "gpt-6-luna")), date: tick())
                 }
                 // Between the battery and the receipts: an episode that is only apps opened
-                // from the instant row, as the panel with bars experiment logs them.
+                // from the instant row, as the main panel logs them.
                 if minutesAgo == 95 {
                     var clock = now.addingTimeInterval(-50 * 60)
                     try? await store.append(.episodeStart(.init(reason: .timeout)), date: clock)

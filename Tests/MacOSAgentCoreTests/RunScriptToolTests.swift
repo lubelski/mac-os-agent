@@ -204,16 +204,9 @@ import Testing
 
     // MARK: The tool list
 
-    @Test func offTheListIsUnchanged() {
-        let registry = ToolRegistry(builtIn: BuiltInTools.make())
-        let names = registry.addingRunScript(false).definitions.map(\.name)
-        #expect(names == BuiltInTools.names)
-        #expect(registry.addingRunScript(false).definitions == registry.definitions)
-    }
-
-    @Test func onItGoesLastAndCanCallEveryOtherTool() {
+    @Test func itGoesLastAndCanCallEveryOtherTool() {
         let mcp = StandInTool(name: "zebra__look_up") { _, _ in "" }
-        let registry = ToolRegistry(builtIn: BuiltInTools.make(), additional: [mcp]).addingRunScript(true)
+        let registry = ToolRegistry(builtIn: BuiltInTools.make(), additional: [mcp]).addingRunScript()
         let names = registry.definitions.map(\.name)
         #expect(names == BuiltInTools.names + ["zebra__look_up", RunScriptTool.name])
         let tool = registry.tools.last as? RunScriptTool
@@ -222,10 +215,5 @@ import Testing
 
     @Test func theIncognitoWindowHasNoScripts() {
         #expect(!BuiltInTools.makeIncognito().map(\.definition.name).contains(RunScriptTool.name))
-    }
-
-    @Test func theExperimentIsOffByDefault() {
-        let defaults = UserDefaults(suiteName: "run-script-tests-\(UUID().uuidString)")!
-        #expect(!Experiment.scripts.isOn(defaults))
     }
 }

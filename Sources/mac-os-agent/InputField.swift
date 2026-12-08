@@ -18,7 +18,6 @@ import SwiftUI
 struct InputField: NSViewRepresentable {
     @Binding var text: String
     var placeholder: String
-    var isEnabled: Bool
     /// Each new value moves keyboard focus into the field.
     var focusRequest: Int
     var onSubmit: () -> Void
@@ -53,23 +52,21 @@ struct InputField: NSViewRepresentable {
     /// it stops. While it composes, the field's text holds what is being composed, such as the
     /// Latin letters a pinyin or romaji input method shows, which are not yet what was typed.
     var onComposingChange: (Bool) -> Void = { _ in }
-    /// Gray text after the insertion point, from the suggestions-in-the-field experiment. It is
-    /// drawn only, never part of the text. See `InputTextView.inlineCompletion`.
+    /// Gray text after the insertion point, completing what Return will act on. It is drawn
+    /// only, never part of the text. See `InputTextView.inlineCompletion`.
     var inlineCompletion: InlineCompletion? = nil
-    /// The font and the height of one line's row: `.standard`, or `.pill` with the panel with
-    /// bars experiment on.
-    var metrics: InputFieldMetrics = .standard
+    /// The font and the height of one line's row.
+    var metrics: InputFieldMetrics = .pill
     /// A paste or a drop that carries images, by `ImagePaste`'s rule: attaches them and returns
     /// true. Text is still pasted as text. Nil leaves pasting as the text view does it.
     var onAttachImages: (([ImagePaste.Source]) -> Bool)? = nil
 
-    static let font = InputFieldMetrics.standard.font
+    static let font = InputFieldMetrics.pill.font
     static let maximumLines = 8
-    /// The height of one line of text, and so of the field when it holds one line.
-    static let lineHeight = InputFieldMetrics.standard.lineHeight
-    /// The space above and below the text, so a single line sits centered in a row this tall.
-    static let rowHeight = InputFieldMetrics.standard.rowHeight
-    static let verticalInset = InputFieldMetrics.standard.verticalInset
+    /// The height of one line of text.
+    static let lineHeight = InputFieldMetrics.pill.lineHeight
+    /// The height of the field when it holds one line.
+    static let rowHeight = InputFieldMetrics.pill.rowHeight
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -130,8 +127,7 @@ struct InputField: NSViewRepresentable {
             // serves only this field.
             textView.undoManager?.removeAllActions()
         }
-        textView.isEditable = isEnabled
-        // The panel with bars switch changes the font and the row while the field is up.
+        // The metrics a caller gives, such as a test's, can differ from the text view's own.
         if textView.font != metrics.font {
             textView.font = metrics.font
             textView.typingAttributes[.font] = metrics.font
@@ -139,7 +135,7 @@ struct InputField: NSViewRepresentable {
         }
         // The theme's text colors, and its accent for the cursor.
         let palette = context.environment.panelPalette
-        let color = isEnabled ? palette.primaryNSColor : palette.secondaryNSColor
+        let color = palette.primaryNSColor
         if textView.textColor != color {
             textView.textColor = color
             textView.typingAttributes[.foregroundColor] = color
@@ -170,7 +166,7 @@ struct InputField: NSViewRepresentable {
 
     /// The field's height for its text at this width: one line at least, `maximumLines` at most.
     static func height(of textView: NSTextView, width: CGFloat) -> CGFloat {
-        InputFieldMetrics.standard.height(of: textView, width: width)
+        InputFieldMetrics.pill.height(of: textView, width: width)
     }
 
     @MainActor
@@ -733,10 +729,7 @@ struct InputFieldMetrics: Equatable, @unchecked Sendable {
     /// The field's height with one line of text.
     let rowHeight: CGFloat
 
-    /// The panel's field as it has always been: 15 point text in a 28 point row.
-    static let standard = InputFieldMetrics(font: .systemFont(ofSize: 15), rowHeight: 28)
-    /// The pill in the panel with bars: 14 point text, close to the 13 of a message, in a row
-    /// as tall as the pill.
+    /// The pill: 14 point text, close to the 13 of a message, in a row as tall as the pill.
     static let pill = InputFieldMetrics(font: .systemFont(ofSize: 14), rowHeight: PanelFrame.pillHeight)
 
     /// The height of one line of text.

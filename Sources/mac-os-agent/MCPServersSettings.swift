@@ -21,8 +21,7 @@ final class MCPServersSettingsModel {
     var errorMessage: String?
     /// A tool chosen in the Tools tab slides in over the server's detail: `[]` or `[tool]`, by
     /// the tool's name as the model calls it. Closed when another server is chosen or the tab
-    /// changes. It does not wait on the pane stack experiment, so a tool can always be renamed
-    /// (owner, 2026-11-27).
+    /// changes, so a tool can always be renamed (owner, 2026-11-27).
     let toolStack = PaneStackState()
     /// Changes when a display name does, so the views read the store again.
     private(set) var namesRevision = 0
@@ -414,8 +413,7 @@ struct MCPServerDetailView: View {
 }
 
 /// A server's detail with its tools' panes: a tool chosen in the Tools tab slides in over the
-/// detail, leaving the start of the tools' names showing. Always on, unlike Tools and History,
-/// whose stacks wait on the pane stack experiment, since a tool's display name is set in its
+/// detail, leaving the start of the tools' names showing. A tool's display name is set in its
 /// pane. See `PaneStackView`.
 struct MCPServerPaneStack: View {
     /// How much of the server's detail shows beside a tool's pane: the start of the tools' names.

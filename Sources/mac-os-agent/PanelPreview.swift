@@ -12,7 +12,7 @@ enum PanelPreview {
         "empty", "running", "confirmation", "finished", "history", "draft", "multiline-draft",
         "fresh-start", "scrollback", "command-hint", "tool-states", "first-message", "streaming",
         "fresh-start-slot", "markdown", "markdown-streaming", "markdown-code-streaming", "controls", "links",
-    ] + goAheadStates + incognitoStates + inspectorStates + InstantActionPreview.names + FooterPreview.names
+    ] + goAheadStates + incognitoStates + inspectorStates + InstantActionPreview.names
         + PanelWithBarsPreview.names + ImagePreview.names + MCPToolsPreview.names
 
     /// The states shown in the incognito window rather than the main panel. `incognito-beside`
@@ -23,7 +23,7 @@ enum PanelPreview {
 
     /// Which window a state is shown in.
     static func role(named name: String) -> SummonPanel.Role {
-        incognitoStates.contains(name) || name == "footer-incognito" ? .incognito : .main
+        incognitoStates.contains(name) ? .incognito : .main
     }
 
     /// The go-ahead card for each tool that asks, beside the shell tool's `confirmation`.
@@ -82,7 +82,6 @@ enum PanelPreview {
     static func session(named name: String) -> AgentSession? {
         if inspectorStates.contains(name) { return inspectorSession() }
         if let session = InstantActionPreview.session(named: name) { return session }
-        if let session = FooterPreview.session(named: name) { return session }
         if let session = PanelWithBarsPreview.session(named: name) { return session }
         if let session = ImagePreview.session(named: name) { return session }
         if let session = MCPToolsPreview.session(named: name) { return session }
@@ -387,7 +386,7 @@ enum PanelPreview {
             mcpRequest.displayNames = MCPToolsPreview.displayNames(of: "tasks__create_task")
             request = mcpRequest
         case "confirmation-settings-server":
-            // The settings tools experiment: adding a remote server through the mcp-remote bridge.
+            // The settings tools: adding a remote server through the mcp-remote bridge.
             thread.user("set up the figma mcp for moa, its endpoint is https://mcp.figma.com/mcp", minutesAgo: 1)
             let arguments: JSONValue = ["group": "settings", "name": "change_settings", "arguments": [
                 "area": "mcp_servers",
@@ -403,15 +402,15 @@ enum PanelPreview {
                 ]),
                 reason: "adds a program MOA starts, whose tools the agent can call")
         case "confirmation-settings-experiment":
-            thread.user("turn on the scripts experiment", minutesAgo: 1)
+            thread.user("turn on the launcher experiment", minutesAgo: 1)
             let arguments: JSONValue = ["group": "settings", "name": "change_settings", "arguments": [
-                "area": "experiments", "change": ["experiment": "scripts", "on": true],
+                "area": "experiments", "change": ["experiment": "launcherWithStackedPanels", "on": true],
             ]]
             thread.call(callID, name: UseToolTool.name, arguments: arguments, output: nil, details: nil)
             request = ConfirmationRequest(
                 callID: callID, kind: .settingsChange,
-                body: .setting(change: "Turn on the experiment “\(Experiment.scripts.title)”", notes: [
-                    "Takes effect: \(Experiment.scripts.whenAChangeTakesEffect)",
+                body: .setting(change: "Turn on the experiment “\(Experiment.launcherWithStackedPanels.title)”", notes: [
+                    "Takes effect: \(Experiment.launcherWithStackedPanels.whenAChangeTakesEffect)",
                 ]),
                 reason: "changes how MOA works")
         default:
@@ -426,7 +425,7 @@ enum PanelPreview {
     }
 
     /// Builds stand-in thread entries with send times relative to now.
-    /// `run_script`, the scripts experiment: a script that reads the reminders, then deletes
+    /// `run_script`: a script that reads the reminders, then deletes
     /// the finished ones. `script-running` while it runs, `script-confirmation` with the delete
     /// waiting for a go-ahead the script asked for, and `script-finished` with its result.
     static func scriptSession(named name: String) -> AgentSession {

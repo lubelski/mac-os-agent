@@ -4,65 +4,19 @@ import SwiftUI
 import Testing
 @testable import mac_os_agent
 
-/// The panel with bars and an input pill, first slice: the switch, the status line, the pill's
-/// measures, the mark, and the radii. See `PanelFrame`.
+/// The panel's frame: the pill's measures, the mark, and the radii. See `PanelFrame`.
 @MainActor
 @Suite struct PanelWithBarsTests {
     private func suite() throws -> UserDefaults {
         try #require(UserDefaults(suiteName: "mac-os-agent-panel-with-bars-\(UUID().uuidString)"))
     }
 
-    /// Off by default, and with it off nothing about the window changes: the suggestions
-    /// experiment follows its own switch, and the panel keeps its radius.
-    @Test func itIsOffByDefaultAndOffChangesNothing() throws {
-        let session = AgentSession(previewEntries: [])
-        session.preferences = try suite()
-        #expect(!session.panelWithBars)
-        #expect(!session.suggestionsInFooter)
-        #expect(PanelFrame.cornerRadius(panelWithBars: false) == PanelShape.cornerRadius)
-        Experiment.suggestionsInFieldAndFooter.set(true, session.preferences)
-        #expect(session.suggestionsInFooter)
-        #expect(!session.panelWithBars)
-    }
-
-    /// On, it turns on the gray completion and the status line whatever the suggestions
-    /// experiment's own switch says.
-    @Test func onItUsesTheSuggestionsMachineryWhateverThatSwitchSays() throws {
-        let session = AgentSession(previewEntries: [])
-        session.preferences = try suite()
-        Experiment.panelWithBarsAndInputPill.set(true, session.preferences)
-        #expect(session.panelWithBars)
-        #expect(session.suggestionsInFooter)
-        session.suggestionList.forcedOn = false
-        #expect(session.suggestionsInFooter)
-
+    /// The gray completion follows what Return will act on.
+    @Test func thePanelCompletesInTheField() throws {
         let preview = try #require(PanelWithBarsPreview.session(named: "bars-typing"))
-        #expect(preview.panelWithBars)
-        #expect(!Experiment.suggestionsInFieldAndFooter.isOn(preview.preferences))
         preview.draft = "chr"
         #expect(preview.returnTarget?.title == "Google Chrome")
         #expect(preview.inlineCompletion != nil)
-    }
-
-    /// The status line leaves out the model's name, which is in the title bar, and Return while
-    /// typing a message reads "↵ send". The footer of the suggestions experiment is as it was.
-    @Test func theStatusLineSaysSendAndLeavesOutTheModel() {
-        func make(_ state: InputFooterContent.State, statusLine: Bool) -> InputFooterContent {
-            .make(state, modelName: "GPT-6 Luna", recallsMessages: true, queuesWhileRunning: false,
-                  statusLine: statusLine)
-        }
-        let typing = make(.typing, statusLine: true)
-        #expect(typing.leading.map(\.text) == ["↵ send", "⇧↵ new line"])
-        #expect(typing.trailing == nil)
-        #expect(make(.idle, statusLine: true).leading.map(\.text) == ["↑ earlier messages", "/ commands"])
-        #expect(make(.idle, statusLine: true).trailing == nil)
-        #expect(make(.running(queuedCount: 0), statusLine: true).leading.map(\.text) == ["⌘. stop"])
-        #expect(make(.running(queuedCount: 0), statusLine: true).trailing == nil)
-        #expect(make(.list(nil), statusLine: true).trailing?.text == "⌘↵ ask the agent")
-
-        let footer = make(.typing, statusLine: false)
-        #expect(footer.leading.map(\.text) == ["↵ ask the agent", "⇧↵ new line"])
-        #expect(footer.trailing?.text == "GPT-6 Luna")
     }
 
     /// The pill is 38 points tall for one line with 14 point text. More lines make it taller
@@ -82,15 +36,14 @@ import Testing
         textView.string = (1...20).map(String.init).joined(separator: "\n")
         let most = metrics.height(of: textView, width: 400)
         #expect(abs(most - (metrics.lineHeight * CGFloat(InputField.maximumLines) + metrics.verticalInset * 2)) <= 1)
-        // The standard field is as it was.
-        #expect(InputFieldMetrics.standard.font.pointSize == 15)
-        #expect(InputFieldMetrics.standard.rowHeight == InputField.rowHeight)
+        #expect(InputField.rowHeight == 38)
     }
 
     /// An inner radius is the outer radius less the gap: the panel 16, the inset 8, the pill 8,
     /// and a message 6.
     @Test func theRadiiFollowTheRule() {
-        #expect(PanelFrame.cornerRadius(panelWithBars: true) == 16)
+        #expect(PanelFrame.panelCornerRadius == 16)
+        #expect(PanelPlacement().cornerRadius == 16)
         #expect(PanelFrame.inset == 8)
         #expect(PanelFrame.pillCornerRadius == PanelFrame.panelCornerRadius - PanelFrame.inset)
         #expect(PanelFrame.pillCornerRadius == 8)
@@ -145,8 +98,7 @@ import Testing
     }
 }
 
-/// The panel with bars, the working row slice: the marks, the status line while a task runs,
-/// and where queued messages are drawn. See `PanelWorkingRow`.
+/// The working row's marks, and the queued messages in the conversation. See `PanelWorkingRow`.
 @MainActor
 @Suite struct PanelWorkingRowTests {
     private func suite() throws -> UserDefaults {
@@ -176,58 +128,18 @@ import Testing
         #expect(PanelWorkingRow.stopTitle == "Stop")
     }
 
-    /// While a task runs the status line says how to stop at the left, and how to queue at the
-    /// right when the queue experiment is on. There is no hint for steering.
-    @Test func theStatusLineWhileATaskRuns() {
-        func make(queued: Int, queues: Bool, statusLine: Bool = true) -> InputFooterContent {
-            .make(.running(queuedCount: queued), modelName: "GPT-6 Luna", recallsMessages: true,
-                  queuesWhileRunning: queues, statusLine: statusLine)
-        }
-        #expect(make(queued: 0, queues: false).leading.map(\.text) == ["⌘. stop"])
-        #expect(make(queued: 0, queues: false).trailing == nil)
-        #expect(make(queued: 0, queues: true).leading.map(\.text) == ["⌘. stop"])
-        #expect(make(queued: 0, queues: true).trailing?.text == "↵ queue")
-        #expect(make(queued: 2, queues: true).leading.map(\.text) == ["⌘. stop", "↑ edit queued"])
-        #expect(make(queued: 2, queues: true).trailing?.text == "↵ queue")
-        #expect(make(queued: 2, queues: true).spoken == "Command-Period, stop. Up Arrow, edit queued. Return, queue")
-        for queued in [0, 2] {
-            for content in [make(queued: queued, queues: true), make(queued: queued, queues: false)] {
-                #expect(!(content.leading + [content.trailing].compactMap { $0 }).contains { $0.text.contains("steer") })
-            }
-        }
-        // The suggestions experiment's footer, with the switch off, is as it was.
-        let footer = make(queued: 2, queues: true, statusLine: false)
-        #expect(footer.leading.map(\.text) == ["⌘. stop", "↵ queue", "↑ edit queued"])
-        #expect(footer.trailing?.text == "GPT-6 Luna")
-    }
-
-    /// Queued messages are drawn in the conversation with the panel with bars on, and above the
-    /// field with it off, as before. With the queue experiment off nothing is queued, so nothing
-    /// is drawn with either.
-    @Test(arguments: [false, true], [false, true])
-    func whereQueuedMessagesAreDrawn(panelWithBars: Bool, queues: Bool) throws {
+    /// Queued messages are drawn in the conversation.
+    @Test func queuedMessagesAreInTheConversation() throws {
         let session = AgentSession(previewEntries: PanelWithBarsPreview.thread(), isRunning: true)
         session.preferences = try suite()
-        Experiment.panelWithBarsAndInputPill.set(panelWithBars, session.preferences)
-        Experiment.queueMessagesWhileRunning.set(queues, session.preferences)
-        #expect(session.queuedMessagePlacement == .none)
         session.draft = "and the menu bar too"
         session.submitToAgent()
-        switch (panelWithBars, queues) {
-        case (_, false):
-            #expect(session.queue.isEmpty)
-            #expect(session.queuedMessagePlacement == .none)
-        case (true, true):
-            #expect(session.queuedMessagePlacement == .inConversation)
-        case (false, true):
-            #expect(session.queuedMessagePlacement == .aboveField)
-        }
+        #expect(session.queue.items.map(\.text) == ["and the menu bar too"])
     }
 
-    /// Edit and Remove on a queued message in the conversation do what they do above the field.
-    @Test func editAndRemoveStillWork() throws {
+    /// Edit and Remove on a queued message in the conversation.
+    @Test func editAndRemoveWork() throws {
         let session = try #require(PanelWithBarsPreview.session(named: "bars-queued"))
-        #expect(session.queuedMessagePlacement == .inConversation)
         #expect(session.queue.items.map(\.text) == ["and the menu bar too", "then set an alarm for 7"])
         session.editQueued(session.queue.items[0].id)
         #expect(session.draft == "and the menu bar too")
@@ -235,7 +147,6 @@ import Testing
         session.draft = ""
         session.removeQueued(session.queue.items[0].id)
         #expect(session.queue.isEmpty)
-        #expect(session.queuedMessagePlacement == .none)
     }
 
     /// The previews draw what they say: running, Stop under the pointer, and queued messages.
@@ -243,7 +154,6 @@ import Testing
         for name in ["bars-running", "bars-working-hover", "bars-queued"] {
             let session = try #require(PanelWithBarsPreview.session(named: name))
             #expect(session.isRunning)
-            #expect(session.panelWithBars)
         }
         #expect(try #require(PanelWithBarsPreview.session(named: "bars-working-hover")).previewHoversWorkingRow)
     }
@@ -279,7 +189,7 @@ import Testing
     }
 }
 
-/// Renders the panel with bars offscreen, for a pull request when screen capture is not
+/// Renders the panel's frame offscreen, for a pull request when screen capture is not
 /// available: each state in a light theme, and at rest and with a long message in each dark
 /// theme. Run with MAC_OS_AGENT_RENDER_BARS set to a folder. Glass and blur are not drawn
 /// offscreen, so every theme draws on its fallback fill. See `PanelBarDrawing`.
@@ -291,7 +201,6 @@ struct PanelWithBarsRenders {
     private func render(_ name: String, theme: String, dark: Bool, placement: PanelPlacement? = nil) throws {
         let session = try #require(PanelPreview.session(named: name))
         let placement = placement ?? PanelPlacement()
-        placement.cornerRadius = PanelFrame.cornerRadius(panelWithBars: session.panelWithBars)
         let bitmap = try PanelBarDrawing.draw(
             PanelBarDrawing.panel(session, model: try PanelBarDrawing.model(theme), placement: placement), dark: dark)
         try #require(bitmap.representation(using: .png, properties: [:]))
@@ -310,19 +219,6 @@ struct PanelWithBarsRenders {
         }
         for name in ["bars-running", "bars-working-hover", "bars-queued"] {
             try render(name, theme: "graphite", dark: true)
-        }
-        // Before: the same conversation with the switch off, at rest and while a task runs.
-        for (theme, dark) in [("glass", false), ("graphite", true)] {
-            let running = AgentSession(previewEntries: PanelWithBarsPreview.thread(), isRunning: true)
-            let runningBitmap = try PanelBarDrawing.draw(
-                PanelBarDrawing.panel(running, model: try PanelBarDrawing.model(theme)), dark: dark)
-            try #require(runningBitmap.representation(using: .png, properties: [:]))
-                .write(to: folder.appending(path: "before-running-\(theme)-\(dark ? "dark" : "light").png"))
-            let session = AgentSession(previewEntries: PanelWithBarsPreview.thread())
-            let bitmap = try PanelBarDrawing.draw(
-                PanelBarDrawing.panel(session, model: try PanelBarDrawing.model(theme)), dark: dark)
-            try #require(bitmap.representation(using: .png, properties: [:]))
-                .write(to: folder.appending(path: "before-rest-\(theme)-\(dark ? "dark" : "light").png"))
         }
     }
 }

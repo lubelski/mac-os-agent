@@ -2,20 +2,18 @@ import AppKit
 import MacOSAgentCore
 import SwiftUI
 
-// The panel with bars and an input pill (`Experiment.panelWithBarsAndInputPill`), first slice:
-// the frame. The panel reads as bar, conversation, band. See `planning/panel-with-input-pill.md`.
+// The panel's frame. The panel reads as bar, conversation, band. See
+// `planning/panel-with-input-pill.md`.
 //
-// - The title bar is `PanelTopBar` with `style: .titled`: the model's name at the left as a
-//   label, "MacOS Agent" centered, and the menu at the right.
-// - The band at the bottom is `InputBand`: a slot for a row above the pill (task links, a later
-//   slice), the pill, `InputPill`, and the status line, `InputFooter` with `statusLine: true`.
+// - The title bar is `PanelTopBar`: the model's name at the left as a label, "MacOS Agent"
+//   centered, and the menu at the right.
+// - The band at the bottom is `InputBand`: a row above the pill for the task links, the pill,
+//   `InputPill`, and the status line, `InputFooter`.
 // - The mark at the left of the pill is `LogoMark`, which never changes.
 // - The radii are `PanelFrame`'s: an inner radius is the outer radius less the gap.
-//
-// With the switch on, the suggestions experiment's gray completion, status line, and list are
-// on too, whatever that switch says. See `AgentSession.suggestionsInFooter`.
+// - A match opens the pill into the match card, downward. See `MatchCard`.
 
-/// The measures of the frame with the experiment on.
+/// The measures of the frame.
 enum PanelFrame {
     /// The panel's outer corners.
     static let panelCornerRadius: CGFloat = 16
@@ -32,28 +30,13 @@ enum PanelFrame {
     static let markGap: CGFloat = 9
 
     static let pill = RoundedRectangle(cornerRadius: pillCornerRadius, style: .continuous)
-
-    /// The panel's outer radius for a window, with the experiment on or off.
-    static func cornerRadius(panelWithBars: Bool) -> CGFloat {
-        panelWithBars ? panelCornerRadius : PanelShape.cornerRadius
-    }
 }
 
-extension AgentSession {
-    /// Whether the panel with bars and an input pill is on for this window. Read each time, so
-    /// the switch in Settings applies at once.
-    var panelWithBars: Bool {
-        forcedPanelWithBars ?? Experiment.panelWithBarsAndInputPill.isOn(preferences)
-    }
-}
-
-/// The band at the bottom of the panel with the experiment on, on the bars' fill under the
-/// hairline: a row above the pill when there is one, then the pill. The status line follows it
-/// outside this view, so the suggestion list can sit between them as it does in the
-/// suggestions experiment.
+/// The band at the bottom of the panel, on the bars' fill under the hairline: a row above the
+/// pill when there is one, then the pill. The status line follows it outside this view.
 ///
-/// `aboveField` is the room for the task links of a later slice. It is drawn only when given,
-/// so with none the band starts with the pill.
+/// `aboveField` is the room for the task links and the attached images. It is drawn only when
+/// given, so with none the band starts with the pill.
 struct InputBand<AboveField: View, Field: View>: View {
     @ViewBuilder var aboveField: AboveField
     @ViewBuilder var field: Field

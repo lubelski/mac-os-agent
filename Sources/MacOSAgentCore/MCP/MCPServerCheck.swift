@@ -10,9 +10,7 @@ public enum MCPServerCheck {
     public static func run() async -> String {
         var lines: [String] = []
         let problems = ProblemLog()
-        // An explicit request for MCP, so it acts as if the experiment is on, without reading
-        // or writing the preference.
-        let pool = MCPServerPool.fromDataFolder(problems: problems, experimentOn: true)
+        let pool = MCPServerPool.fromDataFolder(problems: problems)
         let config = await pool.config
         let tools = pool.makeTools()
         lines.append("servers in file: \(config.servers.map(\.name).joined(separator: ", "))")
