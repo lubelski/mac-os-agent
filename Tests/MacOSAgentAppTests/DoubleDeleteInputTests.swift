@@ -21,8 +21,8 @@ import Testing
     }
 
     /// The main panel over a kept session with one exchange in its episode.
-    private func mainPanel(doubleDelete: Bool? = nil, queue: Bool? = nil) async throws -> Setup {
-        let preferences = StandInPreferences(queue: queue)
+    private func mainPanel(doubleDelete: Bool? = nil) async throws -> Setup {
+        let preferences = StandInPreferences()
         if let doubleDelete { HarnessBehavior.doubleDeleteStartsNewEpisode.set(doubleDelete, preferences.defaults) }
         let provider = GateProvider(open: true)
         let session = AgentSession(
@@ -174,11 +174,9 @@ import Testing
         #expect(!setup.session.startNewEpisodeFromKeys())
     }
 
-    /// `/new` is refused while a task runs, and so is this. With the queue experiment off,
-    /// Return does nothing then, and with it on a line says the command can wait.
-    @Test(arguments: [false, true])
-    func whileATaskRunsItDoesWhatSlashNewDoes(queue: Bool) async throws {
-        let setup = try await mainPanel(queue: queue)
+    /// `/new` is refused while a task runs, and so is this: a line says the command can wait.
+    @Test func whileATaskRunsItDoesWhatSlashNewDoes() async throws {
+        let setup = try await mainPanel()
         defer { setup.preferences.forget() }
         let provider = GateProvider()
         let session = AgentSession(
@@ -199,8 +197,8 @@ import Testing
         let typedRows = session.transcript.rows
         let typedPending = session.transcript.hasPendingEpisode
         session.draft = ""
-        // With the queue on, a line says it can wait. With it off, nothing happens.
-        #expect(typedRows.count == rowsBefore.count + (queue ? 1 : 0))
+        // A line says it can wait.
+        #expect(typedRows.count == rowsBefore.count + 1)
         await harness.settle()
 
         let start = now
@@ -208,12 +206,8 @@ import Testing
         delete(harness, at: start + 0.2)
         #expect(session.transcript.hasPendingEpisode == typedPending)
         #expect(!session.transcript.hasPendingEpisode)
-        if queue {
-            #expect(session.transcript.rows.count == typedRows.count + 1)
-            #expect(session.transcript.rows.last?.kind == .notice("/new can be used when the task ends."))
-        } else {
-            #expect(session.transcript.rows == typedRows)
-        }
+        #expect(session.transcript.rows.count == typedRows.count + 1)
+        #expect(session.transcript.rows.last?.kind == .notice("/new can be used when the task ends."))
         #expect(session.isRunning)
         session.stop()
         await session.waitUntilIdle()

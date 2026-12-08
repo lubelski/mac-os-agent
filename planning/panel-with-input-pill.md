@@ -93,7 +93,7 @@ A match opens the pill into a card that holds the field and an Alfred-style list
 - Whether the links give up their row once the box is tall.
 - Which other links sit beside Stop: edit, cancel.
 - Whether Stop on the keys alone is enough when no pointer is over the working row.
-- The status line's bottom right says "↵ queue" with the queue experiment on. Steering is not built, so its key is not chosen.
+- The status line's bottom right says "↵ queue" while a task runs. Steering is not built, so its key is not chosen.
 - Whether queued messages sit after the working row, as built, or above it.
 - What the working row's marks do with Reduce Motion on. As built they stand still, all three at full strength.
 - The field color's value in each built-in theme. The mockups use placeholders, and the first slice gives each built-in theme a value of its own for the owner to judge.

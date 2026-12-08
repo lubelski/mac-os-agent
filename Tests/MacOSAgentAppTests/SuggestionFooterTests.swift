@@ -21,8 +21,8 @@ private func eventually(_ condition: @MainActor () -> Bool) async -> Bool {
 /// What the footer says in each state, for each setting that changes it.
 @MainActor
 struct InputFooterContentTests {
-    private func make(_ state: InputFooterContent.State, recall: Bool = true, queue: Bool = false) -> InputFooterContent {
-        .make(state, modelName: "GPT-6 Luna", recallsMessages: recall, queuesWhileRunning: queue)
+    private func make(_ state: InputFooterContent.State, recall: Bool = true) -> InputFooterContent {
+        .make(state, modelName: "GPT-6 Luna", recallsMessages: recall)
     }
 
     @Test func idleSaysWhatAnEmptyFieldCanDoAndTheModel() {
@@ -39,9 +39,8 @@ struct InputFooterContentTests {
     }
 
     @Test func whileATaskRuns() {
-        #expect(make(.running(queuedCount: 0)).leading.map(\.text) == ["⌘. stop"])
-        #expect(make(.running(queuedCount: 0), queue: true).leading.map(\.text) == ["⌘. stop", "↵ queue"])
-        #expect(make(.running(queuedCount: 2), queue: true).leading.map(\.text) == ["⌘. stop", "↵ queue", "↑ edit queued"])
+        #expect(make(.running(queuedCount: 0)).leading.map(\.text) == ["⌘. stop", "↵ queue"])
+        #expect(make(.running(queuedCount: 2)).leading.map(\.text) == ["⌘. stop", "↵ queue", "↑ edit queued"])
     }
 
     @Test func whileASuggestionShows() {
@@ -395,7 +394,7 @@ struct InputFooterContentTests {
     }
 
     @Test func theListDoesNotOpenWhileATaskRuns() async throws {
-        let preferences = StandInPreferences(queue: true)
+        let preferences = StandInPreferences()
         defer { preferences.forget() }
         let session = AgentSession(previewEntries: [], isRunning: true)
         FooterPreview.configure(session)

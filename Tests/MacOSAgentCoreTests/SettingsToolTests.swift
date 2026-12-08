@@ -301,9 +301,9 @@ private let sampleServers = """
         #expect(scripts["on"] == true)
         #expect(scripts["on_at_launch"] == false)
         #expect(scripts["takes_effect"]?.stringValue?.contains("next launch") == true)
-        let queue = try #require(experiments.first { $0["key"] == "queueMessagesWhileRunning" })
-        #expect(queue["takes_effect"] == "Now.")
-        #expect(queue["on_at_launch"] == nil)
+        let launcher = try #require(experiments.first { $0["key"] == "launcherWithStackedPanels" })
+        #expect(launcher["takes_effect"] == "Now.")
+        #expect(launcher["on_at_launch"] == nil)
         #expect(experiments.first { $0["key"] == "settingsTools" }?["on_at_launch"] == true)
     }
 
@@ -462,7 +462,7 @@ private let sampleServers = """
         #expect(off.contains("Turned off"))
         #expect(!Experiment.scripts.isOn(setup.defaults))
         let unknown = await tool.run(arguments: ["area": "experiments", "change": ["experiment": "darkMode", "on": true]], context: context())
-        #expect(unknown.hasPrefix("Error:") && unknown.contains("queueMessagesWhileRunning") && unknown.contains("settingsTools"))
+        #expect(unknown.hasPrefix("Error:") && unknown.contains("launcherWithStackedPanels") && unknown.contains("settingsTools"))
     }
 
     @Test func throughUseToolTheCardIsOnTheUseToolRowAndItsRowReadsAsTheChange() async throws {

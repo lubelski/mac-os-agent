@@ -48,8 +48,7 @@ import Testing
     /// typing a message reads "↵ send". The footer of the suggestions experiment is as it was.
     @Test func theStatusLineSaysSendAndLeavesOutTheModel() {
         func make(_ state: InputFooterContent.State, statusLine: Bool) -> InputFooterContent {
-            .make(state, modelName: "GPT-6 Luna", recallsMessages: true, queuesWhileRunning: false,
-                  statusLine: statusLine)
+            .make(state, modelName: "GPT-6 Luna", recallsMessages: true, statusLine: statusLine)
         }
         let typing = make(.typing, statusLine: true)
         #expect(typing.leading.map(\.text) == ["↵ send", "⇧↵ new line"])
@@ -57,7 +56,7 @@ import Testing
         #expect(make(.idle, statusLine: true).leading.map(\.text) == ["↑ earlier messages", "/ commands"])
         #expect(make(.idle, statusLine: true).trailing == nil)
         #expect(make(.running(queuedCount: 0), statusLine: true).leading.map(\.text) == ["⌘. stop"])
-        #expect(make(.running(queuedCount: 0), statusLine: true).trailing == nil)
+        #expect(make(.running(queuedCount: 0), statusLine: true).trailing?.text == "↵ queue")
         #expect(make(.list(nil), statusLine: true).trailing?.text == "⌘↵ ask the agent")
 
         let footer = make(.typing, statusLine: false)
@@ -177,51 +176,37 @@ import Testing
     }
 
     /// While a task runs the status line says how to stop at the left, and how to queue at the
-    /// right when the queue experiment is on. There is no hint for steering.
+    /// right. There is no hint for steering.
     @Test func theStatusLineWhileATaskRuns() {
-        func make(queued: Int, queues: Bool, statusLine: Bool = true) -> InputFooterContent {
-            .make(.running(queuedCount: queued), modelName: "GPT-6 Luna", recallsMessages: true,
-                  queuesWhileRunning: queues, statusLine: statusLine)
+        func make(queued: Int, statusLine: Bool = true) -> InputFooterContent {
+            .make(.running(queuedCount: queued), modelName: "GPT-6 Luna", recallsMessages: true, statusLine: statusLine)
         }
-        #expect(make(queued: 0, queues: false).leading.map(\.text) == ["⌘. stop"])
-        #expect(make(queued: 0, queues: false).trailing == nil)
-        #expect(make(queued: 0, queues: true).leading.map(\.text) == ["⌘. stop"])
-        #expect(make(queued: 0, queues: true).trailing?.text == "↵ queue")
-        #expect(make(queued: 2, queues: true).leading.map(\.text) == ["⌘. stop", "↑ edit queued"])
-        #expect(make(queued: 2, queues: true).trailing?.text == "↵ queue")
-        #expect(make(queued: 2, queues: true).spoken == "Command-Period, stop. Up Arrow, edit queued. Return, queue")
+        #expect(make(queued: 0).leading.map(\.text) == ["⌘. stop"])
+        #expect(make(queued: 0).trailing?.text == "↵ queue")
+        #expect(make(queued: 2).leading.map(\.text) == ["⌘. stop", "↑ edit queued"])
+        #expect(make(queued: 2).trailing?.text == "↵ queue")
+        #expect(make(queued: 2).spoken == "Command-Period, stop. Up Arrow, edit queued. Return, queue")
         for queued in [0, 2] {
-            for content in [make(queued: queued, queues: true), make(queued: queued, queues: false)] {
-                #expect(!(content.leading + [content.trailing].compactMap { $0 }).contains { $0.text.contains("steer") })
-            }
+            let content = make(queued: queued)
+            #expect(!(content.leading + [content.trailing].compactMap { $0 }).contains { $0.text.contains("steer") })
         }
         // The suggestions experiment's footer, with the switch off, is as it was.
-        let footer = make(queued: 2, queues: true, statusLine: false)
+        let footer = make(queued: 2, statusLine: false)
         #expect(footer.leading.map(\.text) == ["⌘. stop", "↵ queue", "↑ edit queued"])
         #expect(footer.trailing?.text == "GPT-6 Luna")
     }
 
     /// Queued messages are drawn in the conversation with the panel with bars on, and above the
-    /// field with it off, as before. With the queue experiment off nothing is queued, so nothing
-    /// is drawn with either.
-    @Test(arguments: [false, true], [false, true])
-    func whereQueuedMessagesAreDrawn(panelWithBars: Bool, queues: Bool) throws {
+    /// field with it off, as before.
+    @Test(arguments: [false, true])
+    func whereQueuedMessagesAreDrawn(panelWithBars: Bool) throws {
         let session = AgentSession(previewEntries: PanelWithBarsPreview.thread(), isRunning: true)
         session.preferences = try suite()
         Experiment.panelWithBarsAndInputPill.set(panelWithBars, session.preferences)
-        Experiment.queueMessagesWhileRunning.set(queues, session.preferences)
         #expect(session.queuedMessagePlacement == .none)
         session.draft = "and the menu bar too"
         session.submitToAgent()
-        switch (panelWithBars, queues) {
-        case (_, false):
-            #expect(session.queue.isEmpty)
-            #expect(session.queuedMessagePlacement == .none)
-        case (true, true):
-            #expect(session.queuedMessagePlacement == .inConversation)
-        case (false, true):
-            #expect(session.queuedMessagePlacement == .aboveField)
-        }
+        #expect(session.queuedMessagePlacement == (panelWithBars ? .inConversation : .aboveField))
     }
 
     /// Edit and Remove on a queued message in the conversation do what they do above the field.

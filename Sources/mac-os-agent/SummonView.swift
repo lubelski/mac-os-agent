@@ -94,8 +94,7 @@ struct SummonView: View {
         .environment(\.imageData) { [session] in session.imageData(for: $0) }
         // An image file dropped anywhere on the panel is attached, as one dropped on the field is.
         .onDrop(of: [.fileURL, .image], isTargeted: nil) { providers in
-            guard !session.isRunning || session.queuesWhileRunning else { return false }
-            return ImageDrop.attach(providers, to: session)
+            ImageDrop.attach(providers, to: session)
         }
         .coordinateSpace(.named(Self.panelSpace))
         // A faint tint on the surface, with the label in the top bar, keeps the incognito window
@@ -172,8 +171,6 @@ struct SummonView: View {
             InputField(
                 text: $session.draft,
                 placeholder: placeholder,
-                // With the queue experiment on, the field stays open while a task runs.
-                isEnabled: !session.isRunning || session.queuesWhileRunning,
                 focusRequest: focusRequest,
                 onSubmit: session.submit,
                 onCancel: onDismiss,
@@ -219,7 +216,6 @@ struct SummonView: View {
         return InputFooter(content: .make(
             session.footerState, modelName: InputFooterContent.modelName(id: modelID),
             recallsMessages: HarnessBehavior.recallEarlierMessages.isOn(session.preferences),
-            queuesWhileRunning: session.queuesWhileRunning,
             statusLine: session.panelWithBars))
     }
 

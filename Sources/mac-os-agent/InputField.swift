@@ -18,7 +18,6 @@ import SwiftUI
 struct InputField: NSViewRepresentable {
     @Binding var text: String
     var placeholder: String
-    var isEnabled: Bool
     /// Each new value moves keyboard focus into the field.
     var focusRequest: Int
     var onSubmit: () -> Void
@@ -130,7 +129,6 @@ struct InputField: NSViewRepresentable {
             // serves only this field.
             textView.undoManager?.removeAllActions()
         }
-        textView.isEditable = isEnabled
         // The panel with bars switch changes the font and the row while the field is up.
         if textView.font != metrics.font {
             textView.font = metrics.font
@@ -139,7 +137,7 @@ struct InputField: NSViewRepresentable {
         }
         // The theme's text colors, and its accent for the cursor.
         let palette = context.environment.panelPalette
-        let color = isEnabled ? palette.primaryNSColor : palette.secondaryNSColor
+        let color = palette.primaryNSColor
         if textView.textColor != color {
             textView.textColor = color
             textView.typingAttributes[.foregroundColor] = color

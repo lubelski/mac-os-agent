@@ -429,8 +429,7 @@ struct MatchCardBelow: View {
             MatchCardSeam()
             InputFooter(
                 content: .make(
-                    session.footerState, modelName: "", recallsMessages: false,
-                    queuesWhileRunning: session.queuesWhileRunning, statusLine: true),
+                    session.footerState, modelName: "", recallsMessages: false, statusLine: true),
                 drawsFill: false)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)

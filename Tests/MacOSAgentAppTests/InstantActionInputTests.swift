@@ -69,7 +69,7 @@ import Testing
         let window = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 500, height: 300), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
         var sends = 0, agentSends = 0
         window.contentView = NSHostingView(rootView: InputField(
-            text: Bindable(session).draft, placeholder: "", isEnabled: true, focusRequest: 1,
+            text: Bindable(session).draft, placeholder: "", focusRequest: 1,
             onSubmit: { sends += 1 }, onCancel: {}, onSubmitToAgent: { agentSends += 1 }))
         window.contentView?.layoutSubtreeIfNeeded()
         PanelHarness.turnTheRunLoop()

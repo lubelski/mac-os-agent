@@ -156,8 +156,6 @@ final class AgentSession {
     /// For previews and tests: the panel with bars experiment's switch, in place of the
     /// preferences. See `panelWithBars`.
     @ObservationIgnored var forcedPanelWithBars: Bool?
-    /// For previews and tests: the queue experiment's switch, in place of the preferences.
-    @ObservationIgnored var forcedQueuesWhileRunning: Bool?
     /// For a preview of the panel with bars: draws the working row as if the pointer were over it.
     @ObservationIgnored var previewHoversWorkingRow = false
     /// For a preview of the panel with bars: draws queued messages as if the pointer were over them.
@@ -182,7 +180,7 @@ final class AgentSession {
     /// Up and Down Arrow through the owner's earlier messages in this window.
     @ObservationIgnored private var recall = MessageRecall()
     /// Messages sent while a task ran, waiting for their turn. Held in memory only, one per
-    /// window. An experiment, behind `Experiment.queueMessagesWhileRunning`.
+    /// window.
     private(set) var queue = MessageQueue()
     /// The list under the text field, with the suggestions-in-the-field experiment on. See
     /// `SuggestionListState`.
@@ -556,7 +554,6 @@ final class AgentSession {
     /// Return. Takes the instant action the row offers when there is one, and otherwise sends
     /// the text to the agent.
     func submit() {
-        guard !isRunning || queuesWhileRunning else { return }
         // With an image attached, Return sends to the agent and takes no instant action.
         if !attachments.isEmpty {
             submitToAgent()
@@ -749,19 +746,14 @@ final class AgentSession {
         guard !text.isEmpty else { return }
         showPanel?()
         if isRunning {
-            if queuesWhileRunning {
-                queue.append(text)
-            } else {
-                if draft.isEmpty { draft = text }
-                transcript.appendNotice("The request from the launcher can be sent when the task ends.")
-            }
+            queue.append(text)
             return
         }
         if !send(text), draft.isEmpty { draft = text }
     }
 
     /// Command-Return, and Return when nothing is offered: sends the text to the agent. While a
-    /// task runs with the queue experiment on, the message waits in the queue instead.
+    /// task runs, the message waits in the queue instead.
     func submitToAgent() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         let images = attachments
@@ -776,7 +768,6 @@ final class AgentSession {
             return
         }
         if isRunning {
-            guard queuesWhileRunning else { return }
             queue.append(text, images: images)
             draft = ""
             attachments = []
@@ -864,14 +855,11 @@ final class AgentSession {
 
     /// One of the app's own commands, typed and sent, or from keys, such as Delete twice for
     /// `/new`. Both come here, so they behave the same. While a task runs it is not run and not
-    /// queued: with the queue experiment on a line says it can be used when the task ends, and
-    /// with it off nothing happens, as Return does nothing then. Returns true when it ran.
+    /// queued: a line says it can be used when the task ends. Returns true when it ran.
     @discardableResult
     private func submitCommand(_ command: SlashCommand, typed: String) -> Bool {
         if isRunning {
-            if queuesWhileRunning {
-                transcript.appendNotice("\(typed) can be used when the task ends.")
-            }
+            transcript.appendNotice("\(typed) can be used when the task ends.")
             return false
         }
         perform(command)
@@ -888,10 +876,6 @@ final class AgentSession {
         }
         return true
     }
-
-    /// Whether Return while a task runs queues the message. Read each time, so the switch in
-    /// Settings applies at once.
-    var queuesWhileRunning: Bool { forcedQueuesWhileRunning ?? Experiment.queueMessagesWhileRunning.isOn(preferences) }
 
     /// Sends one message to the agent as its own turn: the field's text, or a queued message.
     /// Returns false when nothing was sent and the text should stay where it was.
@@ -1100,7 +1084,7 @@ final class AgentSession {
             attachments = item.images
             return true
         }
-        guard HarnessBehavior.recallEarlierMessages.isOn(preferences), !isRunning || queuesWhileRunning else { return false }
+        guard HarnessBehavior.recallEarlierMessages.isOn(preferences) else { return false }
         let text = offset < 0
             ? recall.older(current: draft, history: { recallHistory })
             : recall.newer(current: draft)

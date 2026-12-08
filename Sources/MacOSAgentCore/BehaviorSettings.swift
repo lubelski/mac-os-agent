@@ -43,9 +43,6 @@ public enum HarnessBehavior: String, CaseIterable, Sendable, Identifiable {
 /// A feature being tried, behind a switch in Settings, Experiments. Every experiment is off
 /// until the owner turns it on, and may change or go. Kept in the app's preferences.
 public enum Experiment: String, CaseIterable, Sendable, Identifiable {
-    /// Return while a task runs queues the message, and the queue is sent one message per turn
-    /// when the task finishes. See `MessageQueue`.
-    case queueMessagesWhileRunning
     /// The instant action and the slash commands are offered in the text field itself, with a
     /// footer under it that says what the keys do, and Down Arrow grows the footer into a short
     /// list of matches. The row above the field is not shown. See `InputFooter`.
@@ -94,7 +91,6 @@ public enum Experiment: String, CaseIterable, Sendable, Identifiable {
     /// The switch's title in Settings, Experiments.
     public var title: String {
         switch self {
-        case .queueMessagesWhileRunning: "Queue messages while a task runs"
         case .suggestionsInFieldAndFooter: "Suggestions in the field and a footer"
         case .mcpServers: "MCP servers"
         case .panelWithBarsAndInputPill: "Panel with bars and an input pill"
@@ -111,7 +107,7 @@ public enum Experiment: String, CaseIterable, Sendable, Identifiable {
     /// tool list or the instructions is read at launch, since both stay fixed for a run.
     public var whenAChangeTakesEffect: String {
         switch self {
-        case .queueMessagesWhileRunning, .suggestionsInFieldAndFooter, .localModelsThroughOllama, .firstClickActsOnPanel,
+        case .suggestionsInFieldAndFooter, .localModelsThroughOllama, .firstClickActsOnPanel,
              .settingsAsOneStackOfPanes, .launcherWithStackedPanels:
             "Now."
         case .mcpServers:
@@ -127,7 +123,7 @@ public enum Experiment: String, CaseIterable, Sendable, Identifiable {
     /// the switch was then.
     public var isReadAtLaunch: Bool {
         switch self {
-        case .queueMessagesWhileRunning, .suggestionsInFieldAndFooter, .localModelsThroughOllama, .firstClickActsOnPanel,
+        case .suggestionsInFieldAndFooter, .localModelsThroughOllama, .firstClickActsOnPanel,
              .settingsAsOneStackOfPanes, .launcherWithStackedPanels: false
         case .mcpServers, .panelWithBarsAndInputPill, .scripts, .settingsTools: true
         }
@@ -138,7 +134,6 @@ public enum Experiment: String, CaseIterable, Sendable, Identifiable {
 
     public var key: String {
         switch self {
-        case .queueMessagesWhileRunning: "ExperimentQueueMessagesWhileRunning"
         case .suggestionsInFieldAndFooter: "ExperimentSuggestionsInFieldAndFooter"
         case .mcpServers: "ExperimentMCPServers"
         case .panelWithBarsAndInputPill: "ExperimentPanelWithBarsAndInputPill"

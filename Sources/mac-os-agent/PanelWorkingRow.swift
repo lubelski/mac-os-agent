@@ -7,7 +7,7 @@ import SwiftUI
 // - While a task runs, the conversation's last row is `PanelWorkingRow`: three small copies of
 //   the logo, the bright one stepping left to right, then "Working…". Stop is a link that shows
 //   while the pointer is over the row.
-// - With the queue experiment on too, queued messages are drawn at the end of the conversation
+// - Queued messages are drawn at the end of the conversation
 //   as pending messages on the owner's side, `QueuedMessagesInConversation`, not as rows above
 //   the field.
 //
@@ -142,8 +142,7 @@ enum QueuedMessagePlacement: Equatable {
     case inConversation
 
     /// With the panel with bars on, queued messages are in the conversation. With it off they
-    /// are rows above the field, as before. Only the queue experiment queues messages, so with
-    /// it off the queue is empty and nothing is drawn either way.
+    /// are rows above the field, as before.
     static func of(panelWithBars: Bool, queueIsEmpty: Bool) -> QueuedMessagePlacement {
         if queueIsEmpty { return .none }
         return panelWithBars ? .inConversation : .aboveField

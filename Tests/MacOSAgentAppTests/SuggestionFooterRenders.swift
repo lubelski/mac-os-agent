@@ -132,7 +132,7 @@ struct SuggestionFooterRenders {
             if !off {
                 InputFooter(content: .make(
                     session.footerState, modelName: "GPT-6 Luna",
-                    recallsMessages: true, queuesWhileRunning: false))
+                    recallsMessages: true))
             }
         }
     }

@@ -14,7 +14,7 @@ import MacOSAgentCore
 /// - `bars-running`: a task running: the working row's marks and "Working…", and the status
 ///   line saying how to stop it.
 /// - `bars-working-hover`: the same, drawn as if the pointer were over the working row, so Stop shows.
-/// - `bars-queued`: a task running with the queue experiment on and two messages queued, drawn
+/// - `bars-queued`: a task running and two messages queued, drawn
 ///   at the end of the conversation as pending messages, the first as if under the pointer.
 /// - `bars-lines`: the three lines in the conversation, one after another: an app opened, a
 ///   quick action that ran, and one that failed.
@@ -104,7 +104,6 @@ enum PanelWithBarsPreview {
         case "bars-working-hover":
             session.previewHoversWorkingRow = true
         case "bars-queued":
-            session.forcedQueuesWhileRunning = true
             session.previewHoversQueuedMessage = true
             for text in ["and the menu bar too", "then set an alarm for 7"] {
                 session.draft = text

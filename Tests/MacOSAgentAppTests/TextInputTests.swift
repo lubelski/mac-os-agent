@@ -367,7 +367,7 @@ struct PanelHarness {
             let window = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 500, height: 300), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
             let recorder = recorder, cancelRecorder = cancelRecorder
             window.contentView = NSHostingView(rootView: InputField(
-                text: Bindable(session).draft, placeholder: "Tell your Mac what to do", isEnabled: true, focusRequest: 1,
+                text: Bindable(session).draft, placeholder: "Tell your Mac what to do", focusRequest: 1,
                 onSubmit: { recorder.record(nil) }, onCancel: { cancelRecorder.record(nil) }))
             panel = window
         } else {

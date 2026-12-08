@@ -45,8 +45,7 @@ struct InputFooterContent: Equatable {
     ///   bars experiment on. The model's name is in the title bar there, so it is left out,
     ///   and Return while typing a message reads "↵ send".
     static func make(
-        _ state: State, modelName: String, recallsMessages: Bool, queuesWhileRunning: Bool,
-        statusLine: Bool = false
+        _ state: State, modelName: String, recallsMessages: Bool, statusLine: Bool = false
     ) -> InputFooterContent {
         let model: FooterHint? = statusLine ? nil : FooterHint(keys: "", words: modelName, spokenKeys: "")
         let ask = FooterHint(keys: Mark.commandReturn, words: "ask the agent", spokenKeys: "Command-Return")
@@ -65,16 +64,13 @@ struct InputFooterContent: Equatable {
             // The status line: how to stop at the left, how to queue at the right. Steering is
             // not built, so there is no hint for it.
             var hints = [FooterHint(keys: "⌘.", words: "stop", spokenKeys: "Command-Period")]
-            guard queuesWhileRunning else { return InputFooterContent(leading: hints, trailing: nil) }
             if queued > 0 { hints.append(FooterHint(keys: Mark.up, words: "edit queued", spokenKeys: "Up Arrow")) }
             return InputFooterContent(
                 leading: hints, trailing: FooterHint(keys: Mark.returnKey, words: "queue", spokenKeys: "Return"))
         case .running(let queued):
             var hints = [FooterHint(keys: "⌘.", words: "stop", spokenKeys: "Command-Period")]
-            if queuesWhileRunning {
-                hints.append(FooterHint(keys: Mark.returnKey, words: "queue", spokenKeys: "Return"))
-                if queued > 0 { hints.append(FooterHint(keys: Mark.up, words: "edit queued", spokenKeys: "Up Arrow")) }
-            }
+            hints.append(FooterHint(keys: Mark.returnKey, words: "queue", spokenKeys: "Return"))
+            if queued > 0 { hints.append(FooterHint(keys: Mark.up, words: "edit queued", spokenKeys: "Up Arrow")) }
             return InputFooterContent(leading: hints, trailing: model)
         case .suggestion(let target, let others):
             var hints = [FooterHint(keys: Mark.returnKey, words: verb(target), spokenKeys: "Return")]

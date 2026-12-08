@@ -120,7 +120,7 @@ struct StandInPasteboard: ImagePasteboard {
 
     @Test func aQueuedMessageKeepsItsImagesAndRecallBringsBackTextOnly() async throws {
         defer { try? FileManager.default.removeItem(at: folder) }
-        let preferences = StandInPreferences(recall: true, queue: true)
+        let preferences = StandInPreferences(recall: true)
         defer { preferences.forget() }
         let (session, thread, _) = try makeSession(preferences: preferences)
         provider.holds = true

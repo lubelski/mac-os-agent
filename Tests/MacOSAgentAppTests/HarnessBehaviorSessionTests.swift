@@ -57,11 +57,10 @@ final class StandInPreferences {
     let name = "mac-os-agent-behavior-tests-\(UUID().uuidString)"
     let defaults: UserDefaults
 
-    init(recall: Bool? = nil, controlC: Bool? = nil, queue: Bool? = nil) {
+    init(recall: Bool? = nil, controlC: Bool? = nil) {
         defaults = UserDefaults(suiteName: name)!
         if let recall { HarnessBehavior.recallEarlierMessages.set(recall, defaults) }
         if let controlC { HarnessBehavior.controlCStopsOrClears.set(controlC, defaults) }
-        if let queue { Experiment.queueMessagesWhileRunning.set(queue, defaults) }
     }
 
     func forget() {
@@ -407,13 +406,13 @@ private func entries(_ messages: [String]) -> [ThreadEntry] {
     }
 }
 
-/// The message queue experiment, on the session and with keys in the real panel.
+/// The message queue, on the session and with keys in the real panel.
 @MainActor
 @Suite(.serialized) struct MessageQueueSessionTests {
     init() { _ = NSApplication.shared }
 
-    private func session(provider: GateProvider, queue: Bool = true) -> (AgentSession, StandInPreferences) {
-        let preferences = StandInPreferences(queue: queue)
+    private func session(provider: GateProvider) -> (AgentSession, StandInPreferences) {
+        let preferences = StandInPreferences()
         let session = AgentSession(
             loop: AgentLoop(provider: provider, thread: InMemoryThreadStore(), tools: [], episodeTimeout: { 1800 }),
             authenticator: nil, episodeTimeout: { 1800 }, signedIn: true)
@@ -547,22 +546,6 @@ private func entries(_ messages: [String]) -> [ThreadEntry] {
         await session.waitUntilIdle()
     }
 
-    @Test func withTheSwitchOffReturnDoesNothingWhileATaskRuns() async throws {
-        let provider = GateProvider()
-        let (session, preferences) = session(provider: provider, queue: false)
-        defer { preferences.forget() }
-        let harness = try PanelHarness(session: session)
-        send("one", in: session)
-        await harness.settle()
-        #expect(!harness.editor.isEditable, "the field is closed while the task runs, as before")
-        send("two", in: session)
-        #expect(session.queue.isEmpty)
-        #expect(session.draft == "two")
-        provider.open()
-        await session.waitUntilIdle()
-        #expect(provider.messages == ["one"])
-    }
-
     @Test func theIncognitoWindowHasAQueueOfItsOwn() async throws {
         let provider = GateProvider()
         let (main, preferences) = session(provider: provider)
@@ -595,7 +578,7 @@ struct MessageQueueRenders {
     @Test func rendersTheQueue() async throws {
         let folder = URL(filePath: ProcessInfo.processInfo.environment["MAC_OS_AGENT_RENDER_QUEUE"]!, directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let preferences = StandInPreferences(queue: true)
+        let preferences = StandInPreferences()
         defer { preferences.forget() }
         let provider = GateProvider()
         let session = AgentSession(
