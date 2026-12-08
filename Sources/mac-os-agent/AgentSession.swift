@@ -884,7 +884,7 @@ final class AgentSession {
         guard !isRunning else { return false }
         // A model known not to read images is not sent them. The text and images stay.
         if !images.isEmpty, imageInputSupported() == false {
-            attachmentNotice = ImageInput.unsupportedMessage(modelID: ModelSetting.effective(preferences))
+            attachmentNotice = ImageInput.unsupportedMessage(modelID: ModelSetting.current(preferences))
             return false
         }
         // A known command is the app's to handle. It is never sent or written down.

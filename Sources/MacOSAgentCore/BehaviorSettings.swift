@@ -59,9 +59,6 @@ public enum Experiment: String, CaseIterable, Sendable, Identifiable {
     /// `run_script`, a tool that runs JavaScript calling the agent's other tools, at the end of
     /// the tool list. Read at launch, since it changes the tool list. See `RunScriptTool`.
     case scripts
-    /// Models served by Ollama on this Mac join the model pickers, and choosing one sends the
-    /// agent's requests to it instead of OpenAI. See `Ollama`.
-    case localModelsThroughOllama
     /// `find_tools` and `use_tool` at the end of the built-in tools, with the settings group
     /// behind them: `read_settings` and `change_settings`, for the app's MCP servers and
     /// experiments. Read at launch, since it changes the tool list and the instructions. See
@@ -89,7 +86,6 @@ public enum Experiment: String, CaseIterable, Sendable, Identifiable {
         case .mcpServers: "MCP servers"
         case .panelWithBarsAndInputPill: "Panel with bars and an input pill"
         case .scripts: "Scripts that call tools"
-        case .localModelsThroughOllama: "Local models through Ollama"
         case .settingsTools: "Settings the agent can change"
         case .settingsAsOneStackOfPanes: "Settings as One Stack of Panes"
         case .launcherWithStackedPanels: "Launcher with a bar and stacked panels"
@@ -100,8 +96,7 @@ public enum Experiment: String, CaseIterable, Sendable, Identifiable {
     /// tool list or the instructions is read at launch, since both stay fixed for a run.
     public var whenAChangeTakesEffect: String {
         switch self {
-        case .suggestionsInFieldAndFooter, .localModelsThroughOllama, .settingsAsOneStackOfPanes,
-             .launcherWithStackedPanels:
+        case .suggestionsInFieldAndFooter, .settingsAsOneStackOfPanes, .launcherWithStackedPanels:
             "Now."
         case .mcpServers:
             "The servers start or stop now. Their tools join or leave the tool list at the next launch."
@@ -116,8 +111,7 @@ public enum Experiment: String, CaseIterable, Sendable, Identifiable {
     /// the switch was then.
     public var isReadAtLaunch: Bool {
         switch self {
-        case .suggestionsInFieldAndFooter, .localModelsThroughOllama, .settingsAsOneStackOfPanes,
-             .launcherWithStackedPanels: false
+        case .suggestionsInFieldAndFooter, .settingsAsOneStackOfPanes, .launcherWithStackedPanels: false
         case .mcpServers, .panelWithBarsAndInputPill, .scripts, .settingsTools: true
         }
     }
@@ -131,7 +125,6 @@ public enum Experiment: String, CaseIterable, Sendable, Identifiable {
         case .mcpServers: "ExperimentMCPServers"
         case .panelWithBarsAndInputPill: "ExperimentPanelWithBarsAndInputPill"
         case .scripts: "ExperimentScripts"
-        case .localModelsThroughOllama: "ExperimentLocalModelsThroughOllama"
         case .settingsTools: "ExperimentSettingsTools"
         case .settingsAsOneStackOfPanes: "ExperimentSettingsAsOneStackOfPanes"
         case .launcherWithStackedPanels: "ExperimentLauncherWithStackedPanels"

@@ -100,9 +100,7 @@ struct InputFooterContent: Equatable {
 
     /// The model's name as the menu bar menu shows it, or its id for one the app does not list.
     static func modelName(id: String) -> String {
-        let local = Ollama.modelName(fromID: id) != nil
-        return ModelSetting.displayName(
-            id: local && !Experiment.localModelsThroughOllama.isOn() ? OpenAIModel.defaultID : id)
+        ModelSetting.displayName(id: id)
     }
 
     var spoken: String {
