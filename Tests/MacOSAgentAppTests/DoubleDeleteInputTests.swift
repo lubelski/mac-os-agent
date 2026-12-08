@@ -258,7 +258,9 @@ import Testing
         delete(harness, at: start)
         delete(harness, at: start + 0.2)
         #expect(session.conversation == conversation)
-        #expect(session.transcript.rows == rows)
+        // A line says `/new` can wait, as it does for `/new` typed while a task runs.
+        #expect(session.transcript.rows.count == rows.count + 1)
+        #expect(session.transcript.rows.last?.kind == .notice("/new can be used when the task ends."))
         #expect(session.pendingDiscard == nil, "no card asks, since /new does not ask either")
         session.stop()
         await session.waitUntilIdle()
