@@ -8,7 +8,7 @@ import MacOSAgentCore
 @MainActor
 enum LauncherPreview {
     static let names = [
-        "launcher-rest", "launcher-results", "launcher-app", "launcher-app-typing", "launcher-windows",
+        "launcher-rest", "launcher-results", "launcher-results-list", "launcher-app", "launcher-app-typing", "launcher-windows",
         "launcher-windows-no-access",
     ]
 
@@ -23,12 +23,14 @@ enum LauncherPreview {
         switch name {
         case "launcher-rest":
             break
-        case "launcher-results":
+        case "launcher-results", "launcher-results-list":
+            // Focus in the field, then with ↓ in the list.
             model.type("cal")
+            if name == "launcher-results-list" { model.move(by: 1) }
         case "launcher-app", "launcher-app-typing":
             model.type("saf")
             model.openSelected()
-            if name == "launcher-app-typing" { model.type("is it up to date") }
+            if name == "launcher-app-typing" { model.type("qu") }
         case "launcher-windows", "launcher-windows-no-access":
             model.type("saf")
             model.openSelected()
