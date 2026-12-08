@@ -95,9 +95,15 @@ final class LauncherModel: LauncherSource {
 
     func select(_ index: Int) { navigation.select(index) }
 
-    /// →. False when the selected row has no level, so the key moves the caret.
+    /// Opens the selected row's level, whatever has focus.
     @discardableResult
     func openSelected() -> Bool { movingLevels { navigation.openSelected() } }
+
+    /// →. False with focus in the field, so the key moves the caret.
+    func arrowRight() -> Bool { movingLevels { navigation.arrowRight() } }
+
+    /// ←. False with focus in the field, so the key moves the caret.
+    func arrowLeft() -> Bool { movingLevels { navigation.arrowLeft() } }
 
     /// ←. False with only the results open.
     @discardableResult

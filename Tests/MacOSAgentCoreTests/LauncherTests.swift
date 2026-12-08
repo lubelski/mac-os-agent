@@ -369,6 +369,114 @@ import Testing
         #expect(navigation.top.rows.isEmpty)
     }
 
+    @Test func focusStartsInTheFieldAndDownMovesItToTheDefaultRow() {
+        let source = Source()
+        var navigation = LauncherNavigation(source: source)
+        #expect(navigation.focus == .field)
+        // Nothing listed: ↓ is not the launcher's.
+        let nothing = navigation.move(by: 1)
+        #expect(!nothing)
+        navigation.type("ca")
+        #expect(navigation.focus == .field)
+        // ↑ in the field is the field's.
+        let up = navigation.move(by: -1)
+        #expect(!up)
+        #expect(navigation.focus == .field)
+        // The first ↓ moves focus onto the row Return would run, without moving past it.
+        let down = navigation.move(by: 1)
+        #expect(down)
+        #expect(navigation.focus == .list)
+        #expect(navigation.top.selection == 0)
+        navigation.move(by: 1)
+        #expect(navigation.top.selection == 1)
+    }
+
+    @Test func upOnTheFirstRowGivesFocusBackToTheField() {
+        let source = Source()
+        var navigation = LauncherNavigation(source: source)
+        navigation.type("ca")
+        navigation.move(by: 1)
+        navigation.move(by: 1)
+        navigation.move(by: -1)
+        #expect(navigation.focus == .list)
+        #expect(navigation.top.selection == 0)
+        navigation.move(by: -1)
+        #expect(navigation.focus == .field)
+        #expect(navigation.top.selection == 0)
+        #expect(navigation.text == "ca")
+    }
+
+    @Test func theArrowsSidewaysBelongToTheFieldUntilFocusIsInTheList() {
+        let source = Source()
+        var navigation = LauncherNavigation(source: source)
+        navigation.type("saf")
+        // With focus in the field, → and ← move the caret, wherever it is.
+        let rightInField = navigation.arrowRight()
+        #expect(!rightInField)
+        let leftInField = navigation.arrowLeft()
+        #expect(!leftInField)
+        #expect(navigation.depth == 0)
+        // In the list, → opens the row's level, which starts with focus in its list.
+        navigation.move(by: 1)
+        let right = navigation.arrowRight()
+        #expect(right)
+        #expect(navigation.depth == 1)
+        #expect(navigation.focus == .list)
+        // On a row without a level, → is still the launcher's and does nothing.
+        let rightOnOpen = navigation.arrowRight()
+        #expect(rightOnOpen)
+        #expect(navigation.depth == 1)
+        // ← goes back, to the results with focus in their list.
+        let left = navigation.arrowLeft()
+        #expect(left)
+        #expect(navigation.depth == 0)
+        #expect(navigation.focus == .list)
+        #expect(navigation.text == "saf")
+        // At the results ← does nothing, and is still the launcher's.
+        let leftAtResults = navigation.arrowLeft()
+        #expect(leftAtResults)
+        #expect(navigation.depth == 0)
+    }
+
+    @Test func typingGivesFocusBackToTheField() {
+        let source = Source()
+        var navigation = LauncherNavigation(source: source)
+        navigation.type("saf")
+        navigation.move(by: 1)
+        navigation.arrowRight()
+        #expect(navigation.focus == .list)
+        // Typing at a deeper level filters it and puts focus in the field.
+        navigation.type("q")
+        #expect(navigation.focus == .field)
+        #expect(navigation.top.rows.map(\.title) == ["Quit", "Ask the Agent About Safari"])
+        // Return runs the default row from the field.
+        let quit = navigation.submit()
+        #expect(quit == .quit(Self.safari))
+    }
+
+    @Test func escapeBackFindsFocusInTheListAndResetPutsItInTheField() {
+        let source = Source()
+        var navigation = LauncherNavigation(source: source)
+        navigation.type("saf")
+        navigation.openSelected()
+        navigation.type("q")
+        #expect(navigation.focus == .field)
+        let escaped = navigation.escape()
+        #expect(escaped == .wentBack)
+        #expect(navigation.focus == .list)
+        navigation.reset()
+        #expect(navigation.focus == .field)
+    }
+
+    @Test func aClickedRowHasFocusInTheList() {
+        let source = Source()
+        var navigation = LauncherNavigation(source: source)
+        navigation.type("sa")
+        navigation.select(1)
+        #expect(navigation.focus == .list)
+        #expect(navigation.top.selection == 1)
+    }
+
     @Test func longTypedWordsAreQuotedAndCutAtTheEnd() {
         let quoted = LauncherNavigation.quoted(String(repeating: "a", count: 100), limit: 10)
         #expect(quoted == "\u{201C}aaaaaaaaa…\u{201D}")

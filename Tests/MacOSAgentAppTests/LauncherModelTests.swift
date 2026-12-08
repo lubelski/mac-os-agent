@@ -94,6 +94,20 @@ import Testing
         #expect(model.text == "")
     }
 
+    @Test func rightOpensALevelOnlyWithFocusInTheList() {
+        let (model, _, _) = makeModel()
+        model.type("saf")
+        #expect(!model.arrowRight())
+        #expect(model.navigation.depth == 0)
+        model.move(by: 1)
+        #expect(model.navigation.focus == .list)
+        #expect(model.arrowRight())
+        #expect(model.navigation.depth == 1)
+        #expect(model.navigation.focus == .list)
+        #expect(model.arrowLeft())
+        #expect(model.navigation.depth == 0)
+    }
+
     @Test func showingAgainStartsOver() {
         let (model, _, _) = makeModel()
         model.type("saf")
