@@ -43,11 +43,6 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         }
     }
 
-    /// The sections in the sidebar. MCP Servers shows only with its experiment on.
-    static func visible(mcpServersOn: Bool) -> [SettingsSection] {
-        allCases.filter { $0 != .mcpServers || mcpServersOn }
-    }
-
     var symbolName: String {
         switch self {
         case .general: "gearshape"
@@ -79,9 +74,6 @@ final class SettingsNavigation {
         }
     }
 
-    /// Whether the MCP Servers section is in the sidebar: the MCP servers experiment is on.
-    private(set) var mcpServersOn: Bool
-
     /// The whole window as one pane stack, with the experiment "Settings as One Stack of Panes"
     /// on: the section list, the section, and the section's own levels. Kept here so it lasts
     /// while the window is open. See `SettingsPaneStack` and `SettingsOneStackView`.
@@ -93,30 +85,16 @@ final class SettingsNavigation {
     @ObservationIgnored var didChange: ((SettingsSection) -> Void)?
 
     @ObservationIgnored private let defaults: UserDefaults
-    /// Set for a preview that asks for MCP, which shows the section whatever the preference says.
-    @ObservationIgnored private let mcpServersOverride: Bool?
 
-    init(defaults: UserDefaults, mcpServersOverride: Bool? = nil, oneStackOverride: Bool? = nil) {
+    init(defaults: UserDefaults, oneStackOverride: Bool? = nil) {
         self.defaults = defaults
-        self.mcpServersOverride = mcpServersOverride
         self.oneStackOverride = oneStackOverride
-        let mcpServersOn = mcpServersOverride ?? Experiment.mcpServers.isOn(defaults)
-        self.mcpServersOn = mcpServersOn
-        let stored = defaults.string(forKey: Self.key).flatMap(SettingsSection.init(rawValue:))
-        // A remembered section that is hidden now falls back as an unknown one does.
-        section = stored.flatMap { SettingsSection.visible(mcpServersOn: mcpServersOn).contains($0) ? $0 : nil } ?? .general
+        // An unknown remembered section falls back to General.
+        section = defaults.string(forKey: Self.key).flatMap(SettingsSection.init(rawValue:)) ?? .general
         stack.path = SettingsPaneStack.path(section: section.rawValue)
     }
 
-    var sections: [SettingsSection] { SettingsSection.visible(mcpServersOn: mcpServersOn) }
-
-    /// The MCP servers experiment was turned on or off. Turning it off while its section shows
-    /// lands on Experiments, where the switch is.
-    func mcpServersExperimentChanged(_ on: Bool) {
-        guard mcpServersOverride == nil, on != mcpServersOn else { return }
-        mcpServersOn = on
-        if !on, section == .mcpServers { section = .experiments }
-    }
+    var sections: [SettingsSection] { SettingsSection.allCases }
 }
 
 /// What the Settings window shows, one model per section that keeps state.
@@ -145,7 +123,6 @@ struct SettingsRootView: View {
 
     let models: SettingsModels
     @Bindable var navigation: SettingsNavigation
-    @AppStorage(Experiment.mcpServers.key) private var mcpServersExperiment = false
     @AppStorage(Experiment.settingsAsOneStackOfPanes.key) private var oneStackExperiment = false
 
     var body: some View {
@@ -156,7 +133,6 @@ struct SettingsRootView: View {
                 sidebarAndSection
             }
         }
-        .onChange(of: mcpServersExperiment) { _, on in navigation.mcpServersExperimentChanged(on) }
     }
 
     /// The fixed sidebar beside the selected section, with the one stack experiment off.
@@ -262,15 +238,14 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         summonTrigger: SummonTriggerController, defaults: UserDefaults = .standard, remembersFrame: Bool = true,
         privacyAccess: any PrivacyAccessGate = EventKitStore.shared,
         quickActions: QuickActionLibrary = QuickActionLibrary(),
-        mcp: MCPServerPool = .empty, mcpServersOverride: Bool? = nil, oneStackOverride: Bool? = nil,
+        mcp: MCPServerPool = .empty, oneStackOverride: Bool? = nil,
         webSearch: WebSearchContext = WebSearchContext(launched: .off, key: nil),
         updater: AppUpdater = .unavailable()
     ) {
         models = SettingsModels(
             session: session,
             shortcut: ShortcutRecorderModel(controller: summonTrigger),
-            navigation: SettingsNavigation(
-                defaults: defaults, mcpServersOverride: mcpServersOverride, oneStackOverride: oneStackOverride),
+            navigation: SettingsNavigation(defaults: defaults, oneStackOverride: oneStackOverride),
             instructions: InstructionsSettingsModel(prompt: prompt),
             memory: MemorySettingsModel(prompt: prompt),
             skills: SkillsSettingsModel(library: prompt.skills),
@@ -445,9 +420,8 @@ enum SettingsPreview {
         let hotKey = StandInHotKey()
         let summonTrigger = SettingsPreview.summonTrigger(hotKey: hotKey, defaults: defaults, state: section == .general ? item : nil)
         let webSearch = SettingsPreview.webSearch(defaults: defaults, state: section == .general ? item : nil)
-        // A preview of MCP Servers, or of an MCP tool, asks for MCP, so it shows as if the
-        // experiment were on without reading or writing its preference. Other previews follow
-        // the preview's own preferences, where it is off.
+        // A preview of MCP Servers, or of an MCP tool, has the stand-in servers. Other previews
+        // have none.
         // A Tools item is dot-separated words, any of which may name a tool.
         let toolWords = section == .tools ? Set((item ?? "").split(separator: ".").map(String.init)) : []
         let showsMCP = section == .mcpServers || (section == .tools && item?.contains(MCPToolNaming.separator) == true)
@@ -477,7 +451,7 @@ enum SettingsPreview {
             secretStorage: SecretStorage.Status(location: .file, reason: .anotherDataFolder, migration: nil),
             modelAccess: modelAccess,
             summonTrigger: summonTrigger, defaults: defaults, remembersFrame: false,
-            privacyAccess: StandInPrivacyAccess(), mcp: mcp, mcpServersOverride: showsMCP ? true : nil,
+            privacyAccess: StandInPrivacyAccess(), mcp: mcp,
             // `--preview-settings-one-stack on` shows Settings as one stack of panes without
             // reading or writing the experiment's preference.
             oneStackOverride: showsOneStack() ? true : nil,

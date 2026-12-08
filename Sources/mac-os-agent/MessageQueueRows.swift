@@ -4,7 +4,7 @@ import SwiftUI
 /// The messages queued while a task runs, above the text field, oldest first, the order they
 /// will be sent in. Each row has Edit, which takes it back into an empty field, and Remove.
 /// When a stopped task or an error paused the queue, a line says so, with Send to send the
-/// next one and resume, and Clear to drop them all. An experiment: see `MessageQueue`.
+/// next one and resume, and Clear to drop them all. See `MessageQueue`.
 struct MessageQueueRows: View {
     let session: AgentSession
 

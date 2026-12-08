@@ -47,9 +47,6 @@ public enum Experiment: String, CaseIterable, Sendable, Identifiable {
     /// footer under it that says what the keys do, and Down Arrow grows the footer into a short
     /// list of matches. The row above the field is not shown. See `InputFooter`.
     case suggestionsInFieldAndFooter
-    /// Tools from MCP servers listed in `mcp-servers.json`, and the MCP Servers section in
-    /// Settings. A change takes effect in the tool list at the next launch. See `MCPServerPool`.
-    case mcpServers
     /// The panel's frame redrawn as bar, conversation, band: a title bar with the model's name,
     /// "MacOS Agent", and the menu, and a band at the bottom holding the text field as a pill
     /// with the app's logo as its mark, and a status line under it. It uses the suggestions
@@ -75,7 +72,6 @@ public enum Experiment: String, CaseIterable, Sendable, Identifiable {
     public var title: String {
         switch self {
         case .suggestionsInFieldAndFooter: "Suggestions in the field and a footer"
-        case .mcpServers: "MCP servers"
         case .panelWithBarsAndInputPill: "Panel with bars and an input pill"
         case .settingsAsOneStackOfPanes: "Settings as One Stack of Panes"
         case .launcherWithStackedPanels: "Launcher with a bar and stacked panels"
@@ -88,8 +84,6 @@ public enum Experiment: String, CaseIterable, Sendable, Identifiable {
         switch self {
         case .suggestionsInFieldAndFooter, .settingsAsOneStackOfPanes, .launcherWithStackedPanels:
             "Now."
-        case .mcpServers:
-            "The servers start or stop now. Their tools join or leave the tool list at the next launch."
         case .panelWithBarsAndInputPill:
             "The panel's look changes now. set_links and its rule in the instructions come or go at the next launch."
         }
@@ -100,7 +94,7 @@ public enum Experiment: String, CaseIterable, Sendable, Identifiable {
     public var isReadAtLaunch: Bool {
         switch self {
         case .suggestionsInFieldAndFooter, .settingsAsOneStackOfPanes, .launcherWithStackedPanels: false
-        case .mcpServers, .panelWithBarsAndInputPill: true
+        case .panelWithBarsAndInputPill: true
         }
     }
 
@@ -110,7 +104,6 @@ public enum Experiment: String, CaseIterable, Sendable, Identifiable {
     public var key: String {
         switch self {
         case .suggestionsInFieldAndFooter: "ExperimentSuggestionsInFieldAndFooter"
-        case .mcpServers: "ExperimentMCPServers"
         case .panelWithBarsAndInputPill: "ExperimentPanelWithBarsAndInputPill"
         case .settingsAsOneStackOfPanes: "ExperimentSettingsAsOneStackOfPanes"
         case .launcherWithStackedPanels: "ExperimentLauncherWithStackedPanels"

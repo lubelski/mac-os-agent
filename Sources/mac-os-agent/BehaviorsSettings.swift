@@ -44,7 +44,6 @@ struct BehaviorsSettingsView: View {
 /// Features being tried, each a switch, off until the owner turns it on. See `Experiment`.
 struct ExperimentsSettingsView: View {
     @AppStorage(Experiment.suggestionsInFieldAndFooter.key) private var suggestionsInField = false
-    @AppStorage(Experiment.mcpServers.key) private var mcpServers = false
     @AppStorage(Experiment.panelWithBarsAndInputPill.key) private var panelWithBars = false
     @AppStorage(Experiment.settingsAsOneStackOfPanes.key) private var settingsAsOneStack = false
     @AppStorage(Experiment.launcherWithStackedPanels.key) private var launcher = false
@@ -73,10 +72,6 @@ struct ExperimentsSettingsView: View {
                 Toggle(isOn: $panelWithBars) {
                     Text(Experiment.panelWithBarsAndInputPill.title)
                     Text("The panel reads as bar, conversation, band. The title bar shows the model's name at the left and MacOS Agent in the middle. The text field is a pill at the bottom with the logo beside it, and a line under it says what the keys do. Matches show in the field as the suggestions experiment shows them, whether or not that switch is on.")
-                }
-                Toggle(isOn: $mcpServers) {
-                    Text("MCP servers")
-                    Text("The agent gets the tools of the MCP servers listed in mcp-servers.json, and Settings gets an MCP Servers section. Turning it on starts the servers now, and their tools join at the next launch. Turning it off stops them, and their tools leave at the next launch.")
                 }
                 Toggle(isOn: $settingsAsOneStack) {
                     Text(Experiment.settingsAsOneStackOfPanes.title)

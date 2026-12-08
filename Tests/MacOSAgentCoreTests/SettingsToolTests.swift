@@ -78,13 +78,12 @@ private final class Setup {
     var serversText: String { (try? String(contentsOf: servers, encoding: .utf8)) ?? "" }
 
     /// A pool made from the servers file as it is now, as a launch makes it.
-    func pool(active: Bool = true) -> MCPServerPool {
+    func pool() -> MCPServerPool {
         let config = MCPServerConfig.read(from: servers)
-        let loader: (@Sendable () -> (MCPServerConfig, MCPToolCache))? = active ? nil : { @Sendable in (config, MCPToolCache()) }
         let factory: MCPConnectionFactory = { _ in StandInConnection() }
         return MCPServerPool(
             config: config, settings: MCPSettingsStore(file: settings), cache: MCPToolCache(), cacheFile: nil,
-            loader: loader, factory: factory)
+            factory: factory)
     }
 
     func access(pool: MCPServerPool, toolsInThisRun: [String: Int] = [:], onAtLaunch: Set<Experiment> = []) -> AppSettingsAccess {
@@ -243,11 +242,10 @@ private let sampleServers = """
     @Test func mcpServersAreReportedInLayersWithoutAnyEnvValue() async throws {
         let setup = try Setup()
         try setup.writeServers(sampleServers)
-        Experiment.mcpServers.set(true, setup.defaults)
         let pool = setup.pool()
         try await pool.setEnabled(false, server: "tasks")
         _ = try await pool.connection(to: "weather")
-        let tool = ReadSettingsTool(access: setup.access(pool: pool, toolsInThisRun: ["weather": 3], onAtLaunch: [.mcpServers]))
+        let tool = ReadSettingsTool(access: setup.access(pool: pool, toolsInThisRun: ["weather": 3]))
 
         let output = await tool.run(arguments: ["area": "mcp_servers"], context: context())
         #expect(!output.contains("secret-value-123"))
@@ -269,13 +267,13 @@ private let sampleServers = """
         #expect(tasks["bridge"]?["remote_url"] == "https://tasks.example.com/mcp")
         #expect(tasks["bridge"]?["through"] == "run with npx")
         #expect(tasks["command"]?.stringValue?.contains("Authorization: (hidden)") == true)
-        #expect(result["mcp_servers_experiment"]?["on"] == true)
+        #expect(result["mcp_servers_experiment"] == nil)
         #expect(result["change_settings_accepts"]?.arrayValue?.count == 4)
         #expect(result["takes_effect"]?.stringValue?.contains("next launch") == true)
         #expect(result["change_rules"]?.encodedString().contains("mcp-remote") == true)
     }
 
-    @Test func aServerAddedAfterLaunchOrWithTheExperimentOffSaysWhyItIsNotStarted() async throws {
+    @Test func aServerAddedAfterLaunchSaysWhyItIsNotStarted() async throws {
         let setup = try Setup()
         try setup.writeServers(#"{"mcpServers": {}}"#)
         let pool = setup.pool()
@@ -283,17 +281,12 @@ private let sampleServers = """
         let tool = ReadSettingsTool(access: setup.access(pool: pool))
         let added = try #require(JSONValue.parse(await tool.run(arguments: ["area": "mcp_servers"], context: context())))
         #expect(added["servers"]?.arrayValue?.first?["status"]?.stringValue?.contains("added after launch") == true)
-
-        let inactive = ReadSettingsTool(access: setup.access(pool: setup.pool(active: false)))
-        let off = try #require(JSONValue.parse(await inactive.run(arguments: ["area": "mcp_servers"], context: context())))
-        #expect(off["servers"]?.arrayValue?.first?["status"]?.stringValue?.contains("experiment is off") == true)
-        #expect(off["mcp_servers_experiment"]?["on"] == false)
     }
 
     @Test func experimentsListEveryKeyWithItsSwitchAndWhenAChangeTakesEffect() async throws {
         let setup = try Setup()
         Experiment.launcherWithStackedPanels.set(true, setup.defaults)
-        let tool = ReadSettingsTool(access: setup.access(pool: .empty, onAtLaunch: [.mcpServers]))
+        let tool = ReadSettingsTool(access: setup.access(pool: .empty, onAtLaunch: [.panelWithBarsAndInputPill]))
         let result = try #require(JSONValue.parse(await tool.run(arguments: ["area": "experiments"], context: context())))
         let experiments = try #require(result["experiments"]?.arrayValue)
         #expect(experiments.compactMap { $0["key"]?.stringValue } == Experiment.allCases.map(\.rawValue))
@@ -301,7 +294,7 @@ private let sampleServers = """
         #expect(launcher["on"] == true)
         #expect(launcher["takes_effect"] == "Now.")
         #expect(launcher["on_at_launch"] == nil)
-        #expect(experiments.first { $0["key"] == "mcpServers" }?["on_at_launch"] == true)
+        #expect(experiments.first { $0["key"] == "panelWithBarsAndInputPill" }?["on_at_launch"] == true)
     }
 
     @Test func anUnknownAreaIsAnError() async throws {
@@ -366,7 +359,7 @@ private let sampleServers = """
         #expect(asked.requests.first?.text.contains("figma is a remote server. MOA will reach it through mcp-remote, run with npx.") == true)
         #expect(output.contains("It is a bridge"))
         #expect(output.contains("sign-in"))
-        #expect(output.contains("MCP servers experiment is off"))
+        #expect(!output.contains("experiment"))
         #expect(MCPServerConfig.read(from: setup.servers).servers.map(\.name) == ["figma"])
         #expect(Self.mode(setup.servers) == 0o600)
     }
