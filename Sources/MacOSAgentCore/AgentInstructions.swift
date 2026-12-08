@@ -54,9 +54,8 @@ public enum AgentInstructions {
         }
     }
 
-    /// The rule for the task links row, in the fixed part only when `set_links` is in the run's
-    /// tool list, which the panel with bars experiment decides at launch. So it changes only
-    /// with the switch and a relaunch, and the prompt cache holds.
+    /// The rule for the task links row, in the fixed part when `set_links` is in the run's tool
+    /// list, as the main panel's always is.
     public static let taskLinksRule = """
         - The row of links above the text field is for the task at hand: its tickets, pull requests, \
         mock pages, and similar pages. Keep it current with \(SetLinksTool.name), sending the complete \

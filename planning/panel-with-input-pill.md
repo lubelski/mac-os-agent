@@ -1,6 +1,6 @@
 # A panel with bars and an input pill
 
-A redesign of the panel's frame and of where matches show. The frame, the working row, the lines in the conversation, the task links, and the match card are built, behind a switch in Settings, Experiments. Proposed, and worked out with the owner in Figma on 2026-11-24.
+A redesign of the panel's frame and of where matches show. The frame, the working row, the lines in the conversation, the task links, and the match card are built, and are how the panel works: it was the experiment "Panel with bars and an input pill", and it won (owner, 2026-12-08). Proposed, and worked out with the owner in Figma on 2026-11-24.
 
 The panel reads as bar, conversation, band:
 
@@ -101,17 +101,17 @@ A match opens the pill into a card that holds the field and an Alfred-style list
 - The last row of the list reads "Ask the agent: …", since the agent has no name of its own. Whether it says something else beside a title of "MacOS Agent".
 - Whether the card shows a row under the pointer as the pointer moves over it. As built a click acts on a row and hovering changes nothing.
 
-## What it changes when built
+## What it changed
 
-Each of these is described in [decided.md](decided.md) as it works today.
+Each of these is described in [decided.md](decided.md), under "The panel's frame" and "Suggestions in the field".
 
-- It takes the place of both the row above the field and the suggestions-in-the-field experiment, board E. The gray completion stays, the footer becomes the status line, and the list opens by itself instead of on Down Arrow.
-- The model's name moves from the footer to the title bar.
-- A quick action's run shows as one line, where today it shows the typed text and a row per step.
-- Opening an app leaves a line and a logged entry, where today it leaves nothing.
-- The working row gains the animation and "Working…", and Stop becomes a link on hover.
-- The field's icon is the logo, where today it is the sparkle.
+- It took the place of both the row above the field and the suggestions-in-the-field experiment, board E. The gray completion stayed, the footer became the status line, and the list opens by itself instead of on Down Arrow.
+- The model's name moved from the footer to the title bar.
+- A quick action's run shows as one line, where it showed the typed text and a row per step.
+- Opening an app leaves a line and a logged entry, where it left nothing.
+- The working row gained the animation and "Working…", and Stop became a link on hover.
+- The field's icon is the logo, where it was the sparkle.
 
-It is a new feature the owner has not tried in the app, so it is built behind a switch in Settings, Experiments, "Panel with bars and an input pill". Its four experiment lines are in [decided.md](decided.md) under Experiments.
+It was built behind a switch in Settings, Experiments, "Panel with bars and an input pill", and the switch went when it won.
 
-The first slice, the frame, is built: the title bar, the band with the pill and the status line, the logo as the mark, the radii, and the field color in the theme format. The working row is built too: the marks and "Working…", Stop as a link under the pointer, "⌘. stop" and "↵ queue" on the status line, and queued messages in the conversation. So are the lines in the conversation, with opened apps logged and included lazily, the task links, and the match card, as described in [decided.md](decided.md) under the experiment. With no links the row closes up. The match card's Up Arrow stops at the first row instead of closing the card, and Escape dismisses it for the draft, so the owner can still get rid of it.
+The first slice, the frame, is built: the title bar, the band with the pill and the status line, the logo as the mark, the radii, and the field color in the theme format. The working row is built too: the marks and "Working…", Stop as a link under the pointer, "⌘. stop" and "↵ queue" on the status line, and queued messages in the conversation. So are the lines in the conversation, with opened apps logged and included lazily, the task links, and the match card, as described in [decided.md](decided.md). With no links the row closes up. The match card's Up Arrow stops at the first row instead of closing the card, and Escape dismisses it for the draft, so the owner can still get rid of it.

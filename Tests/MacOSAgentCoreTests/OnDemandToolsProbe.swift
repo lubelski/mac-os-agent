@@ -211,7 +211,7 @@ enum SettingsStandIns {
     static let definitions: [ToolDefinition] = {
         let access = AppSettingsAccess(
             serversFile: URL(filePath: NSTemporaryDirectory()).appending(path: "mac-os-agent-probe-no-servers.json"),
-            mcp: .empty, toolsInThisRun: [:], experimentsOnAtLaunch: [])
+            mcp: .empty, toolsInThisRun: [:])
         return [ReadSettingsTool(access: access).definition, ChangeSettingsTool(access: access).definition]
     }()
 

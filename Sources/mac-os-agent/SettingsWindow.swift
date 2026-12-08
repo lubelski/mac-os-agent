@@ -366,12 +366,9 @@ enum SettingsPreview {
             tools: ToolRegistry(
                 builtIn: BuiltInTools.make(
                     skills: prompt.skills, history: history,
-                    // `--preview-item set_links` shows the tool as a run with the panel with bars
-                    // experiment on has it, without reading or writing its preference.
-                    taskLinks: toolWords.contains(SetLinksTool.name) ? SetLinksTool(store: TaskLinkStore(fileURL: URL(filePath: "/dev/null"))) : nil,
+                    taskLinks: SetLinksTool(store: TaskLinkStore(fileURL: URL(filePath: "/dev/null"))),
                     onDemandGroups: [SettingsToolGroup.make(access: AppSettingsAccess(
-                        serversFile: URL(filePath: "/dev/null"), mcp: mcp, toolsInThisRun: [:], defaults: defaults,
-                        experimentsOnAtLaunch: []))]),
+                        serversFile: URL(filePath: "/dev/null"), mcp: mcp, toolsInThisRun: [:], defaults: defaults))]),
                 additional: mcp.makeTools()
             ).addingRunScript(),
             history: history,
@@ -672,7 +669,7 @@ enum SettingsPreview {
                     try? await store.append(.assistantMessage(.init(text: reply, provider: "openai", model: "gpt-6-luna")), date: tick())
                 }
                 // Between the battery and the receipts: an episode that is only apps opened
-                // from the instant row, as the panel with bars experiment logs them.
+                // from the instant row, as the main panel logs them.
                 if minutesAgo == 95 {
                     var clock = now.addingTimeInterval(-50 * 60)
                     try? await store.append(.episodeStart(.init(reason: .timeout)), date: clock)

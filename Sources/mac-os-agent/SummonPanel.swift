@@ -31,13 +31,7 @@ import SwiftUI
 /// is brought forward it layers like an ordinary window and stays open underneath. See
 /// `PanelLayering` and the layering section below.
 ///
-/// With the suggestions-in-the-field experiment on, the window grows downward for a moment to
-/// hold the list under the text field, and shrinks back when it closes. See the footer section
-/// below. The growth is never part of `panelFrame`, so nothing that remembers or reasons about
-/// the panel's place sees it.
-///
-/// With the panel with bars on, the match card always opens downward, in a window of its own
-/// below the panel. Where there is too little room below for it, the panel makes room for a
+/// The match card always opens downward, in a window of its own below the panel. Where there is too little room below for it, the panel makes room for a
 /// while: a centered panel moves up, and a slide over panel's bottom edge rises. It goes back
 /// when the field is cleared or sent, or the panel hides, and the place the owner left it in is
 /// never saved over. See the match card section below.
@@ -174,12 +168,8 @@ final class SummonPanel: ActiveAppearancePanel {
     private(set) var isOrderedIn = false
     /// True when the panel is showing or on its way in. False when hidden or on its way out.
     private(set) var isPresented = false
-    /// How far the window reaches below `panelFrame` to hold the list under the text field.
-    private(set) var footerGrowth: CGFloat = 0
-    /// The window's size while grown, to tell the owner's resize from the growth.
-    private var grownSize: CGSize?
-    /// The frame autosave name, set aside while the window is grown so the grown frame is
-    /// never saved.
+    /// The frame autosave name, set aside while the panel is moved for the match card so the
+    /// moved frame is never saved.
     private var suspendedAutosaveName: NSWindow.FrameAutosaveName?
     /// The part of the match card below the panel, with the panel with bars on, made when first
     /// needed. See `MatchCard`.
@@ -322,9 +312,9 @@ final class SummonPanel: ActiveAppearancePanel {
         center.addObserver(self, selector: #selector(windowWillClose(_:)), name: NSWindow.willCloseNotification, object: nil)
         center.addObserver(self, selector: #selector(keepOnTopDidChange), name: KeepOnTopSetting.didChange, object: self.keepOnTop)
         applyLayer(PanelLayering.layer(for: layeringState))
-        session.suggestionList.layoutNeedsUpdate = { [weak self] in self?.updateFooterGrowth() }
+        session.suggestionList.layoutNeedsUpdate = { [weak self] in self?.updateMatchCard() }
         observeSuggestionList()
-        observeCornerRadius()
+        updateSquareEdges()
     }
 
     /// An owner who had docked the panel with PR #17 finds it in the matching slide over, and
@@ -390,19 +380,13 @@ final class SummonPanel: ActiveAppearancePanel {
     }
 
     /// The glass's frame on screen when it is in place: the window's frame less any strip on
-    /// the edge side, and less the room it grew downward for the list under the text field.
-    /// Everything that remembers or reasons about the panel's place reads this, so the growth
-    /// reaches none of it.
+    /// the edge side. Everything that remembers or reasons about the panel's place reads this.
     ///
     /// A slide over panel whose bottom edge rose for the match card still reads as reaching the
     /// bottom of the screen here, since that is its place. A centered panel that moved up for it
     /// reads where it is, so what follows it, such as the inspector, moves with it.
     var panelFrame: CGRect {
         var glass = frame
-        if footerGrowth > 0 {
-            glass.origin.y += footerGrowth
-            glass.size.height -= footerGrowth
-        }
         if let matchCardMove, matchCardMove.isPinned {
             glass.size.height = glass.maxY - matchCardMove.restingFrame.minY
             glass.origin.y = matchCardMove.restingFrame.minY
@@ -481,8 +465,8 @@ final class SummonPanel: ActiveAppearancePanel {
             placeOnActiveScreen()
         }
         isPresented = true
-        if session.panelWithBars { session.suggestionListFollowsDraft() }
-        updateFooterGrowth()
+        session.suggestionListFollowsDraft()
+        updateMatchCard()
         // The part of the match card below the panel is a window of its own, drawn with it.
         let screenBottom = rendersScreenBottom ? currentScreen()?.visible.minY : nil
         PreviewRender.render(self, screenBottom: screenBottom) { [weak self] in
@@ -532,17 +516,16 @@ final class SummonPanel: ActiveAppearancePanel {
         scheduleLayeringUpdate()
         // A list of slash commands still showing for the draft comes back with the panel, and
         // so does the match card for a match in the field.
-        if session.panelWithBars { session.suggestionListFollowsDraft() }
-        updateFooterGrowth()
+        session.suggestionListFollowsDraft()
+        updateMatchCard()
     }
 
     /// Hides the panel. In slide over it slides out past its edge first. It never stops a task.
     func dismiss() {
         guard isPresented || isOrderedIn else { return }
-        // Hiding closes the list, and the window is its own size again before it goes.
+        // Hiding closes the match card before the panel goes.
         session.closeSuggestionList()
         isPresented = false
-        setFooterGrowth(0)
         updateMatchCard()
         if var slide {
             slide.retarget(.hidden)
@@ -754,7 +737,7 @@ final class SummonPanel: ActiveAppearancePanel {
     /// or, when it is already centered, goes to the default size in the middle of its screen.
     /// A slide over preset slides in from its edge when the panel is showing.
     func choose(_ preset: PanelPreset) {
-        collapseFooter()
+        closeMatchCard()
         let previous = placement.preset
         if let slide {
             if slide.target == .hidden { finishHiding() } else { endSlide() }
@@ -799,7 +782,7 @@ final class SummonPanel: ActiveAppearancePanel {
     /// It moves at once, as choosing a preset does: the layouts have no animated move to share.
     func resetToDefaultPlace() {
         guard role == .main else {
-            collapseFooter()
+            closeMatchCard()
             placeOnActiveScreen(size: Self.incognitoSize)
             updatePlacementFrames()
             placeInspector()
@@ -845,9 +828,7 @@ final class SummonPanel: ActiveAppearancePanel {
     }
 
     private func place(_ target: CGRect) {
-        // The target is a place for the panel itself. Any growth for the list is dropped, and
-        // so is a move for the match card.
-        if footerGrowth > 0 { forgetFooterGrowth() }
+        // The target is a place for the panel itself. A move for the match card is dropped.
         forgetMatchCardMove(restoringContentSize: false)
         hasBeenPlaced = true
         isPlacing = true
@@ -911,12 +892,6 @@ final class SummonPanel: ActiveAppearancePanel {
         }
         guard !isPlacing, matchCardMotion == nil, slide == nil else { return }
         ownerMovedWithMatchCard()
-        if let grownSize, frame.size != grownSize {
-            // The owner resized the grown window. It keeps the size they gave it, and the list
-            // closes, since the window is no longer grown for it.
-            forgetFooterGrowth()
-            session.closeSuggestionList()
-        }
         guard let edge = placement.preset.slideOverEdge, let visible = currentScreen()?.visible else { return }
         if PanelGeometry.isInSlideOver(panelFrame, at: edge, in: visible) {
             slideOverWidth = panelFrame.width
@@ -947,7 +922,7 @@ final class SummonPanel: ActiveAppearancePanel {
     /// over panel goes back in place on its screen. A centered one that ended up off every
     /// screen comes back.
     @objc func screensDidChange() {
-        collapseFooter()
+        closeMatchCard()
         if let slide {
             if slide.target == .hidden { finishHiding() } else { endSlide() }
         }
@@ -960,111 +935,41 @@ final class SummonPanel: ActiveAppearancePanel {
         placeInspector()
     }
 
-    // MARK: - The footer's list
+    // MARK: - Room for the match card
 
-    /// The least room left below the grown window, so it never ends flush with the bottom of
-    /// the screen, where its corners would read as square.
-    static let footerGrowthMargin: CGFloat = 8
+    /// The least room left below the match card, so it never ends flush with the bottom of the
+    /// screen.
+    static let matchCardMargin: CGFloat = 8
 
-    /// Whether the window can grow downward by this much where it is: a centered panel,
-    /// showing, not sliding, with the room below it on its screen. In slide over it is full
-    /// height, so the list is drawn over the conversation instead.
-    func canGrowDownward(by height: CGFloat) -> Bool {
-        guard isPresented, slide == nil, placement.preset.slideOverEdge == nil,
-              let visible = currentScreen()?.visible else { return false }
-        return panelFrame.minY - visible.minY >= height + Self.footerGrowthMargin
-    }
-
-    /// Grows or shrinks the window for the list under the text field, or leaves it at its own
-    /// size and lets the list cover the bottom of the conversation when there is no room.
-    func updateFooterGrowth() {
-        // With the panel with bars, the window never grows. The match card opens past the
-        // panel's edge in a window of its own instead.
-        if session.panelWithBars {
-            setFooterGrowth(0)
-            updateMatchCard()
-            return
-        }
-        let wanted = session.suggestionListHeight
-        setFooterGrowth(wanted > 0 && canGrowDownward(by: wanted) ? wanted : 0)
-    }
-
-    /// Moves the window's bottom edge down by `growth` below `panelFrame`. The top stays where
-    /// it is, so the conversation and the text field do not move. The frame is not saved while
-    /// grown, and is saved at the panel's own size again afterward.
-    private func setFooterGrowth(_ growth: CGFloat) {
-        guard growth != footerGrowth else { return }
-        let resting = panelFrame
-        if growth > 0 { suspendFrameAutosave() }
-        footerGrowth = growth
-        var target = resting
-        target.origin.y -= growth
-        target.size.height += growth
-        isPlacing = true
-        setFrame(target, display: true)
-        isPlacing = false
-        grownSize = growth > 0 ? frame.size : nil
-        layoutHost(offset: 0)
-        session.suggestionList.growth = growth
-        if growth == 0 { resumeFrameAutosave() }
-    }
-
-    /// Takes the growth as part of the window, without moving it: before the window is put
-    /// somewhere else, or after the owner resized it.
-    private func forgetFooterGrowth() {
-        footerGrowth = 0
-        grownSize = nil
-        session.suggestionList.growth = 0
-        resumeFrameAutosave()
-    }
-
-    /// Sets the frame autosave aside while the window is grown or moved for the list, so neither
-    /// is ever saved as the panel's place.
+    /// Sets the frame autosave aside while the panel is moved for the match card, so the moved
+    /// frame is never saved as the panel's place.
     private func suspendFrameAutosave() {
         guard suspendedAutosaveName == nil, !frameAutosaveName.isEmpty else { return }
         suspendedAutosaveName = frameAutosaveName
         setFrameAutosaveName("")
     }
 
-    /// Saves the frame again once the window is neither grown nor moved for the list.
+    /// Saves the frame again once the panel is no longer moved for the match card.
     private func resumeFrameAutosave() {
-        guard footerGrowth == 0, matchCardMove == nil, matchCardMotion == nil else { return }
+        guard matchCardMove == nil, matchCardMotion == nil else { return }
         guard let name = suspendedAutosaveName else { return }
         suspendedAutosaveName = nil
         setFrameAutosaveName(name)
         saveFrame(usingName: name)
     }
 
-    /// Closes the list and puts the window back at its own size, before the panel is moved to
-    /// another place.
-    private func collapseFooter() {
+    /// Closes the match card and puts the panel back from any move for it, before the panel is
+    /// moved to another place.
+    private func closeMatchCard() {
         session.closeSuggestionList()
-        setFooterGrowth(0)
         matchCardMoveIsHeld = false
         settleMatchCardMove(animated: false)
     }
 
-    /// Clips the glass again when its radius changes, as the panel with bars switch does.
-    private func observeCornerRadius() {
-        withObservationTracking {
-            _ = placement.cornerRadius
-        } onChange: { [weak self] in
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated {
-                    guard let self else { return }
-                    self.updateSquareEdges()
-                    self.observeCornerRadius()
-                }
-            }
-        }
-    }
-
-    /// Follows changes to the list that come from typing, a turn after they happen, since they
-    /// arrive while the text field is still processing the edit. The list keeps the room the
-    /// window has until then, so nothing above it moves in between.
+    /// Follows changes to the match card that come from typing, a turn after they happen, since
+    /// they arrive while the text field is still processing the edit.
     private func observeSuggestionList() {
         withObservationTracking {
-            _ = session.suggestionListHeight
             _ = session.showsMatchCard
             _ = session.draft
             _ = session.matchCardVisibleRows
@@ -1073,7 +978,7 @@ final class SummonPanel: ActiveAppearancePanel {
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     guard let self else { return }
-                    self.updateFooterGrowth()
+                    self.updateMatchCard()
                     self.observeSuggestionList()
                 }
             }
@@ -1151,7 +1056,7 @@ final class SummonPanel: ActiveAppearancePanel {
             settleMatchCardMove(animated: isPresented)
             return
         }
-        guard session.panelWithBars, isPresented, slide == nil, matchCardMotion == nil,
+        guard isPresented, slide == nil, matchCardMotion == nil,
               session.suggestionList.previewRoomBelow == nil, let visible = currentScreen()?.visible else { return }
         let rows = min(session.matchCardRows.count, MatchCard.visibleLimit)
         let glass = glassFrameInPlace

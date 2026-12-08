@@ -246,7 +246,7 @@ import Testing
 
         harness.session.draft = "one\ntwo\nthree"
         let threeLines = await harness.fieldHeight()
-        #expect(abs(threeLines - (InputField.lineHeight * 3 + InputField.verticalInset * 2)) <= 1)
+        #expect(abs(threeLines - (InputField.lineHeight * 3 + InputFieldMetrics.pill.verticalInset * 2)) <= 1)
 
         harness.session.draft = "a trailing new line\n"
         let withTrailingLine = await harness.fieldHeight()

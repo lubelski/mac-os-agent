@@ -102,7 +102,7 @@ struct PanelShapeRenders {
                     .padding(.bottom, 10)
                 PanelDivider()
                 HStack(spacing: 10) {
-                    InputMark(target: nil)
+                    LogoMark()
                     Text(verbatim: "Tell your Mac what to do").font(.system(size: 15)).foregroundStyle(.tertiary)
                     Spacer()
                 }
@@ -163,7 +163,7 @@ struct DockedPanelRenders {
             Spacer(minLength: 0)
             PanelDivider()
             HStack(spacing: 10) {
-                InputMark(target: nil)
+                LogoMark()
                 Text(verbatim: "Tell your Mac what to do").font(.system(size: 15)).foregroundStyle(.tertiary)
                 Spacer()
             }

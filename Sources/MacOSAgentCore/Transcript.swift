@@ -13,8 +13,8 @@ public struct TranscriptRow: Identifiable, Equatable, Sendable {
         case tool(command: String, status: ToolStatus, output: String?)
         case notice(String)
         case error(String)
-        /// Something the owner did without a message, with the panel with bars experiment on:
-        /// a quick action that ran or failed, or an app they opened. One small centered line.
+        /// Something the owner did without a message, with `showsLines`: a quick action that ran
+        /// or failed, or an app they opened. One small centered line.
         case line(TranscriptLine)
     }
 
@@ -135,9 +135,10 @@ public struct Transcript: Equatable, Sendable {
     private let calendar: Calendar
     /// What a tool call's row says, from the tools themselves.
     private let summaries: ToolCallSummaries
-    /// With the panel with bars experiment on: a quick action's run is one line, in place of
-    /// the typed text and a row per step, and an app the owner opened is a line too. Off, both
-    /// read as they always have, and an opening shows nothing.
+    /// True in the panel: a quick action's run is one line, in place of the typed text and a row
+    /// per step, and an app the owner opened is a line too. False where a step needs a row of
+    /// its own to be found by its call, as Settings, History finds one for its command pane
+    /// (`HistoryPanes.call`). An opening then shows nothing.
     public let showsLines: Bool
     /// The entry id of a quick action that is running while `showsLines` is on. Its steps get
     /// no rows of their own.
@@ -145,8 +146,8 @@ public struct Transcript: Equatable, Sendable {
 
     /// - Parameter summaries: The tools whose summaries the rows show. A call to a tool that is
     ///   not among them shows the tool's name.
-    ///   - showsLines: Draws what the owner did without a message as one line each, for the
-    ///     panel with bars experiment.
+    ///   - showsLines: Draws what the owner did without a message as one line each, as the
+    ///     panel does.
     public init(calendar: Calendar = .current, summaries: ToolCallSummaries = .builtIn, showsLines: Bool = false) {
         self.calendar = calendar
         self.summaries = summaries
@@ -257,7 +258,7 @@ public struct Transcript: Equatable, Sendable {
             // the saved thread reads the same as the live one.
             if let call = item.hostedToolCall { applyHostedCall(call, item: item, entry: entry) }
         case .appOpened(let opening):
-            // With the experiment off an opening shows nothing, as before it was logged.
+            // Without lines an opening shows nothing.
             guard showsLines else { break }
             append(TranscriptRow(id: entry.id.uuidString, kind: .line(.opened(opening, date: entry.date))))
         }
@@ -494,8 +495,7 @@ public enum TranscriptTimeLabel {
     }
 }
 
-/// A line in the conversation for something the owner did without a message, with the panel
-/// with bars experiment on: "Ran", a quick action's icon, and its name; "Opened", an app's own
+/// A line in the conversation for something the owner did without a message: "Ran", a quick action's icon, and its name; "Opened", an app's own
 /// icon, and its name; or a quick action's icon, its name, and why it failed. It is drawn
 /// centered and faint, like a time stamp, and a failure in red.
 public struct TranscriptLine: Equatable, Sendable {

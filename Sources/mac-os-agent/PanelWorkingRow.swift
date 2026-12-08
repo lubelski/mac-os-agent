@@ -1,18 +1,14 @@
 import MacOSAgentCore
 import SwiftUI
 
-// The panel with bars and an input pill (`Experiment.panelWithBarsAndInputPill`), the working
-// row slice. See "While a task runs" in `planning/panel-with-input-pill.md`.
+// The working row and the queued messages. See "While a task runs" in
+// `planning/panel-with-input-pill.md`.
 //
 // - While a task runs, the conversation's last row is `PanelWorkingRow`: three small copies of
 //   the logo, the bright one stepping left to right, then "Working…". Stop is a link that shows
 //   while the pointer is over the row.
-// - Queued messages are drawn at the end of the conversation
-//   as pending messages on the owner's side, `QueuedMessagesInConversation`, not as rows above
-//   the field.
-//
-// With the switch off, the history draws `WorkingRow` and the queue's rows above the field, as
-// before.
+// - Queued messages are drawn at the end of the conversation as pending messages on the
+//   owner's side, `QueuedMessagesInConversation`.
 
 /// The three marks of the working row, and which one is bright.
 enum WorkingMarks {
@@ -101,7 +97,10 @@ struct PanelWorkingRow: View {
     static let title = "Working…"
     static let spokenTitle = "Working"
     static let stopTitle = "Stop"
+    static let stopHelp = "Stop the task (Command-Period)"
     static let font = Font.system(size: 12)
+    /// About as tall as a tool row.
+    static let height: CGFloat = 20
 
     var body: some View {
         HStack(spacing: 8) {
@@ -112,7 +111,7 @@ struct PanelWorkingRow: View {
                 .revealed(when: hovering || forcesHover)
         }
         .font(Self.font)
-        .frame(height: WorkingRow.height)
+        .frame(height: Self.height)
         // The marks start at the left edge of the agent's message boxes, as in the mockup.
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(.rect)
@@ -127,35 +126,12 @@ struct PanelWorkingRow: View {
         HStack(spacing: 10) {
             Button(Self.stopTitle, action: stop)
                 .buttonStyle(PanelLinkStyle())
-                .help(WorkingRow.help)
+                .help(Self.stopHelp)
         }
     }
 }
 
-/// Where the queued messages are drawn.
-enum QueuedMessagePlacement: Equatable {
-    /// Nothing is queued, so nothing is drawn.
-    case none
-    /// As rows above the field, as before the panel with bars.
-    case aboveField
-    /// At the end of the conversation, as pending messages on the owner's side.
-    case inConversation
-
-    /// With the panel with bars on, queued messages are in the conversation. With it off they
-    /// are rows above the field, as before.
-    static func of(panelWithBars: Bool, queueIsEmpty: Bool) -> QueuedMessagePlacement {
-        if queueIsEmpty { return .none }
-        return panelWithBars ? .inConversation : .aboveField
-    }
-}
-
-extension AgentSession {
-    var queuedMessagePlacement: QueuedMessagePlacement {
-        .of(panelWithBars: panelWithBars, queueIsEmpty: queue.isEmpty)
-    }
-}
-
-/// The queued messages at the end of the conversation, with the panel with bars on: each one a
+/// The queued messages at the end of the conversation: each one a
 /// message box on the owner's side at reduced strength, so it reads as not sent yet, with
 /// "queued" under it and the links Edit and Remove under the pointer. A paused queue has a line
 /// above them that says why, with Send Next and Clear.

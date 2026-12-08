@@ -2,12 +2,10 @@ import AppKit
 import MacOSAgentCore
 import SwiftUI
 
-/// A conversation window's content on Liquid Glass: the bar along the top and its divider, the
-/// history, the go-ahead card when one is pending, the instant action row or the command hint,
-/// and the text field at the bottom.
-///
-/// With the panel with bars experiment on, the top bar is a title bar and the text field is a
-/// pill in a band at the bottom, with the status line under it. See `PanelFrame`.
+/// A conversation window's content on Liquid Glass, read as bar, conversation, band: the title
+/// bar along the top and its divider, the history, the go-ahead card when one is pending, and a
+/// band at the bottom with the text field as a pill and the status line under it. A match opens
+/// the pill into the match card, downward. See `PanelFrame` and `MatchCard`.
 ///
 /// The main panel and the incognito window are both this view, over sessions of different
 /// kinds. The incognito window adds its label and Clear to the top bar, the theme's incognito
@@ -20,21 +18,16 @@ struct SummonView: View {
     @State private var focusRequest = 0
     /// The reference time for the history's time labels, refreshed on every summon.
     @State private var now = Date()
-    /// Read here so the panel redraws when a switch changes in Settings. The session reads the
-    /// switches from its own preferences.
-    @AppStorage(Experiment.suggestionsInFieldAndFooter.key) private var suggestionsSwitch = false
-    @AppStorage(Experiment.panelWithBarsAndInputPill.key) private var barsSwitch = false
-    @Environment(PanelPlacement.self) private var placement: PanelPlacement?
+    /// Read here so the status line redraws when the switch changes in Settings. The session
+    /// reads it from its own preferences.
     @AppStorage(HarnessBehavior.recallEarlierMessages.key) private var recallSwitch = HarnessBehavior.recallEarlierMessages.defaultValue
-    @AppStorage(ModelSetting.key) private var modelID = OpenAIModel.defaultID
 
     var body: some View {
         VStack(spacing: 0) {
             PanelTopBar(
                 incognito: session.isIncognito
                     ? .init(canClear: canClear, clear: { session.requestDiscard(.clear) })
-                    : nil,
-                style: session.panelWithBars ? .titled : .named)
+                    : nil)
             PanelDivider()
             HistoryView(session: session, now: now)
             if let discard = session.pendingDiscard {
@@ -46,48 +39,24 @@ struct SummonView: View {
                     .padding(.horizontal, 12)
                     .padding(.bottom, 10)
             }
-            // With the panel with bars on, queued messages are in the conversation instead.
-            if session.queuedMessagePlacement == .aboveField {
-                MessageQueueRows(session: session)
-            }
-            if session.panelWithBars {
-                // The band: the hairline, then the pill on the bars' fill, then the status line.
-                // Nothing is added above the hairline. A match opens the pill into the match
-                // card, downward in a window of its own.
-                VStack(spacing: 0) {
-                    PanelDivider()
-                    InputBand {
-                        TaskLinksRow(links: session.taskLinks, clear: session.clearTaskLinks)
-                        attachmentRow
-                    } field: {
-                        InputPill(opensCard: session.showsMatchCard) { field(metrics: .pill) }
-                            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.panelSpace)) } action: { pill in
-                                session.suggestionList.pillFrame = pill
-                                let update = session.suggestionList.layoutNeedsUpdate
-                                DispatchQueue.main.async { update?() }
-                            }
-                    }
-                }
-                footer
-            } else if session.suggestionsInFooter {
-                // The suggestions are in the field and the footer, so nothing is added above it.
-                VStack(spacing: 0) {
-                    PanelDivider()
-                    attachmentRow.background(PanelBarFill())
-                    inputRow
-                }
-                .overlay(alignment: .top) { overlaidList }
-                listBelow
-                footer
-            } else {
-                InstantActionRow(actions: session.instantActions)
-                CommandHint(
-                    suggestions: session.commandSuggestions, selection: session.hintSelection,
-                    incognito: session.isIncognito, choose: session.complete)
+            // The band: the hairline, then the pill on the bars' fill, then the status line.
+            // Nothing is added above the hairline. A match opens the pill into the match card,
+            // downward in a window of its own.
+            VStack(spacing: 0) {
                 PanelDivider()
-                attachmentRow.background(PanelBarFill())
-                inputRow
+                InputBand {
+                    TaskLinksRow(links: session.taskLinks, clear: session.clearTaskLinks)
+                    attachmentRow
+                } field: {
+                    InputPill(opensCard: session.showsMatchCard) { field(metrics: .pill) }
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.panelSpace)) } action: { pill in
+                            session.suggestionList.pillFrame = pill
+                            let update = session.suggestionList.layoutNeedsUpdate
+                            DispatchQueue.main.async { update?() }
+                        }
+                }
             }
+            footer
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         // The conversation's images are read from the session, for every thumbnail in it.
@@ -109,20 +78,11 @@ struct SummonView: View {
         .onChange(of: session.isRunning) { _, running in
             if !running { focusRequest += 1 }
             // A match in the field when a task ends opens the card again.
-            if session.panelWithBars { session.suggestionListFollowsDraft() }
+            session.suggestionListFollowsDraft()
         }
         .onExitCommand(perform: onDismiss)
-        // The experiment matches from the first character and the row only when confident, so
-        // a draft already in the field is judged again when the switch changes in Settings.
-        .onChange(of: suggestionsSwitch) { session.syncInstantActionMode() }
-        // The panel with bars turns that matching on too, and has a larger outer radius, which
-        // the surface and the window's clip read from the placement.
-        .onChange(of: barsSwitch, initial: true) {
-            placement?.cornerRadius = PanelFrame.cornerRadius(panelWithBars: session.panelWithBars)
-            session.syncInstantActionMode()
-            // The match card opens by itself for a match already in the field.
-            if session.panelWithBars { session.suggestionListFollowsDraft() }
-        }
+        // The match card opens by itself for a match already in the field.
+        .onAppear { session.suggestionListFollowsDraft() }
         // VoiceOver hears what Return will act on when it changes, since the gray text is drawn
         // only and the mark is beside the field.
         .onChange(of: session.returnTarget?.id) {
@@ -151,21 +111,6 @@ struct SummonView: View {
             revealsControls: session.previewRevealsAttachmentControls)
     }
 
-    private var inputRow: some View {
-        HStack(alignment: .top, spacing: 10) {
-            // The field holds one icon and the text. The icon is the sparkle, and with the
-            // suggestions experiment on, the icon of what Return will act on takes its place.
-            InputMark(target: session.returnTarget)
-            field(metrics: .standard)
-            // Nothing else goes in the field. Stop is at the end of the thread, on the working row.
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        // The band with the field is on the bars' fill, as the top bar is. With the experiment
-        // on, the list and the footer below continue it.
-        .background(PanelBarFill())
-    }
-
     /// The text field itself, with its placeholder, in the field's font.
     private func field(metrics: InputFieldMetrics) -> some View {
             InputField(
@@ -176,11 +121,7 @@ struct SummonView: View {
                 onCancel: onDismiss,
                 onMove: { offset in inspector?.move(by: offset) ?? false },
                 onSubmitToAgent: session.submitToAgent,
-                onChoose: { offset in
-                    session.suggestionsInFooter
-                        ? session.chooseInFooter(by: offset)
-                        : session.moveHintSelection(by: offset) || session.instantActions.move(by: offset)
-                },
+                onChoose: session.chooseInFooter(by:),
                 onComplete: session.completeHint,
                 onCommandNumber: session.runMatchCardRow(number:),
                 onRecall: session.recallMessage(by:),
@@ -205,50 +146,16 @@ struct SummonView: View {
                 }
     }
 
-    // MARK: The suggestions experiment
+    // MARK: The status line
 
     private var footer: some View {
-        // The switches are read through the session, from its preferences. Reading them here
-        // too keeps the footer in step when one changes in Settings.
-        _ = (suggestionsSwitch, recallSwitch, barsSwitch)
-        // No hairline above it: the footer continues the band with the field on the same fill,
-        // so the two read as one bar at the bottom of the panel.
+        // The switch is read through the session, from its preferences. Reading it here too
+        // keeps the status line in step when it changes in Settings.
+        _ = recallSwitch
+        // No hairline above it: the status line continues the band with the pill on the same
+        // fill, so the two read as one bar at the bottom of the panel.
         return InputFooter(content: .make(
-            session.footerState, modelName: InputFooterContent.modelName(id: modelID),
-            recallsMessages: HarnessBehavior.recallEarlierMessages.isOn(session.preferences),
-            statusLine: session.panelWithBars))
-    }
-
-    private var suggestionList: some View {
-        SuggestionListView(
-            rows: session.suggestionRows, highlight: session.highlightedRowIndex,
-            incognito: session.isIncognito, usesLogo: session.panelWithBars, activate: session.activateSuggestionRow)
-    }
-
-    /// The list between the field and the footer, in the room the window grew by. The room
-    /// stays until the window shrinks, so nothing above it moves in between.
-    @ViewBuilder private var listBelow: some View {
-        let growth = session.suggestionList.growth
-        if growth > 0 {
-            ZStack(alignment: .top) {
-                if !session.suggestionRows.isEmpty { suggestionList }
-            }
-            .frame(height: growth, alignment: .top)
-            .frame(maxWidth: .infinity)
-            .clipped()
-            .background(PanelBarFill())
-        }
-    }
-
-    /// The list drawn over the bottom of the conversation, just above the field, when the
-    /// window has no room to grow downward. The conversation does not move or reflow.
-    @ViewBuilder private var overlaidList: some View {
-        if session.suggestionList.growth == 0, !session.suggestionRows.isEmpty {
-            // Moved up by its own height, so its bottom meets the top of the field's divider.
-            suggestionList
-                .background(PanelBarFill(opaque: true))
-                .offset(y: -session.suggestionListHeight)
-        }
+            session.footerState, recallsMessages: HarnessBehavior.recallEarlierMessages.isOn(session.preferences)))
     }
 
     // MARK: The match card
@@ -289,89 +196,6 @@ private struct DiscardCard: View {
         .padding(14)
         .background(palette.goAheadFill, in: PanelShape.card)
         .overlay(PanelShape.card.strokeBorder(palette.goAheadEdge, lineWidth: 1))
-    }
-}
-
-/// The commands that match what the owner is typing, such as `/new` after a slash, and in the
-/// main panel the skills the owner can invoke, each with its description. It shows nothing
-/// until the text starts with a slash. The chosen one is set on a faint capsule, the arrow keys
-/// choose, Tab or Return puts it in the field, and a click does too. The incognito window
-/// describes the app's commands as they act there, and has no skills.
-struct CommandHint: View {
-    let suggestions: [SlashCommandItem]
-    let selection: Int
-    let incognito: Bool
-    var choose: (SlashCommandItem) -> Void = { _ in }
-    @Environment(\.panelPalette) private var palette
-
-    /// The most commands listed at once. The rest scroll into the list as the arrows reach them.
-    static let visibleLimit = 6
-
-    var body: some View {
-        if !suggestions.isEmpty {
-            let chosen = min(selection, suggestions.count - 1)
-            let window = Self.window(count: suggestions.count, selection: chosen)
-            let several = suggestions.count > 1
-            VStack(alignment: .leading, spacing: 2) {
-                // A grid keeps the descriptions in one column, however long the names are.
-                Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 10, verticalSpacing: 2) {
-                    ForEach(window, id: \.self) { index in
-                        let item = suggestions[index]
-                        let isChosen = several && index == chosen
-                        GridRow {
-                            Text(verbatim: item.name)
-                                .font(.system(size: 12, design: .monospaced))
-                                // The weight stays the same whether chosen or not. Only the level
-                                // and the capsule change.
-                                .foregroundStyle(isChosen ? .primary : .secondary)
-                                .lineLimit(1)
-                                .padding(.horizontal, 7)
-                                .padding(.vertical, 1)
-                                .background {
-                                    if isChosen { Capsule().fill(palette.textTint(0.08)) }
-                                }
-                                .frame(minWidth: 94, alignment: .leading)
-                            Text(verbatim: item.summary(incognito: incognito))
-                                .font(.caption)
-                                .foregroundStyle(.tertiary)
-                                .lineLimit(1)
-                                .truncationMode(.tail)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                        .contentShape(.rect)
-                        .onTapGesture { choose(item) }
-                    }
-                }
-                if suggestions.count > window.count {
-                    Text(verbatim: "\(suggestions.count - window.count) more   \(Mark.up)\(Mark.down) chooses   tab completes")
-                        .font(.caption)
-                        .foregroundStyle(.tertiary)
-                        .padding(.leading, 7)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.leading, 37)
-            .padding(.trailing, 16)
-            .padding(.vertical, 8)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(accessibilityText(chosen: chosen))
-        }
-    }
-
-    /// The indexes listed: the first few, moved along so the chosen one is always in view.
-    static func window(count: Int, selection: Int, limit: Int = visibleLimit) -> [Int] {
-        guard count > limit else { return Array(0..<count) }
-        let start = max(0, min(selection - limit + 1, count - limit))
-        return Array(start..<(start + limit))
-    }
-
-    private func accessibilityText(chosen: Int) -> String {
-        let item = suggestions[chosen]
-        var text = "\(item.name), \(item.summary(incognito: incognito))."
-        if suggestions.count > 1 {
-            text += " \(suggestions.count) commands match. Up and Down choose. Tab completes."
-        }
-        return text + " Escape dismisses."
     }
 }
 

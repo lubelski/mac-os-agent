@@ -39,18 +39,15 @@ public struct AppSettingsAccess: @unchecked Sendable {
     public var toolsInThisRun: [String: Int]
     /// Where the experiments' switches are kept. `UserDefaults` is safe to use from any thread.
     public var defaults: UserDefaults
-    /// The experiments that were on when the app launched, for those read only at launch.
-    public var experimentsOnAtLaunch: Set<Experiment>
 
     public init(
         serversFile: URL = AgentPaths.mcpServersFile, mcp: MCPServerPool, toolsInThisRun: [String: Int],
-        defaults: UserDefaults = .standard, experimentsOnAtLaunch: Set<Experiment>
+        defaults: UserDefaults = .standard
     ) {
         self.serversFile = serversFile
         self.mcp = mcp
         self.toolsInThisRun = toolsInThisRun
         self.defaults = defaults
-        self.experimentsOnAtLaunch = experimentsOnAtLaunch
     }
 }
 
@@ -60,7 +57,7 @@ extension AppSettingsAccess {
     static var summariesOnly: AppSettingsAccess {
         AppSettingsAccess(
             serversFile: FileManager.default.temporaryDirectory.appending(path: "mac-os-agent-no-mcp-servers.json"),
-            mcp: .empty, toolsInThisRun: [:], experimentsOnAtLaunch: [])
+            mcp: .empty, toolsInThisRun: [:])
     }
 }
 
@@ -203,16 +200,12 @@ public struct ReadSettingsTool: AgentTool {
 
     func experiments() -> JSONValue {
         .array(Experiment.allCases.map { experiment in
-            var item: [String: JSONValue] = [
+            [
                 "key": .string(experiment.rawValue),
                 "title": .string(experiment.title),
                 "on": .bool(experiment.isOn(access.defaults)),
                 "takes_effect": .string(experiment.whenAChangeTakesEffect),
             ]
-            if experiment.isReadAtLaunch {
-                item["on_at_launch"] = .bool(access.experimentsOnAtLaunch.contains(experiment))
-            }
-            return .object(item)
         })
     }
 
@@ -365,7 +358,6 @@ public struct ChangeSettingsTool: AgentTool {
         experiment.set(on, access.defaults)
         var lines = ["Turned \(word) the experiment \(experiment.title) (\(key)). The owner said yes."]
         lines.append("Takes effect: \(experiment.whenAChangeTakesEffect)")
-        if experiment.isReadAtLaunch { lines.append("The owner has to quit MOA and open it again for all of it to apply.") }
         return lines.joined(separator: "\n")
     }
 

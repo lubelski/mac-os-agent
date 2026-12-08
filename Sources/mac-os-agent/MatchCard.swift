@@ -2,8 +2,7 @@ import AppKit
 import MacOSAgentCore
 import SwiftUI
 
-// The match card of the panel with bars and an input pill (`Experiment.panelWithBarsAndInputPill`).
-// See `planning/panel-with-input-pill.md`, Matches.
+// The match card. See `planning/panel-with-input-pill.md`, Matches.
 //
 // A match opens the pill into a card: one rounded shape that holds the field at one end and
 // the list of matches. The list is there as soon as there is a match. The rows are Alfred's: a
@@ -20,7 +19,7 @@ import SwiftUI
 //   panel moves up, and a slide over panel's bottom edge rises. It goes back when the field is
 //   cleared or sent, or the panel hides. See `MatchListRoom` and `SummonPanel`, The match card.
 //
-// The state is the suggestions experiment's list (`SuggestionListState`), opened by itself.
+// The state is the list's (`SuggestionListState`), opened by itself.
 // The engine's ranking and its rule for what counts as a match are unchanged.
 
 /// The card's measures and the choice of which way it opens.
@@ -29,7 +28,7 @@ enum MatchCard {
     static let rowHeight: CGFloat = 44
     static let iconSize: CGFloat = 32
     /// The most rows shown at once: every match the rule keeps, and the Ask row.
-    static let visibleLimit = SuggestionListView.visibleLimit
+    static let visibleLimit = InstantActionRule.maximumMatches + 1
     /// The row of keys at the bottom of the card, as tall as the status line.
     static let keysHeight = InputFooter.height
     /// The gap from the card's side to a row's icon: the pill's own, so the icons sit in a
@@ -74,7 +73,7 @@ enum MatchCard {
     /// screen's visible area, less a margin, so the card never ends flush with the screen's
     /// edge. None for a slide over panel at the screen's full height.
     static func roomBelow(panel: CGRect, visible: CGRect) -> CGFloat {
-        MatchListRoom.roomBelow(panel: panel, visible: visible, margin: SummonPanel.footerGrowthMargin)
+        MatchListRoom.roomBelow(panel: panel, visible: visible, margin: SummonPanel.matchCardMargin)
     }
 
     /// Where the panel goes to make room for the card when it has less than `roomMade` below
@@ -82,7 +81,7 @@ enum MatchCard {
     static func frameMakingRoom(panel: CGRect, visible: CGRect, slideOver: Bool) -> CGRect {
         MatchListRoom.frame(
             panel: panel, visible: visible, layout: slideOver ? .pinnedToEdge : .floating, needed: roomMade,
-            margin: SummonPanel.footerGrowthMargin, minimumHeight: SummonPanel.minimumSize.height)
+            margin: SummonPanel.matchCardMargin, minimumHeight: SummonPanel.minimumSize.height)
     }
 
     /// The child window's frame for the card: the pill's width, from the
@@ -131,10 +130,8 @@ enum MatchCard {
 }
 
 extension AgentSession {
-    /// The rows of the match card, or none with the panel with bars off.
-    var matchCardRows: [SuggestionRow] {
-        panelWithBars ? suggestionRows : []
-    }
+    /// The rows of the match card.
+    var matchCardRows: [SuggestionRow] { suggestionRows }
 
     /// How many rows of the card show now, or nil when there is no card. It is never taller than
     /// `MatchCard.visibleLimit` rows, so a longer list, such as many slash commands, is
@@ -159,7 +156,7 @@ extension AgentSession {
     /// to it, as Return on it would. Returns false when there is no such row, or it is a slash
     /// command, so the key goes on as before.
     func runMatchCardRow(number: Int) -> Bool {
-        guard panelWithBars, suggestionList.isOpen, !isRunning else { return false }
+        guard suggestionList.isOpen, !isRunning else { return false }
         let rows = suggestionRows
         let index = number - 1
         guard index >= 0, index < rows.count else { return false }
@@ -429,7 +426,7 @@ struct MatchCardBelow: View {
             MatchCardSeam()
             InputFooter(
                 content: .make(
-                    session.footerState, modelName: "", recallsMessages: false, statusLine: true),
+                    session.footerState, recallsMessages: false),
                 drawsFill: false)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)

@@ -333,7 +333,7 @@ struct ToolLine: View {
     }
 }
 
-/// Something the owner did without a message, with the panel with bars experiment on: "Ran",
+/// Something the owner did without a message: "Ran",
 /// a quick action's icon, and its name; "Opened", an app's own icon, and its name; or a quick
 /// action's icon, its name, and why it failed, in red. Centered and faint, like a time stamp,
 /// with the icon at 10 points, or at the left with the full width layout. It is not a message,

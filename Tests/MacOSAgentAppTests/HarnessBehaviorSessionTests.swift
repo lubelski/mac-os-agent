@@ -179,16 +179,17 @@ private func entries(_ messages: [String]) -> [ThreadEntry] {
         #expect(harness.session.draft == "/", "nothing was recalled")
     }
 
-    @Test func theInstantRowKeepsTheArrows() async throws {
+    @Test func theMatchCardKeepsTheArrows() async throws {
         let (harness, preferences) = try harness()
         defer { preferences.forget() }
         harness.session.instantActions = InstantActions(applications: InstantActionPreview.applications)
         harness.type("cal")
         await harness.settle()
-        let actions = harness.session.instantActions
-        #expect(actions.suggestion?.choices.count == 2)
+        #expect(harness.session.instantActions.suggestion?.choices.count == 2)
+        harness.press(down.0, code: down.1, arrowFlags)
+        #expect(harness.session.suggestionList.highlight == 1)
         harness.press(up.0, code: up.1, arrowFlags)
-        #expect(actions.selection == 1)
+        #expect(harness.session.suggestionList.highlight == 0)
         #expect(harness.session.draft == "cal", "nothing was recalled")
     }
 
@@ -200,7 +201,7 @@ private func entries(_ messages: [String]) -> [ThreadEntry] {
         await harness.settle()
         #expect(harness.session.instantActions.suggestion?.choices.count == 1)
         harness.press(up.0, code: up.1, arrowFlags)
-        #expect(harness.session.draft == "xcode", "Up does not recall while the row shows")
+        #expect(harness.session.draft == "xcode", "Up does not recall while the card shows")
         harness.press(down.0, code: down.1, arrowFlags)
         #expect(harness.session.draft == "xcode", "nor does Down")
         harness.type("zzz")
@@ -213,7 +214,7 @@ private func entries(_ messages: [String]) -> [ThreadEntry] {
     @Test func aSingleSlashCommandKeepsTheArrowsFromRecall() async throws {
         let (harness, preferences) = try harness(recall: true)
         defer { preferences.forget() }
-        harness.session.skillCommands = SkillCommandsModel(menu: FooterPreview.skills)
+        harness.session.skillCommands = SkillCommandsModel(menu: StandInMatches.skills)
         harness.type("/tidy")
         await harness.settle()
         #expect(harness.session.commandSuggestions.count == 1)
@@ -223,12 +224,12 @@ private func entries(_ messages: [String]) -> [ThreadEntry] {
         #expect(harness.session.draft == "/tidy", "nor does Down")
     }
 
-    /// With suggestions in the field, and with the panel with bars, which turns them on.
-    @Test(arguments: [false, true]) func suggestionsInTheFieldKeepTheArrowsFromRecall(bars: Bool) async throws {
+    /// Suggestions in the field keep the arrows from recall.
+    @Test func suggestionsInTheFieldKeepTheArrowsFromRecall() async throws {
         let preferences = StandInPreferences(recall: true)
         defer { preferences.forget() }
         let session = AgentSession(previewEntries: entries(["first", "second"]))
-        if bars { PanelWithBarsPreview.configure(session) } else { FooterPreview.configure(session) }
+        StandInMatches.configure(session)
         session.preferences = preferences.defaults
         let harness = try PanelHarness(session: session)
         await harness.settle()
@@ -239,14 +240,12 @@ private func entries(_ messages: [String]) -> [ThreadEntry] {
             await harness.settle()
             #expect(session.returnTarget != nil, "\(input) shows a suggestion")
             if input == "xcode" { #expect(session.instantActions.suggestion?.choices.count == 1) }
+            #expect(session.suggestionList.isOpen, "the card opens by itself")
             harness.press(up.0, code: up.1, arrowFlags)
-            #expect(session.draft == input, "Up with the list closed does not recall (\(input), bars \(bars))")
-            harness.press(down.0, code: down.1, arrowFlags)
-            #expect(session.suggestionList.isOpen, "Down opens the list")
+            #expect(session.draft == input, "Up on the first row does not recall (\(input))")
             for _ in 0..<8 { harness.press(down.0, code: down.1, arrowFlags) }
             for _ in 0..<10 { harness.press(up.0, code: up.1, arrowFlags) }
-            #expect(session.draft == input, "moving through and out of the list never recalls (\(input), bars \(bars))")
-            _ = session.closeSuggestionList()
+            #expect(session.draft == input, "moving through the card never recalls (\(input))")
         }
         harness.session.draft = ""
         await harness.settle()
@@ -254,7 +253,7 @@ private func entries(_ messages: [String]) -> [ThreadEntry] {
         await harness.settle()
         #expect(session.returnTarget == nil)
         harness.press(up.0, code: up.1, arrowFlags)
-        #expect(session.draft == "second", "with no suggestion Up recalls as before (bars \(bars))")
+        #expect(session.draft == "second", "with no suggestion Up recalls as before")
     }
 
     @Test func withTheSwitchOffUpMovesTheInsertionPointAsBefore() async throws {
@@ -566,61 +565,5 @@ private func entries(_ messages: [String]) -> [ThreadEntry] {
         #expect(main.queue.items.map(\.text) == ["main two"])
         main.stop()
         await main.waitUntilIdle()
-    }
-}
-
-/// Renders the queued messages above the text field offscreen, running and paused, for a pull
-/// request when screen capture is not available. Run with MAC_OS_AGENT_RENDER_QUEUE set to a
-/// folder. The glass is drawn as its fallback fill.
-@MainActor
-@Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["MAC_OS_AGENT_RENDER_QUEUE"] != nil))
-struct MessageQueueRenders {
-    @Test func rendersTheQueue() async throws {
-        let folder = URL(filePath: ProcessInfo.processInfo.environment["MAC_OS_AGENT_RENDER_QUEUE"]!, directoryHint: .isDirectory)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let preferences = StandInPreferences()
-        defer { preferences.forget() }
-        let provider = GateProvider()
-        let session = AgentSession(
-            loop: AgentLoop(provider: provider, thread: InMemoryThreadStore(), tools: [], episodeTimeout: { 1800 }),
-            authenticator: nil, episodeTimeout: { 1800 }, signedIn: true)
-        session.preferences = preferences.defaults
-        for text in ["clean up my downloads folder", "then empty the trash", "and tell me how much space that freed"] {
-            session.draft = text
-            session.submit()
-        }
-        for state in ["running", "paused"] {
-            if state == "paused" {
-                let asked = await eventually { !provider.messages.isEmpty }
-                #expect(asked)
-                session.stop()
-                await session.waitUntilIdle()
-            }
-            for scheme in [ColorScheme.dark, .light] {
-                let theme = try #require(BuiltInThemes.all.first { $0.id == "glass" }?.theme)
-                let palette = PanelPalette(theme: theme, dark: scheme == .dark, allowsGlass: false)
-                let view = VStack(spacing: 0) {
-                    MessageQueueRows(session: session)
-                    PanelDivider()
-                    HStack {
-                        InputMark(target: nil)
-                        Text("Tell your Mac what to do").font(.system(size: 15)).foregroundStyle(.tertiary)
-                        Spacer()
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 12)
-                }
-                .frame(width: 640)
-                .foregroundStyle(palette.primary)
-                .background(palette.fallbackFill)
-                .environment(\.panelPalette, palette)
-                .environment(\.colorScheme, scheme)
-                let renderer = ImageRenderer(content: view)
-                renderer.scale = 2
-                let image = try #require(renderer.nsImage)
-                let data = try #require(NSBitmapImageRep(data: image.tiffRepresentation!)?.representation(using: .png, properties: [:]))
-                try data.write(to: folder.appending(path: "queue-\(state)-\(scheme == .dark ? "dark" : "light").png"))
-            }
-        }
     }
 }

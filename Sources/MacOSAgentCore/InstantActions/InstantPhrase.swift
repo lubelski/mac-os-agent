@@ -17,7 +17,7 @@ public struct InstantPhrase: Sendable, Equatable {
     /// The subject's words, lowercased.
     public var words: [String]
     /// True when the whole input, as typed, is one letter or digit, with nothing around it:
-    /// "s", but not " s" or "s ". `InstantActionRule.Mode.inField` suggests from it.
+    /// "s", but not " s" or "s ". `InstantActionRule` suggests from it.
     public var isSingleCharacterInput = false
 
     /// The longest subject that still reads as a name. App names run to three or four words,

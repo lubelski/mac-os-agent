@@ -229,13 +229,6 @@ private func offered(_ input: String, history: InstantActionHistory = InstantAct
         "open ~/Desktop", "open https://example.com", "brew install wget",
     ]
 
-    @Test func noMessageOffersAnything() {
-        for input in Self.messages {
-            let choices = offered(input)
-            #expect(choices.isEmpty, "\(input) offered \(choices)")
-        }
-    }
-
     @Test func aBareExactNameIsOfferedAlone() {
         #expect(offered("notion") == ["Notion"])
         #expect(offered("calendar") == ["Calendar"])
@@ -248,13 +241,6 @@ private func offered(_ input: String, history: InstantActionHistory = InstantAct
         // The shorter name first when the matches are equal.
         #expect(offered("google") == ["Google Drive", "Google Chrome", "Google Chrome Canary"])
         #expect(offered("open s").count == InstantActionRule.maximumChoices)
-    }
-
-    @Test func aShortBareInputWithNoClearLeaderOffersNothing() {
-        // Safari and Safari Technology Preview start the same way.
-        #expect(offered("sa").isEmpty)
-        // Phone, Photos, and Photo Booth.
-        #expect(offered("ph").isEmpty)
     }
 
     @Test func aShortBareInputWithOneMatchIsOffered() {
@@ -315,14 +301,13 @@ private func offered(_ input: String, history: InstantActionHistory = InstantAct
     }
 }
 
-/// The suggestions-in-the-field experiment's rule, `InstantActionRule.Mode.inField`: a single
-/// typed character suggests the best name that starts with it, and everything longer is judged
-/// as the row judges it, except that close matches never hold a short input back.
+/// A single typed character suggests the best name that starts with it, and close matches never
+/// hold a short input back. See `InstantActionRule`.
 @Suite struct InstantActionFirstCharacterTests {
     let now = Date(timeIntervalSince1970: 1_800_000_000)
 
     private func inField(_ input: String, history: InstantActionHistory = InstantActionHistory()) -> InstantActionSuggestion? {
-        engine.suggestion(for: input, history: history, now: now, mode: .inField)
+        engine.suggestion(for: input, history: history, now: now)
     }
 
     /// True when the name, or a word of it, starts with the text, ignoring case.
@@ -351,9 +336,6 @@ private func offered(_ input: String, history: InstantActionHistory = InstantAct
         let m = try #require(inField("m"))
         #expect(m.matches.first?.strength == .prefix)
         #expect(m.matches.count == InstantActionRule.maximumMatches)
-        // The row above the field never suggests from one letter.
-        #expect(engine.suggestion(for: "s", now: now) == nil)
-        #expect(engine.suggestion(for: "x", now: now) == nil)
     }
 
     @Test func learnedUseRanksTheFirstCharacter() throws {
@@ -386,13 +368,10 @@ private func offered(_ input: String, history: InstantActionHistory = InstantAct
     }
 
     @Test func closeMatchesNeverHoldAShortInputBack() {
-        // The row offers nothing for these, since nothing leads clearly.
-        #expect(offered("sa").isEmpty)
-        #expect(offered("ph").isEmpty)
+        // Nothing leads clearly for these, and the best is still first.
         #expect(inField("sa")?.top.title == "Safari")
         #expect(inField("ph")?.top.title == "Phone")
-        // Longer input is the same in both.
-        #expect(inField("saf")?.choices.map(\.title) == offered("saf"))
+        #expect(inField("saf")?.choices.map(\.title) == ["Safari", "Safari Technology Preview"])
         #expect(inField("safari")?.choices.map(\.title) == ["Safari"])
     }
 
@@ -405,11 +384,10 @@ private func offered(_ input: String, history: InstantActionHistory = InstantAct
     @Test func aCharacterOfAnotherScriptSuggestsANameInIt() {
         let applications = standInApplications + [app("微信", "com.tencent.xinWeChat"), app("Яндекс Музыка", "ru.yandex.music")]
         let engine = InstantActionEngine(providers: [ApplicationInstantActions(applications: applications)])
-        #expect(engine.suggestion(for: "微", mode: .inField)?.top.title == "微信")
-        #expect(engine.suggestion(for: "я", mode: .inField)?.top.title == "Яндекс Музыка")
-        #expect(engine.suggestion(for: "м", mode: .inField)?.top.title == "Яндекс Музыка", "a later word")
-        #expect(engine.suggestion(for: "ж", mode: .inField) == nil)
-        #expect(engine.suggestion(for: "微", mode: .row) == nil)
+        #expect(engine.suggestion(for: "微")?.top.title == "微信")
+        #expect(engine.suggestion(for: "я")?.top.title == "Яндекс Музыка")
+        #expect(engine.suggestion(for: "м")?.top.title == "Яндекс Музыка", "a later word")
+        #expect(engine.suggestion(for: "ж") == nil)
     }
 
     /// The first keystroke matches every installed app, since nearly all of them start with
@@ -437,7 +415,7 @@ private func offered(_ input: String, history: InstantActionHistory = InstantAct
         for _ in 0..<rounds {
             for letter in letters {
                 let start = ContinuousClock.now
-                _ = engine.suggestion(for: letter, now: now, mode: .inField)
+                _ = engine.suggestion(for: letter, now: now)
                 let elapsed = ContinuousClock.now - start
                 total += elapsed
                 fastest[letter] = min(fastest[letter] ?? elapsed, elapsed)
@@ -457,8 +435,7 @@ private func offered(_ input: String, history: InstantActionHistory = InstantAct
     let slack = "application:/Applications/Slack.app"
     let spotify = "application:/Applications/Spotify.app"
 
-    @Test func aSingleLetterOpensWhatTheOwnerTookForItBefore() {
-        #expect(offered("s").isEmpty)
+    @Test func aSingleLetterTakesWhatTheOwnerTookForItBefore() {
         var safariOwner = InstantActionHistory()
         safariOwner.record(safari, subject: "s", at: now)
         #expect(offered("s", history: safariOwner, now: now) == ["Safari"])
@@ -470,8 +447,8 @@ private func offered(_ input: String, history: InstantActionHistory = InstantAct
     @Test func aPickForOneSubjectDoesNotUnlockAnother() {
         var history = InstantActionHistory()
         history.record(safari, subject: "s", at: now)
-        #expect(offered("x", history: history, now: now).isEmpty)
-        #expect(offered("sa", history: history, now: now).isEmpty, "two letters with two close matches stay ambiguous")
+        #expect(offered("x", history: history, now: now) == offered("x", now: now))
+        #expect(offered("sa", history: history, now: now) == offered("sa", now: now), "two letters with two close matches stay as they were")
     }
 
     @Test func aPickMakesItTheOnlyChoiceNextTime() {

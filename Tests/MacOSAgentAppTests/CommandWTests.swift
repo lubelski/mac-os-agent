@@ -126,13 +126,12 @@ import Testing
         #expect(panel.firstResponder === field)
     }
 
-    /// With the experiment on and the list under the field open, Command-W still hides the
-    /// panel, and the list closes as it does whenever the panel hides.
-    @Test func commandWWithTheSuggestionListOpenHidesThePanel() async throws {
+    /// With the match card open, Command-W still hides the panel, and the card closes as it
+    /// does whenever the panel hides.
+    @Test func commandWWithTheMatchCardOpenHidesThePanel() async throws {
         defer { cleanUp() }
-        let session = AgentSession(previewEntries: FooterPreview.thread())
-        FooterPreview.configure(session)
-        session.suggestionList.forcedOn = true
+        let session = AgentSession(previewEntries: StandInMatches.thread())
+        StandInMatches.configure(session)
         session.preferences = try #require(UserDefaults(suiteName: suiteName))
         session.instantActions.openApplication = { _ in }
         let (panel, recorder) = try makeMainPanel(session: session)
@@ -144,8 +143,7 @@ import Testing
             PanelHarness.turnTheRunLoop()
             try? await Task.sleep(for: .milliseconds(10))
         }
-        panel.sendEvent(TextInputTests.key("\u{F701}", code: 125, [.function, .numericPad], window: panel))
-        #expect(session.suggestionList.isOpen)
+        #expect(session.suggestionList.isOpen, "the card opens by itself for a match")
 
         let press = try Self.pressCommandW(in: panel)
         #expect(press.closeEnabled)

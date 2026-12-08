@@ -3,9 +3,8 @@ import MacOSAgentCore
 import SwiftUI
 import UniformTypeIdentifiers
 
-// The suggestions-in-the-field experiment (`Experiment.suggestionsInFieldAndFooter`): a quiet
-// footer under the text field that always says what the keys do now, a mark beside the field
-// that shows what Return will act on, and a short list the footer grows into on Down Arrow.
+// The status line under the pill: a quiet line that always says what the keys do now. The
+// match card carries the same line on its own last row while it is open. See `MatchCard`.
 
 /// One key and what it does, such as "↵ open". The keys are drawn as marks and spoken in words.
 struct FooterHint: Equatable {
@@ -41,37 +40,27 @@ struct InputFooterContent: Equatable {
         case commands(count: Int, completes: Bool)
     }
 
-    /// - Parameter statusLine: true for the status line under the pill, with the panel with
-    ///   bars experiment on. The model's name is in the title bar there, so it is left out,
-    ///   and Return while typing a message reads "↵ send".
-    static func make(
-        _ state: State, modelName: String, recallsMessages: Bool, statusLine: Bool = false
-    ) -> InputFooterContent {
-        let model: FooterHint? = statusLine ? nil : FooterHint(keys: "", words: modelName, spokenKeys: "")
+    /// The model's name is in the title bar, so the line leaves it out.
+    static func make(_ state: State, recallsMessages: Bool) -> InputFooterContent {
         let ask = FooterHint(keys: Mark.commandReturn, words: "ask the agent", spokenKeys: "Command-Return")
         switch state {
         case .idle:
             var hints: [FooterHint] = []
             if recallsMessages { hints.append(FooterHint(keys: Mark.up, words: "earlier messages", spokenKeys: "Up Arrow")) }
             hints.append(FooterHint(keys: "/", words: "commands", spokenKeys: "Slash"))
-            return InputFooterContent(leading: hints, trailing: model)
+            return InputFooterContent(leading: hints, trailing: nil)
         case .typing:
             return InputFooterContent(leading: [
-                FooterHint(keys: Mark.returnKey, words: statusLine ? "send" : "ask the agent", spokenKeys: "Return"),
+                FooterHint(keys: Mark.returnKey, words: "send", spokenKeys: "Return"),
                 FooterHint(keys: "⇧↵", words: "new line", spokenKeys: "Shift-Return"),
-            ], trailing: model)
-        case .running(let queued) where statusLine:
-            // The status line: how to stop at the left, how to queue at the right. Steering is
-            // not built, so there is no hint for it.
+            ], trailing: nil)
+        case .running(let queued):
+            // How to stop at the left, how to queue at the right. Steering is not built, so
+            // there is no hint for it.
             var hints = [FooterHint(keys: "⌘.", words: "stop", spokenKeys: "Command-Period")]
             if queued > 0 { hints.append(FooterHint(keys: Mark.up, words: "edit queued", spokenKeys: "Up Arrow")) }
             return InputFooterContent(
                 leading: hints, trailing: FooterHint(keys: Mark.returnKey, words: "queue", spokenKeys: "Return"))
-        case .running(let queued):
-            var hints = [FooterHint(keys: "⌘.", words: "stop", spokenKeys: "Command-Period")]
-            hints.append(FooterHint(keys: Mark.returnKey, words: "queue", spokenKeys: "Return"))
-            if queued > 0 { hints.append(FooterHint(keys: Mark.up, words: "edit queued", spokenKeys: "Up Arrow")) }
-            return InputFooterContent(leading: hints, trailing: model)
         case .suggestion(let target, let others):
             var hints = [FooterHint(keys: Mark.returnKey, words: verb(target), spokenKeys: "Return")]
             if others > 0 { hints.append(FooterHint(keys: Mark.down, words: "\(others) more", spokenKeys: "Down Arrow")) }
@@ -86,7 +75,7 @@ struct InputFooterContent: Equatable {
             var hints = [FooterHint(keys: Mark.returnKey, words: completes ? "complete" : "run", spokenKeys: "Return")]
             if count > 1 { hints.append(FooterHint(keys: Mark.up + Mark.down, words: "choose", spokenKeys: "Up and Down Arrow")) }
             hints.append(FooterHint(keys: "esc", words: "close", spokenKeys: "Escape"))
-            return InputFooterContent(leading: hints, trailing: model)
+            return InputFooterContent(leading: hints, trailing: nil)
         }
     }
 
@@ -126,9 +115,9 @@ extension AgentSession {
     }
 }
 
-/// The one quiet line under the text field. It is always there with the experiment on, and
-/// says what the keys do now: hints on the left, and the model or what Command-Return does on
-/// the right. Its weight never changes.
+/// The status line under the pill. It is always there, and says what the keys do now: hints on
+/// the left, and what Return queues or Command-Return does on the right. Its weight never
+/// changes.
 struct InputFooter: View {
     let content: InputFooterContent
     /// False for the keys row of the match card, which is on the card's own fill.
@@ -155,28 +144,6 @@ struct InputFooter: View {
         .background { if drawsFill { PanelBarFill() } }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(content.spoken)
-    }
-}
-
-/// The one icon at the left of the text field. It is the sparkle whenever Return sends the
-/// text as a message, and the icon of the app or quick action Return will act on otherwise, so
-/// the owner can see at a glance whether Return runs something or sends it. Both take the same
-/// square slot, centered on the first line, so the text never moves when one replaces the other.
-struct InputMark: View {
-    let target: InstantActionCandidate?
-
-    static let size: CGFloat = 18
-
-    var body: some View {
-        Group {
-            if let target {
-                SuggestionIcon(target: target.target, size: Self.size)
-                    .accessibilityLabel("Return \(target.target.actionLabel) \(target.title)")
-            } else {
-                PromptMark()
-            }
-        }
-        .frame(width: Self.size, height: InputField.rowHeight)
     }
 }
 
@@ -232,148 +199,5 @@ struct SuggestionIcon: View {
             if let image = context.makeImage() { icon = NSImage(cgImage: image, size: NSSize(width: 32, height: 32)) }
         }
         return icon
-    }
-}
-
-/// The list the footer grows into: one line per row, the highlighted one on a faint fill. For
-/// instant actions, the matches best first, then a row that sends the text to the agent. For
-/// slash commands, each command and its description. At most `visibleLimit` rows show, moved
-/// along so the highlighted one is in view.
-struct SuggestionListView: View {
-    let rows: [SuggestionRow]
-    let highlight: Int
-    let incognito: Bool
-    /// The panel with bars: the Ask row shows the logo, as the field does.
-    var usesLogo = false
-    var activate: (Int) -> Void = { _ in }
-
-    static let rowHeight: CGFloat = 24
-    static let verticalPadding: CGFloat = 4
-    static let visibleLimit = InstantActionRule.maximumMatches + 1
-
-    static func visibleRows(_ count: Int) -> Int { min(count, visibleLimit) }
-
-    /// The list's height for this many rows, with the hairline above it. Zero for none.
-    static func height(rowCount: Int) -> CGFloat {
-        rowCount == 0 ? 0 : 1 + verticalPadding * 2 + rowHeight * CGFloat(rowCount)
-    }
-
-    var body: some View {
-        let window = CommandHint.window(count: rows.count, selection: highlight, limit: Self.visibleLimit)
-        VStack(spacing: 0) {
-            PanelDivider()
-            VStack(spacing: 0) {
-                ForEach(window, id: \.self) { index in
-                    SuggestionRowView(
-                        row: rows[index], highlighted: index == highlight, incognito: incognito, usesLogo: usesLogo)
-                        .contentShape(.rect)
-                        .onTapGesture { activate(index) }
-                }
-            }
-            .padding(.vertical, Self.verticalPadding)
-        }
-        .frame(height: Self.height(rowCount: window.count), alignment: .top)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(rows.first.map { if case .command = $0 { "Commands" } else { "Matches" } } ?? "")
-    }
-}
-
-private struct SuggestionRowView: View {
-    let row: SuggestionRow
-    let highlighted: Bool
-    let incognito: Bool
-    var usesLogo = false
-    @Environment(\.panelPalette) private var palette
-
-    var body: some View {
-        HStack(spacing: 10) {
-            icon.frame(width: 18)
-            name
-            Spacer(minLength: 8)
-            Text(verbatim: kind)
-                .font(.system(size: 11))
-                .foregroundStyle(.tertiary)
-                .lineLimit(1)
-                .fixedSize()
-        }
-        .padding(.horizontal, 8)
-        .frame(height: SuggestionListView.rowHeight)
-        // The weight stays the same whether highlighted or not. Only the fill changes.
-        .background {
-            if highlighted { PanelShape.control.fill(palette.textTint(0.08)) }
-        }
-        .padding(.horizontal, 8)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(spoken)
-        .accessibilityAddTraits(highlighted ? [.isButton, .isSelected] : .isButton)
-    }
-
-    @ViewBuilder private var icon: some View {
-        switch row {
-        case .candidate(let candidate):
-            SuggestionIcon(target: candidate.target, size: 16)
-        case .ask:
-            // The field shows its own mark when the Ask row is highlighted, so the row does too.
-            if usesLogo { LogoMark(size: 10) } else { PromptMark(size: 11) }
-        case .command:
-            Color.clear
-        }
-    }
-
-    @ViewBuilder private var name: some View {
-        switch row {
-        case .candidate(let candidate):
-            Text(verbatim: candidate.title)
-                .font(.system(size: 13))
-                .foregroundStyle(.primary)
-                .lineLimit(1)
-                .truncationMode(.tail)
-        case .ask(let text):
-            Text(verbatim: "Ask the agent: “\(text)”")
-                .font(.system(size: 13))
-                .foregroundStyle(.primary)
-                .lineLimit(1)
-                .truncationMode(.middle)
-        case .command(let item):
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                // A column wide enough for most names keeps the descriptions in line.
-                Text(verbatim: item.name)
-                    .font(.system(size: 12, design: .monospaced))
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
-                    .fixedSize()
-                    .frame(minWidth: 120, alignment: .leading)
-                Text(verbatim: item.summary(incognito: incognito))
-                    .font(.system(size: 12))
-                    .foregroundStyle(.tertiary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-            }
-        }
-    }
-
-    private var kind: String {
-        switch row {
-        case .candidate(let candidate):
-            switch candidate.target {
-            case .application: "app"
-            case .quickAction: "quick action"
-            }
-        case .ask: Mark.commandReturn
-        case .command(let item):
-            if case .skill = item { "skill" } else { "command" }
-        }
-    }
-
-    private var spoken: String {
-        switch row {
-        case .candidate(let candidate):
-            switch candidate.target {
-            case .application: "\(candidate.title), app"
-            case .quickAction: "\(candidate.title), quick action"
-            }
-        case .ask(let text): "Ask the agent: \(text)"
-        case .command(let item): "\(item.name), \(item.summary(incognito: incognito))"
-        }
     }
 }

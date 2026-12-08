@@ -1,8 +1,7 @@
 import Foundation
 
 extension ThreadItem {
-    /// An app the owner opened from the instant row, logged with the panel with bars
-    /// experiment on. Nothing is sent to the model when it happens. The entry sits in the thread
+    /// An app the owner opened from the instant row, logged by the main panel. Nothing is sent to the model when it happens. The entry sits in the thread
     /// where it was logged, and joins what the model sees with the next request of its episode,
     /// which is built after it, so the request's earlier prefix is unchanged.
     ///

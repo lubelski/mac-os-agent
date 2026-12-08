@@ -7,7 +7,8 @@ import SwiftUI
 /// The steps go from the outside in: the panel, a card, a message box, a small control. An
 /// inner shape is never rounder than the one that holds it.
 enum PanelShape {
-    /// The outer corners of the panel, the incognito window, and the inspector.
+    /// The outer corners of the inspector. The panel and the incognito window are rounder,
+    /// `PanelFrame.panelCornerRadius`.
     static let cornerRadius: CGFloat = 12
     /// The go-ahead card and the card that asks before discarding an incognito conversation.
     static let cardCornerRadius: CGFloat = 9
@@ -28,7 +29,7 @@ enum PanelShape {
     /// The surface with square corners on the sides flush against the screen's edge, from
     /// `PanelGeometry.flushEdges`: a slide over panel at the left has its left corners square
     /// and its right ones rounded. The panel is laid out left to right, so leading is left.
-    /// `radius` is the panel's outer radius, larger with the panel with bars experiment on.
+    /// `radius` is the window's outer radius.
     static func surface(squareEdges: Set<PanelEdge>, radius: CGFloat = cornerRadius) -> UnevenRoundedRectangle {
         let left: CGFloat = squareEdges.contains(.left) ? 0 : radius
         let right: CGFloat = squareEdges.contains(.right) ? 0 : radius

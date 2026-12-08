@@ -68,17 +68,14 @@ enum PanelBarDrawing {
             .environment(model)
     }
 
-    static func session(_ name: String, experiment: Bool) throws -> AgentSession {
-        let session = try #require(PanelPreview.session(named: name))
-        session.suggestionList.forcedOn = experiment
-        session.syncInstantActionMode()
-        return session
+    static func session(_ name: String) throws -> AgentSession {
+        try #require(PanelPreview.session(named: name))
     }
 }
 
 /// Renders the real conversation window and the real inspector offscreen, for a pull request
-/// when screen capture is not available: each built-in theme in each of its appearances, with
-/// the suggestions experiment off and on, a running task with the working row and Stop, the incognito
+/// when screen capture is not available: each built-in theme in each of its appearances, a
+/// running task with the working row and Stop, the incognito
 /// window, the panel flush against the left edge with its square corners, the inspector, and
 /// the theme samples in Settings. Run with MAC_OS_AGENT_RENDER_BARS set to a folder. See
 /// `PanelBarDrawing` for what is not drawn.
@@ -91,8 +88,8 @@ struct PanelBarRenders {
     private func panel(_ session: AgentSession, model: ThemeModel, placement: PanelPlacement = PanelPlacement()) -> some View {
         PanelBarDrawing.panel(session, model: model, placement: placement)
     }
-    private func session(_ name: String, experiment: Bool) throws -> AgentSession {
-        try PanelBarDrawing.session(name, experiment: experiment)
+    private func session(_ name: String) throws -> AgentSession {
+        try PanelBarDrawing.session(name)
     }
 
     private func render(
@@ -103,17 +100,15 @@ struct PanelBarRenders {
             .write(to: folder.appending(path: "\(name).png"))
     }
 
-    @Test func rendersEachThemeWithTheExperimentOffAndOn() throws {
+    @Test func rendersEachTheme() throws {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         for entry in BuiltInThemes.all {
             let theme = try #require(entry.theme)
             let model = try model(entry.id)
             for (kind, _) in theme.appearances {
-                for experiment in [false, true] {
-                    try render(
-                        panel(try session("footer-typing", experiment: experiment), model: model), dark: kind.isDark,
-                        name: "panel-\(entry.id)-\(kind.rawValue)-experiment-\(experiment ? "on" : "off")")
-                }
+                try render(
+                    panel(try session("bars-typing"), model: model), dark: kind.isDark,
+                    name: "panel-\(entry.id)-\(kind.rawValue)")
             }
         }
     }
@@ -123,12 +118,12 @@ struct PanelBarRenders {
         for id in ["glass", "paper", "tidewater"] {
             let model = try model(id)
             let dark = id == "tidewater"
-            try render(panel(try session("running", experiment: false), model: model), dark: dark, name: "running-\(id)")
-            try render(panel(try session("footer-incognito", experiment: true), model: model), dark: dark, name: "incognito-\(id)")
+            try render(panel(try session("running"), model: model), dark: dark, name: "running-\(id)")
+            try render(panel(try session("incognito"), model: model), dark: dark, name: "incognito-\(id)")
             let hovered = PanelPlacement()
             hovered.barIsHovered = true
             hovered.keepsOnTop = true
-            try render(panel(try session("footer-list", experiment: true), model: model, placement: hovered), dark: dark, name: "hovered-bar-list-\(id)")
+            try render(panel(try session("bars-match"), model: model, placement: hovered), dark: dark, name: "hovered-bar-match-\(id)")
         }
     }
 
@@ -140,7 +135,7 @@ struct PanelBarRenders {
             placement.visibleFrame = CGRect(x: 0, y: 0, width: 1512, height: PanelBarDrawing.size.height)
             placement.panelFrame = CGRect(x: 0, y: 0, width: PanelBarDrawing.size.width, height: PanelBarDrawing.size.height)
             try render(
-                panel(try session("footer-typing", experiment: true), model: try model(id), placement: placement), dark: dark,
+                panel(try session("bars-typing"), model: try model(id), placement: placement), dark: dark,
                 squareEdges: placement.squareEdges, name: "docked-left-\(id)-\(dark ? "dark" : "light")")
         }
     }
@@ -199,21 +194,19 @@ struct PanelBarRenders {
         let model = try PanelBarDrawing.model(theme)
         let margin = PanelBarDrawing.margin
         let size = PanelBarDrawing.size
-        for experiment in [false, true] {
-            let session = try PanelBarDrawing.session(experiment ? "footer-typing" : "running", experiment: experiment)
+        for name in ["bars-typing", "running"] {
+            let session = try PanelBarDrawing.session(name)
             let bitmap = try PanelBarDrawing.draw(PanelBarDrawing.panel(session, model: model), dark: dark)
             let topBar = color(bitmap, margin + 120, margin + 3)
             let conversation = color(bitmap, margin + 120, margin + 60)
-            // Below the field's text, in the band's bottom padding, or in the footer's middle.
-            let band = color(bitmap, margin + 300, margin + size.height - (experiment ? 26 + 4 : 4))
+            // In the band, beside the pill, in the inset at its side.
+            let band = color(bitmap, margin + 3, margin + size.height - InputFooter.height - PanelFrame.pillHeight / 2)
             let corner = color(bitmap, margin + 1, margin + 1)
-            #expect(same(topBar, band), "\(theme) experiment \(experiment): top bar \(topBar), band \(band)")
-            #expect(!same(topBar, conversation), "\(theme) experiment \(experiment): the bar is offset from the surface \(conversation)")
+            #expect(same(topBar, band), "\(theme) \(name): top bar \(topBar), band \(band)")
+            #expect(!same(topBar, conversation), "\(theme) \(name): the bar is offset from the surface \(conversation)")
             #expect(same(corner, color(bitmap, 2, 2)), "\(theme): nothing past the rounded corner")
-            if experiment {
-                let footer = color(bitmap, margin + size.width / 2, margin + size.height - 4)
-                #expect(same(footer, band), "\(theme): the footer continues the band")
-            }
+            let footer = color(bitmap, margin + size.width / 2, margin + size.height - 4)
+            #expect(same(footer, band), "\(theme) \(name): the status line continues the band")
         }
 
         let inspectorSession = try #require(PanelPreview.session(named: "inspector-fields"))
@@ -224,7 +217,7 @@ struct PanelBarRenders {
             ToolInspectorView(session: inspectorSession).environment(inspector).environment(model), dark: dark,
             size: CGSize(width: 420, height: 360))
         let panel = try PanelBarDrawing.draw(
-            PanelBarDrawing.panel(try PanelBarDrawing.session("footer-typing", experiment: false), model: model), dark: dark)
+            PanelBarDrawing.panel(try PanelBarDrawing.session("bars-typing"), model: model), dark: dark)
         #expect(same(color(drawn, margin + 200, margin + 3), color(panel, margin + 120, margin + 3)), "\(theme): the inspector's bar matches the panel's")
         #expect(same(color(drawn, margin + 300, margin + 36), color(panel, margin + 120, margin + 60)), "\(theme): the inspector's body keeps the surface")
     }

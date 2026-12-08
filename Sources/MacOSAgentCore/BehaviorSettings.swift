@@ -43,16 +43,6 @@ public enum HarnessBehavior: String, CaseIterable, Sendable, Identifiable {
 /// A feature being tried, behind a switch in Settings, Experiments. Every experiment is off
 /// until the owner turns it on, and may change or go. Kept in the app's preferences.
 public enum Experiment: String, CaseIterable, Sendable, Identifiable {
-    /// The instant action and the slash commands are offered in the text field itself, with a
-    /// footer under it that says what the keys do, and Down Arrow grows the footer into a short
-    /// list of matches. The row above the field is not shown. See `InputFooter`.
-    case suggestionsInFieldAndFooter
-    /// The panel's frame redrawn as bar, conversation, band: a title bar with the model's name,
-    /// "MacOS Agent", and the menu, and a band at the bottom holding the text field as a pill
-    /// with the app's logo as its mark, and a status line under it. It uses the suggestions
-    /// experiment's gray completion and status line whether or not that switch is on. See
-    /// `PanelFrame`.
-    case panelWithBarsAndInputPill
     /// The summon shortcut shows a launcher instead of the panel: a fixed bar with the text
     /// field, the instant matches in a panel under it, and each deeper level, such as an app's
     /// actions and then its windows, a panel that slides in from the right over the one before.
@@ -66,29 +56,16 @@ public enum Experiment: String, CaseIterable, Sendable, Identifiable {
     /// The switch's title in Settings, Experiments.
     public var title: String {
         switch self {
-        case .suggestionsInFieldAndFooter: "Suggestions in the field and a footer"
-        case .panelWithBarsAndInputPill: "Panel with bars and an input pill"
         case .launcherWithStackedPanels: "Launcher with a bar and stacked panels"
         }
     }
 
     /// When a change to the switch takes effect, in a sentence. An experiment that changes the
-    /// tool list or the instructions is read at launch, since both stay fixed for a run.
+    /// tool list or the instructions would be read at launch, since both stay fixed for a run,
+    /// and would say so here.
     public var whenAChangeTakesEffect: String {
         switch self {
-        case .suggestionsInFieldAndFooter, .launcherWithStackedPanels:
-            "Now."
-        case .panelWithBarsAndInputPill:
-            "The panel's look changes now. set_links and its rule in the instructions come or go at the next launch."
-        }
-    }
-
-    /// True when some of what the switch does is read only at launch, so this run keeps what
-    /// the switch was then.
-    public var isReadAtLaunch: Bool {
-        switch self {
-        case .suggestionsInFieldAndFooter, .launcherWithStackedPanels: false
-        case .panelWithBarsAndInputPill: true
+        case .launcherWithStackedPanels: "Now."
         }
     }
 
@@ -97,8 +74,6 @@ public enum Experiment: String, CaseIterable, Sendable, Identifiable {
 
     public var key: String {
         switch self {
-        case .suggestionsInFieldAndFooter: "ExperimentSuggestionsInFieldAndFooter"
-        case .panelWithBarsAndInputPill: "ExperimentPanelWithBarsAndInputPill"
         case .launcherWithStackedPanels: "ExperimentLauncherWithStackedPanels"
         }
     }

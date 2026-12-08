@@ -200,7 +200,7 @@ import Testing
     // MARK: - Nothing shifts
 
     /// Rendered at rest and hovered, the bar differs only where the close button is, so the
-    /// name does not move, and the name is centered on the whole bar.
+    /// title does not move, and the title is centered on the whole bar.
     @Test(arguments: [false, true])
     func theTitleStaysCenteredAndOnlyTheButtonChanges(incognito: Bool) throws {
         let suite = "mac-os-agent-close-button-render-\(UUID().uuidString)"
@@ -249,8 +249,10 @@ import Testing
         #expect(columnsWithInk(rest, in: 0..<buttonEnd).isEmpty, "nothing is drawn there at rest")
 
         if !incognito {
-            // Between the two ends there is only the name.
-            let ink = columnsWithInk(rest, in: buttonEnd + 1..<Int(width) - buttonEnd - 1)
+            // Around the middle there is only the title. The model's name is a label at the
+            // left, after the button's room.
+            let middle = Int(width / 2)
+            let ink = columnsWithInk(rest, in: middle - 80..<middle + 80)
             let first = try #require(ink.first), last = try #require(ink.last)
             #expect(abs(Double(first + last) / 2 - Double(width) / 2) <= 1.5, "the name is centered on the bar")
         }

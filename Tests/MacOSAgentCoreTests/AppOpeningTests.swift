@@ -13,9 +13,10 @@ private func reply(_ text: String) -> [ModelStreamEvent] {
 private let noEvents: @Sendable (AgentEvent) async -> Void = { _ in }
 private let noConfirm: @Sendable (ConfirmationRequest) async -> Bool = { _ in false }
 
-/// An app the owner opened, logged with the panel with bars experiment on: nothing is sent when
-/// it happens, and it joins the next request of its episode at the end, so the earlier request
-/// is a prefix of the next. Older builds and the switch off read the thread as before.
+/// An app the owner opened, logged by the main panel: nothing is sent when it happens, and it
+/// joins the next request of its episode at the end, so the earlier request is a prefix of the
+/// next. Older builds read the thread as before, and rows built without lines, as Settings,
+/// History builds them to find a step's call, keep a row per step.
 @Suite struct AppOpeningTests {
     @Test func nothingIsSentWhenAnAppIsOpened() async throws {
         let url = temporaryThreadFile()
@@ -125,7 +126,7 @@ private let noConfirm: @Sendable (ConfirmationRequest) async -> Bool = { _ in fa
         #expect(await (try ThreadStore(fileURL: url)).entries.count == 3)
     }
 
-    @Test func withTheSwitchOffTheThreadReadsAsBefore() {
+    @Test func withoutLinesEachStepHasARowAndWithThemEachRunIsALine() {
         let start = Date()
         let runID = UUID()
         let entries = [

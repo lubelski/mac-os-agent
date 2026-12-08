@@ -122,75 +122,59 @@ extension InstantActionProvider {
     public var matchesAnyVerb: Bool { false }
 }
 
-/// When an input is confidently an instant action, and which candidates the row offers.
-/// It is strict on purpose: opening an app when the owner meant to send a message is worse
-/// than being slow.
+/// When an input is confidently an instant action, and which candidates are offered. It is
+/// strict on purpose: opening an app when the owner meant to send a message is worse than being
+/// slow. A suggestion is gray text in the field and an icon beside it, which go away as soon as
+/// the text stops matching a name, and Command-Return always sends, so short input may suggest.
 ///
 /// - The shape comes first (`InstantPhrase.parse`): a few words at most, no line breaks, and no
 ///   sentence punctuation. Anything else is for the agent.
 /// - A subject with a word such as "the", "is", or "it" is a sentence fragment and offers
 ///   nothing, unless a candidate's name is exactly the subject, such as "Find My".
+/// - A single typed character is enough, with nothing around it ("s", not " s" or "s "). It
+///   matches names that start with it or have a word that starts with it, best first. The
+///   function and everyday word limits do not apply to it, so "a" and "i" suggest too, until
+///   the next character makes them a word or a sentence.
 /// - With a verb ("open", "launch", "start", "switch to", "go to", "bring up"), the intent is
-///   explicit, so any match of initials or better counts, and a single character is enough.
-/// - Without a verb, the input itself has to look like a name: at least two characters, a
-///   word prefix or better, and initials only from three characters.
+///   explicit, so any match of initials or better counts.
+/// - Without a verb, longer input has to look like a name: a word prefix or better, and
+///   initials only from three characters.
 /// - A single everyday word, such as "find", "help", or "what", offers only a candidate whose
 ///   name it is exactly, or with a verb, a candidate that has it as a whole word ("open word"),
 ///   or a quick action whose name starts with it as a whole word ("dark" for Dark mode). The
 ///   owner chose that name, so the word is meant for it. An app's name was not chosen by the
 ///   owner, so "find" still offers neither Finder nor Find My.
-/// - The best candidate has to lead the next by `clearLead` points to be offered alone.
-///   Otherwise the row offers the close ones to choose between, up to `maximumChoices`, but
-///   only for a verb or a subject of three or more characters. Shorter bare input with no
-///   clear leader offers nothing.
+/// - The best candidate is offered alone when it leads the next by `clearLead` points, or is an
+///   exact name ahead of names that only start the same way. Otherwise the close ones are
+///   offered to choose between, up to `maximumChoices`. Close matches never hold short input
+///   back: the best is always first.
 /// - Learned use reorders candidates. A candidate the owner took before for this exact subject
-///   also lifts the single character and everyday word limits, since the owner has shown what
-///   the input means to them. It never lifts the shape rule or the function word rule.
-///
-/// That is `Mode.row`, for the row above the text field. `Mode.inField` is looser, for the
-/// suggestions-in-the-field experiment, where a suggestion is gray text and an icon that go
-/// away as soon as the text stops matching a name, and Command-Return always sends:
-/// - A single typed character is enough, with nothing around it ("s", not " s" or "s "). It
-///   matches names that start with it or have a word that starts with it, best first. The
-///   function and everyday word limits do not apply to it, so "a" and "i" suggest too, until
-///   the next character makes them a word or a sentence.
-/// - Close matches never hold a short input back: the best is offered whatever its lead.
-/// Everything else is the same: the shape rule, initials from three characters, and the
-/// function and everyday word limits from two characters.
+///   also lifts the everyday word limit, since the owner has shown what the input means to
+///   them. It never lifts the shape rule or the function word rule.
 public enum InstantActionRule {
-    /// How eager the rule is. See the rule's description.
-    public enum Mode: Sendable, Equatable {
-        /// The row above the text field, which pushes the conversation up: only when confident.
-        case row
-        /// The suggestions-in-the-field experiment: from the first character.
-        case inField
-    }
-
     public static let clearLead = 10
     public static let choiceWindow = 5
     public static let maximumChoices = 3
     /// The most matches the list under the text field shows.
     public static let maximumMatches = 6
 
-    public static func choices(
-        for phrase: InstantPhrase, candidates: [InstantActionCandidate], mode: Mode = .row
-    ) -> [InstantActionCandidate] {
-        evaluate(phrase, candidates: candidates, mode: mode).choices
+    public static func choices(for phrase: InstantPhrase, candidates: [InstantActionCandidate]) -> [InstantActionCandidate] {
+        evaluate(phrase, candidates: candidates).choices
     }
 
     /// The choices, as `choices(for:candidates:)` gives them, and every candidate the rule
     /// kept, best first, up to `maximumMatches`. The matches are empty whenever the choices
     /// are, so nothing is listed for an input that offers nothing, and they start with the
     /// choices in the same order.
-    public static func evaluate(_ phrase: InstantPhrase, candidates: [InstantActionCandidate], mode: Mode = .row)
+    public static func evaluate(_ phrase: InstantPhrase, candidates: [InstantActionCandidate])
         -> (choices: [InstantActionCandidate], matches: [InstantActionCandidate])
     {
         let length = phrase.normalizedLength
         guard length > 0 else { return ([], []) }
         let learned = candidates.contains(where: \.wasPickedForSubject)
         let hasVerb = phrase.verb != nil
-        // The experiment's first keystroke: "s", "a", or "i" typed alone.
-        let firstCharacter = mode == .inField && phrase.isSingleCharacterInput
+        // The first keystroke: "s", "a", or "i" typed alone.
+        let firstCharacter = phrase.isSingleCharacterInput
 
         if phrase.hasFunctionWord, !firstCharacter, !candidates.contains(where: { $0.strength == .exact }) { return ([], []) }
 
@@ -220,7 +204,6 @@ public enum InstantActionRule {
         if top.rankingScore - second.rankingScore >= clearLead { return ([top], matches) }
         // An exact name is what was meant, ahead of names that only start the same way.
         if top.strength == .exact, second.strength != .exact, !second.wasPickedForSubject { return ([top], matches) }
-        guard hasVerb || length >= 3 || learned || mode == .inField else { return ([], []) }
         // The close ones are the first few of the ranked list, so the matches start with them.
         let close = ranked.filter { top.rankingScore - $0.rankingScore < choiceWindow }
         return (Array(close.prefix(maximumChoices)), matches)
@@ -237,12 +220,9 @@ public struct InstantActionEngine: Sendable {
 
     public var verbs: Set<String> { providers.reduce(into: []) { $0.formUnion($1.verbs) } }
 
-    /// The suggestion for the input, or nil when it should go to the agent.
-    /// - Parameter mode: `.row` for the row above the text field, `.inField` for the
-    ///   suggestions-in-the-field experiment. See `InstantActionRule`.
+    /// The suggestion for the input, or nil when it should go to the agent. See `InstantActionRule`.
     public func suggestion(
-        for input: String, history: InstantActionHistory = InstantActionHistory(), now: Date = Date(),
-        mode: InstantActionRule.Mode = .row
+        for input: String, history: InstantActionHistory = InstantActionHistory(), now: Date = Date()
     ) -> InstantActionSuggestion? {
         guard let phrase = InstantPhrase.parse(input, verbs: verbs) else { return nil }
         var candidates: [InstantActionCandidate] = []
@@ -256,7 +236,7 @@ public struct InstantActionEngine: Sendable {
             candidate.wasPickedForSubject = history.wasPicked(candidate.id, for: phrase.key)
             return candidate
         }
-        let (choices, matches) = InstantActionRule.evaluate(phrase, candidates: candidates, mode: mode)
+        let (choices, matches) = InstantActionRule.evaluate(phrase, candidates: candidates)
         guard !choices.isEmpty else { return nil }
         return InstantActionSuggestion(input: input, phrase: phrase, choices: choices, matches: matches)
     }

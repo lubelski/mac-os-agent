@@ -1,6 +1,6 @@
 import Foundation
 
-// Task links, with the panel with bars and an input pill experiment on: a short row of
+// Task links: a short row of
 // clickable links above the pill for the task at hand, such as a ticket, a pull request, or a
 // mock page. The model keeps the list with `set_links`, which replaces it whole. A port of the
 // links mod in `agent-customizations`. See `planning/panel-with-input-pill.md`.
@@ -130,19 +130,15 @@ extension ToolSource {
     public static let taskLinks = ToolSource(id: "task-links", title: "Task Links")
 }
 
-/// Replaces the task links shown above the text field. Only in the tool list when the panel
-/// with bars experiment was on at launch. Needs no go-ahead: it changes only the row.
+/// Replaces the task links shown above the text field. In the main panel's tool list, not the
+/// incognito window's. Needs no go-ahead: it changes only the row.
 public struct SetLinksTool: AgentTool {
     public static let name = "set_links"
 
     public let store: TaskLinkStore
-    /// Whether the experiment is on now. Turned off since launch, the tool is still in this
-    /// run's list, and a call sets nothing.
-    public let isOn: @Sendable () -> Bool
 
-    public init(store: TaskLinkStore = TaskLinkStore(), isOn: @escaping @Sendable () -> Bool = { true }) {
+    public init(store: TaskLinkStore = TaskLinkStore()) {
         self.store = store
-        self.isOn = isOn
     }
 
     public var source: ToolSource { .taskLinks }
@@ -175,9 +171,6 @@ public struct SetLinksTool: AgentTool {
     }
 
     public func run(arguments: JSONValue, context: ToolRunContext) async -> String {
-        guard isOn() else {
-            return "Error: the links row is turned off in Settings, so nothing was set."
-        }
         let links: [TaskLink]
         do {
             links = try TaskLinks.normalize(arguments["links"])

@@ -90,14 +90,6 @@ private func run(_ tool: SetLinksTool, _ arguments: JSONValue, episode: UUID? = 
         #expect(store.links(inEpisode: nil).map(\.label) == ["Spec"])
     }
 
-    @Test func turnedOffSinceLaunchItSetsNothing() async {
-        let store = TaskLinkStore(fileURL: linksFile())
-        let tool = SetLinksTool(store: store, isOn: { false })
-        let result = await run(tool, list([link("Spec", "https://example.com/spec")]))
-        #expect(result.hasPrefix("Error:"))
-        #expect(!FileManager.default.fileExists(atPath: store.fileURL.path))
-    }
-
     @Test func itNeedsNoGoAheadAndShowsInItsOwnGroup() {
         let tool = SetLinksTool()
         #expect(tool.goAhead == .never)
@@ -147,8 +139,10 @@ private func run(_ tool: SetLinksTool, _ arguments: JSONValue, episode: UUID? = 
     }
 }
 
-@Suite struct TaskLinksSwitchTests {
-    @Test func withTheSwitchOffTheToolListIsAsBefore() {
+/// `set_links` is in the main panel's tool list and not in a list made without it, such as the
+/// incognito window's.
+@Suite struct TaskLinksToolListTests {
+    @Test func withoutItTheToolListIsTheBuiltInOne() {
         let names = BuiltInTools.make().map(\.definition.name)
         #expect(names == BuiltInTools.names)
         #expect(!names.contains(SetLinksTool.name))
@@ -156,13 +150,13 @@ private func run(_ tool: SetLinksTool, _ arguments: JSONValue, episode: UUID? = 
         #expect(BuiltInTools.names(webSearch: true) == BuiltInTools.names + [SearchWebTool.name])
     }
 
-    @Test func withTheSwitchOnItGoesLastAndNothingElseMoves() {
+    @Test func itGoesLastAndNothingElseMoves() {
         let names = BuiltInTools.make(webSearch: SearchWebTool(key: nil), taskLinks: SetLinksTool()).map(\.definition.name)
         #expect(names == BuiltInTools.names + [SearchWebTool.name, SetLinksTool.name])
         #expect(BuiltInTools.make(taskLinks: SetLinksTool()).map(\.definition.name) == BuiltInTools.names + [SetLinksTool.name])
     }
 
-    @Test func theInstructionsSayWhatTheRowIsForOnlyWithTheSwitchOn() {
+    @Test func theInstructionsSayWhatTheRowIsForOnlyWithTheTool() {
         let folder = URL(filePath: "/tmp/skills")
         let off = AgentInstructions.assemble(editable: "Be brief.", skills: [], skillsFolder: folder)
         let explicitOff = AgentInstructions.assemble(editable: "Be brief.", skills: [], skillsFolder: folder, taskLinks: false)

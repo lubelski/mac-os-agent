@@ -99,7 +99,7 @@ public enum AgentPaths {
     }
 
     /// The task links the model set with `set_links`, with the id of the episode they belong
-    /// to. Only with the panel with bars experiment on. Missing when there are none.
+    /// to. Missing when there are none.
     public static var taskLinksFile: URL {
         applicationSupport.appending(path: "task-links.json")
     }

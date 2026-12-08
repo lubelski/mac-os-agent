@@ -16,12 +16,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// needed, so with the switch off nothing of it exists.
     private var launcher: LauncherPanel?
     private var settings: SettingsWindowController!
-    /// Read once at launch, with the panel with bars experiment's switch, which decides whether
-    /// the tool list has `set_links` and the instructions say what the links row is for. The
-    /// settings group is always behind `find_tools` and `use_tool`, and the instructions list it.
+    /// The main panel's prompt. Its tool list has `set_links`, so the instructions say what the
+    /// links row is for, and the settings group is behind `find_tools` and `use_tool`, so the
+    /// instructions list it.
     private let prompt = AgentPrompt(
-        memories: MemoryLibrary(), taskLinks: Experiment.panelWithBarsAndInputPill.isOn(),
-        toolGroups: [SettingsToolGroup.listing])
+        memories: MemoryLibrary(), taskLinks: true, toolGroups: [SettingsToolGroup.listing])
     /// Each line says which Mac and build wrote it, read at the first request, after launch has
     /// set the data folder.
     private let usageLog = UsageLog(device: { UsageDevice.thisMac })
@@ -65,19 +64,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // Read once, since it changes the tool list or the request, which stay fixed for the run.
         let webSearch = WebSearchContext(launched: WebSearchSetting.current(), key: BraveSearchKey(secrets: secretStorage.store))
         let mcpTools = mcp.makeTools()
-        // The settings group reads this run's servers and the experiments as they were at launch.
+        // The settings group reads this run's servers and the experiments.
         let onDemandGroups = [
             SettingsToolGroup.make(access: AppSettingsAccess(
                 mcp: mcp,
-                toolsInThisRun: Dictionary(mcpTools.compactMap { ($0 as? MCPTool).map { ($0.server, 1) } }, uniquingKeysWith: +),
-                experimentsOnAtLaunch: Set(Experiment.allCases.filter { $0.isOn() }))),
+                toolsInThisRun: Dictionary(mcpTools.compactMap { ($0 as? MCPTool).map { ($0.server, 1) } }, uniquingKeysWith: +))),
         ]
         // Built once, so the tool list stays the same for the whole run, and shared with Settings.
         let tools = ToolRegistry(
             builtIn: BuiltInTools.make(
                 skills: prompt.skills, history: thread, memories: prompt.memories ?? MemoryLibrary(),
                 webSearch: webSearch.launched == .brave ? SearchWebTool(key: webSearch.key) : nil,
-                taskLinks: prompt.taskLinks ? SetLinksTool(isOn: { Experiment.panelWithBarsAndInputPill.isOn() }) : nil,
+                taskLinks: SetLinksTool(),
                 onDemandGroups: onDemandGroups),
             additional: mcpTools
         ).addingRunScript()
@@ -127,7 +125,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         session.skillCommands = SkillCommandsModel(library: prompt.skills)
         session.memories = prompt.memories
         // The links row reads what `set_links` kept, only when the tool is in this run's list.
-        if prompt.taskLinks { session.taskLinkStore = TaskLinkStore() }
+        session.taskLinkStore = TaskLinkStore()
         panel = SummonPanel(session: session)
         // A change made while the app was not running, or while it runs, is journaled as made
         // outside the app, so the history has no holes.

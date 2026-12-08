@@ -2,7 +2,7 @@ import AppKit
 import MacOSAgentCore
 import Observation
 
-/// One row of the list under the text field.
+/// One row of the match card's list.
 enum SuggestionRow: Equatable, Identifiable {
     /// An app or a quick action, which Return takes without the model.
     case candidate(InstantActionCandidate)
@@ -20,17 +20,12 @@ enum SuggestionRow: Equatable, Identifiable {
     }
 }
 
-/// The state of the list under the text field, for the suggestions-in-the-field experiment
-/// (`Experiment.suggestionsInFieldAndFooter`). One per window.
+/// The state of the match card's list, which opens the pill downward. One per window. See
+/// `MatchCard`.
 ///
-/// Whether instant action matches are listed is the owner's choice: Down Arrow opens the
-/// list, and Up from its first row or Escape closes it. Slash commands are listed whenever
-/// the text starts with a slash, as the owner asked for a list by typing one.
-///
-/// The window decides where the list goes. When it can grow downward by the list's height, it
-/// does, and sets `growth` to that height, so the list sits between the text field and the
-/// footer and nothing above it moves. When it cannot, `growth` stays zero and the list is
-/// drawn over the bottom of the conversation, just above the text field.
+/// Instant action matches are listed as soon as there is one, with no key to open the list,
+/// and Escape closes it and dismisses the suggestion for the draft. Slash commands are listed
+/// whenever the text starts with a slash, as the owner asked for a list by typing one.
 @MainActor
 @Observable
 final class SuggestionListState {
@@ -40,23 +35,18 @@ final class SuggestionListState {
     private(set) var highlight = 0
     /// True while an input method composes in the field. See `AgentSession.composingChanged(_:)`.
     var isComposing = false
-    /// How far the window has grown downward to hold the list. Set by the window only.
-    var growth: CGFloat = 0
-    /// With the panel with bars on: how far the match card may reach below the panel's bottom
-    /// edge, on the panel's screen, less a margin. The card is shortened to fit it. Where it holds
+    /// How far the match card may reach below the panel's bottom edge, on the panel's screen, less a margin. The card is shortened to fit it. Where it holds
     /// less than two rows and a part, the panel makes room first, so this is the room after that.
     /// Zero while hidden or sliding. Set by the window only.
     var roomBelow: CGFloat = 0
-    /// With the panel with bars on: the pill's frame in the panel's content, top-left origin.
+    /// The pill's frame in the panel's content, top-left origin.
     /// Set by the view, read by the window to put the card's lower part under it.
     @ObservationIgnored var pillFrame: CGRect = .zero
     /// For previews: the room below the panel the match card has, wherever the panel is, in
     /// place of the room on the screen it is drawn on.
     @ObservationIgnored var previewRoomBelow: CGFloat?
-    /// For previews and tests: the experiment's switch, in place of the preferences.
-    @ObservationIgnored var forcedOn: Bool?
-    /// Called after a key opened, moved, or closed the list, so the window grows or shrinks in
-    /// the same turn. Changes from typing reach the window through observation instead.
+    /// Called after a key opened, moved, or closed the list, so the window follows in the same
+    /// turn. Changes from typing reach the window through observation instead.
     @ObservationIgnored var layoutNeedsUpdate: (() -> Void)?
     /// The matches listed, by id, so typing can keep the highlight on the same one.
     @ObservationIgnored fileprivate var listedIDs: [String] = []
@@ -79,33 +69,17 @@ final class SuggestionListState {
 }
 
 extension AgentSession {
-    /// Whether the experiment is on for this window. Read each time, so the switch in Settings
-    /// applies at once. The panel with bars uses the gray completion, the status line, and the
-    /// list, so it turns them on whatever this experiment's own switch says.
-    var suggestionsInFooter: Bool {
-        panelWithBars || (suggestionList.forcedOn ?? Experiment.suggestionsInFieldAndFooter.isOn(preferences))
-    }
-
-    /// Matches the draft as eagerly as the switch says: from the first character with the
-    /// experiment on, and only when confident with it off, since the row above the field pushes
-    /// the conversation up. Called before every evaluation of the draft.
-    func syncInstantActionMode() {
-        instantActions.setMode(suggestionsInFooter ? .inField : .row)
-    }
-
-    /// True while the panel shows a suggestion for the draft: slash commands, the instant action
-    /// row, or with suggestions in the field, the gray completion or the list under the field.
-    /// Up and Down never recall an earlier message then. See `recallMessage(by:)`.
+    /// True while the panel shows a suggestion for the draft: slash commands, the gray
+    /// completion, or the match card. Up and Down never recall an earlier message then. See
+    /// `recallMessage(by:)`.
     var isShowingSuggestion: Bool {
         if !commandSuggestions.isEmpty { return true }
-        if suggestionsInFooter { return suggestionList.isOpen || listedMatches != nil }
-        return instantActions.suggestion != nil
+        return suggestionList.isOpen || listedMatches != nil
     }
 
     /// The rows the list shows now, or none when it is closed. Slash commands come first: a
     /// slash rules out an instant action.
     var suggestionRows: [SuggestionRow] {
-        guard suggestionsInFooter else { return [] }
         let commands = commandSuggestions
         if !commands.isEmpty { return commands.map(SuggestionRow.command) }
         guard suggestionList.isOpen, let matches = listedMatches else { return [] }
@@ -141,37 +115,34 @@ extension AgentSession {
         return rows.isEmpty ? nil : rows[highlightedRowIndex]
     }
 
-    /// The app or quick action Return will act on now, which the mark beside the field shows
-    /// and the gray text names. Nil when Return sends the text as a message, completes a
-    /// command, or does nothing, and always nil with the experiment off.
+    /// The app or quick action Return will act on now, which the gray text names. Nil when
+    /// Return sends the text as a message, completes a command, or does nothing.
     var returnTarget: InstantActionCandidate? {
-        guard suggestionsInFooter, commandSuggestions.isEmpty, let matches = listedMatches else { return nil }
+        guard commandSuggestions.isEmpty, let matches = listedMatches else { return nil }
         if suggestionList.isOpen {
             if case .candidate(let candidate) = highlightedRow { return candidate }
             return nil
         }
         // What Return takes with the list closed, as `InstantActions.take(for:)` takes it.
-        guard let suggestion = instantActions.suggestion else { return matches[0] }
-        return suggestion.choices[min(instantActions.selection, suggestion.choices.count - 1)]
+        return matches[0]
     }
 
     /// The gray text after the insertion point: the rest of the highlighted command's name, or
     /// the rest of the word and the name of what Return will act on. The field decides whether
     /// the insertion point is where it can show.
     var inlineCompletion: InlineCompletion? {
-        guard suggestionsInFooter else { return nil }
         if case .command(let item) = highlightedRow { return InlineCompletion.forCommand(item.name, typed: draft) }
         guard let target = returnTarget else { return nil }
         return InlineCompletion.forName(target.title, typed: draft)
     }
 
-    /// Up (-1) or Down (1), and Shift-Tab or Tab, while the field has text, with the
-    /// experiment on. Returns true when it used the key.
+    /// Up (-1) or Down (1), and Shift-Tab or Tab, while the field has text. Returns true when it
+    /// used the key.
     /// - The slash command list keeps its keys as they are.
     /// - While Up and Down move through earlier messages, they belong to that.
-    /// - With the list open, they move the highlight. Up from the first row closes the list.
-    ///   Down stops at the last row.
-    /// - With the list closed, Down opens it when there is at least one match.
+    /// - With the card open, they move the highlight, and stop at the first and the last row:
+    ///   the card has no closed state to go back to while there is a match.
+    /// - With the card closed, Down opens it when there is at least one match.
     func chooseInFooter(by offset: Int) -> Bool {
         if !commandSuggestions.isEmpty { return moveHintSelection(by: offset) }
         guard !isRecallingMessage else { return false }
@@ -182,15 +153,9 @@ extension AgentSession {
                 return false
             }
             let next = suggestionList.highlight + (offset < 0 ? -1 : 1)
-            if next < 0, panelWithBars {
-                // The card has no closed state to go back to while there is a match: Up stops
-                // at the first row, as Down stops at the last.
-                return true
-            } else if next < 0 {
-                _ = closeSuggestionList()
-            } else {
-                suggestionList.setHighlight(min(next, count - 1))
-            }
+            // Up stops at the first row, as Down stops at the last.
+            guard next >= 0 else { return true }
+            suggestionList.setHighlight(min(next, count - 1))
             suggestionList.layoutNeedsUpdate?()
             return true
         }
@@ -209,17 +174,16 @@ extension AgentSession {
         return true
     }
 
-    /// Typing keeps the list open and filters it again. The highlight stays on the same match
-    /// when it is still listed, and goes back to the first otherwise. With nothing matching,
-    /// the list closes.
+    /// The card is there as soon as there is a match: no key opens it. Typing keeps it open and
+    /// filters it again. The highlight stays on the same match when it is still listed, and
+    /// goes back to the first otherwise. With nothing matching, the card closes.
     func suggestionListFollowsDraft() {
-        // With the panel with bars, the card is there as soon as there is a match: no key opens it.
-        if panelWithBars, !suggestionList.isOpen, let matches = listedMatches {
+        if !suggestionList.isOpen, let matches = listedMatches {
             suggestionList.open(listing: matches.map(\.id))
             return
         }
         guard suggestionList.isOpen else { return }
-        guard suggestionsInFooter, let matches = listedMatches else {
+        guard let matches = listedMatches else {
             suggestionList.close()
             return
         }
@@ -237,11 +201,11 @@ extension AgentSession {
         suggestionList.listedIDs = matches.map(\.id)
     }
 
-    /// Return with the list open: acts on the highlighted row. A match is taken as Return
+    /// Return with the card open: acts on the highlighted row. A match is taken as Return
     /// takes the suggestion, and the Ask row sends the text to the agent. Returns false when
     /// the list is not open, so Return does what it always does.
     func submitFromSuggestionList() -> Bool {
-        guard suggestionsInFooter, suggestionList.isOpen, !isRunning else { return false }
+        guard suggestionList.isOpen, !isRunning else { return false }
         switch highlightedRow {
         case .candidate(let candidate):
             guard let taken = instantActions.take(candidate, for: draft) else { return false }
@@ -270,10 +234,5 @@ extension AgentSession {
             suggestionList.setHighlight(index)
             submit()
         }
-    }
-
-    /// The height of the list under the field, or zero when nothing is listed.
-    var suggestionListHeight: CGFloat {
-        SuggestionListView.height(rowCount: SuggestionListView.visibleRows(suggestionRows.count))
     }
 }

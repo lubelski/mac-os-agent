@@ -5,7 +5,7 @@ import SwiftUI
 import Testing
 @testable import mac_os_agent
 
-/// The instant action row in the real panel, driven with key presses as in `TextInputTests`.
+/// Instant actions in the real panel, driven with key presses as in `TextInputTests`.
 /// The panel is never put on screen, and no app is opened: the opener is a stand-in.
 @MainActor
 @Suite(.serialized) struct InstantActionInputTests {
@@ -95,24 +95,27 @@ import Testing
         #expect(recorder.hides == 0)
     }
 
+    /// The match card opens by itself. The arrows and Tab move its highlight and stop at its
+    /// first and last rows, and Return opens the highlighted match.
     @Test func theArrowsAndTabChooseBetweenMatches() async throws {
         let (harness, recorder) = try makeHarness()
         harness.type("cal")
         await harness.settle()
-        let actions = harness.session.instantActions
-        #expect(actions.suggestion?.choices.map(\.title) == ["Calendar", "Calculator"])
-        #expect(actions.selection == 0)
+        let session = harness.session
+        #expect(session.instantActions.suggestion?.choices.map(\.title) == ["Calendar", "Calculator"])
+        #expect(session.suggestionList.isOpen, "the card opens by itself")
+        #expect(session.suggestionList.highlight == 0)
+        harness.press("\u{F700}", code: 126, [.function, .numericPad]) // Up stops at the first row
+        #expect(session.suggestionList.highlight == 0)
+        #expect(session.suggestionList.isOpen)
         harness.press("\u{F701}", code: 125, [.function, .numericPad]) // Down
-        #expect(actions.selection == 1)
-        harness.press("\u{F701}", code: 125, [.function, .numericPad]) // Down wraps
-        #expect(actions.selection == 0)
-        harness.press("\u{F700}", code: 126, [.function, .numericPad]) // Up wraps
-        #expect(actions.selection == 1)
-        harness.press("\t", code: 48, []) // Tab
-        #expect(actions.selection == 0)
+        #expect(session.suggestionList.highlight == 1)
         harness.press("\u{19}", code: 48, [.shift]) // Shift-Tab
-        #expect(actions.selection == 1)
-        #expect(harness.session.draft == "cal", "no key added a tab or moved the text")
+        #expect(session.suggestionList.highlight == 0)
+        harness.press("\t", code: 48, []) // Tab
+        #expect(session.suggestionList.highlight == 1)
+        #expect(session.draft == "cal", "no key added a tab or moved the text")
+        #expect(session.returnTarget?.title == "Calculator")
         harness.press("\r", code: 36, [])
         await harness.settle()
         #expect(recorder.opened == ["Calculator"])
@@ -124,11 +127,11 @@ import Testing
         let preferences = StandInPreferences(recall: false)
         defer { preferences.forget() }
         harness.session.preferences = preferences.defaults
-        harness.type("open safari")
+        harness.type("tell me a joke")
         harness.press("\u{F700}", code: 126, [.function, .numericPad]) // Up goes to the start
         harness.type("x")
         await harness.settle()
-        #expect(harness.session.draft == "xopen safari")
+        #expect(harness.session.draft == "xtell me a joke")
         harness.press("\t", code: 48, [])
         await harness.settle()
         #expect(harness.session.draft.contains("\t"), "Tab types a tab as before")
@@ -146,10 +149,11 @@ import Testing
         // The arrows choose between matches while there is text, and leave the inspector alone.
         harness.press("\u{F701}", code: 125, [.function, .numericPad])
         #expect(panel.inspector.selectedCallID == callID)
-        #expect(harness.session.instantActions.selection == 1)
+        #expect(harness.session.suggestionList.highlight == 1)
 
         harness.press("\u{1B}", code: 53, [])
         #expect(harness.session.instantActions.suggestion == nil)
+        #expect(!harness.session.suggestionList.isOpen, "the card closes with the suggestion")
         #expect(panel.inspector.isOpen, "the first Escape only dismissed the suggestion")
         #expect(harness.session.draft == "cal")
 
@@ -188,7 +192,7 @@ import Testing
         #expect(actions.suggestion == nil)
     }
 
-    @Test func aSlashCommandNeverShowsTheRow() async throws {
+    @Test func aSlashCommandNeverShowsAnInstantAction() async throws {
         let (harness, _) = try makeHarness()
         harness.type("/new")
         #expect(harness.session.instantActions.suggestion == nil)
@@ -284,7 +288,7 @@ import Testing
         let store = InstantActionHistoryStore(fileURL: folder.appending(path: "instant-actions.json"))
         let main = try makeSession(provider: CountingProvider(), store: store) { _ in }
         main.draft = "cal"
-        _ = main.instantActions.move(by: 1)
+        _ = main.chooseInFooter(by: 1)
         main.submit()
         try await Task.sleep(for: .milliseconds(20))
         await store.waitForWrites()
@@ -304,7 +308,7 @@ import Testing
         let session = try makeSession(provider: CountingProvider(), store: store) { opened.append($0) }
         session.draft = "cal"
         #expect(session.instantActions.suggestion?.choices.map(\.title) == ["Calendar", "Calculator"])
-        _ = session.instantActions.move(by: 1)
+        _ = session.chooseInFooter(by: 1)
         session.submit()
         try await Task.sleep(for: .milliseconds(20))
         #expect(opened == ["Calculator"])
@@ -339,44 +343,5 @@ import Testing
         let elapsed = opened - start
         print("instant-actions: Return to the open call \(elapsed)")
         #expect(elapsed < .milliseconds(200))
-    }
-}
-
-/// Renders the row offscreen for a pull request, when screen capture is not available. Run with
-/// MAC_OS_AGENT_RENDER_ROW set to a folder. The Liquid Glass behind it is not drawn offscreen.
-@MainActor
-@Suite(.enabled(if: ProcessInfo.processInfo.environment["MAC_OS_AGENT_RENDER_ROW"] != nil))
-struct InstantActionRowRenders {
-    @Test func rendersTheRowWithOneMatchAndWithSeveral() throws {
-        let folder = URL(filePath: ProcessInfo.processInfo.environment["MAC_OS_AGENT_RENDER_ROW"]!, directoryHint: .isDirectory)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        for name in InstantActionPreview.names {
-            let session = try #require(InstantActionPreview.session(named: name))
-            if name == "instant-several" { _ = session.instantActions.move(by: 1) }
-            for (themeID, scheme) in [("glass", ColorScheme.light), ("glass", .dark), ("tidewater", .dark), ("paper", .light)] {
-                let theme = try #require(BuiltInThemes.all.first { $0.id == themeID }?.theme)
-                let palette = PanelPalette(theme: theme, dark: scheme == .dark, allowsGlass: false)
-                let view = VStack(spacing: 0) {
-                    InstantActionRow(actions: session.instantActions)
-                    PanelDivider()
-                    HStack(spacing: 10) {
-                        InputMark(target: nil)
-                        Text(verbatim: session.draft).font(.system(size: 15))
-                        Spacer()
-                    }
-                    .padding(.horizontal, 16).padding(.vertical, 12)
-                }
-                .frame(width: 640)
-                .foregroundStyle(palette.primary)
-                .background(palette.fallbackFill)
-                .environment(\.panelPalette, palette)
-                .environment(\.colorScheme, scheme)
-                let renderer = ImageRenderer(content: view)
-                renderer.scale = 2
-                let image = try #require(renderer.nsImage)
-                let data = try #require(NSBitmapImageRep(data: image.tiffRepresentation!)?.representation(using: .png, properties: [:]))
-                try data.write(to: folder.appending(path: "\(name)-\(themeID)-\(scheme == .dark ? "dark" : "light").png"))
-            }
-        }
     }
 }

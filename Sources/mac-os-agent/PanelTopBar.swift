@@ -55,10 +55,9 @@ final class PanelPlacement {
         PanelGeometry.room(on: freeSide, of: panelFrame, in: visibleFrame)
     }
 
-    /// The panel's outer radius: `PanelShape.cornerRadius`, or larger with the panel with bars
-    /// experiment on. The content view sets it, and the surface and the clip on the window's
-    /// layer both follow it.
-    var cornerRadius: CGFloat = PanelShape.cornerRadius
+    /// The panel's outer radius, `PanelFrame.panelCornerRadius`. The surface and the clip on the
+    /// window's layer both follow it.
+    let cornerRadius: CGFloat = PanelFrame.panelCornerRadius
 
     /// Called with where the glass is on every frame of a slide in or out, and once when the
     /// panel comes to rest shown or hidden. A window that slides with the panel as one unit,
@@ -67,15 +66,16 @@ final class PanelPlacement {
     @ObservationIgnored var onMotion: ((PanelMotionFrame) -> Void)?
 }
 
-/// The slim bar across the top of the glass. The whole bar moves the panel, apart from its
+/// The title bar across the top of the glass. The whole bar moves the panel, apart from its
 /// controls, and a double click on it puts the panel back in its layout's default frame. The
 /// pointer stays the arrow over it. It has three areas:
 ///
-/// - `title`, in the middle of the bar: the app's name, mac-os-agent. The agent has no name
-///   of its own. It is centered on the whole bar, not on the room between the other two
+/// - `title`, in the middle of the bar: "MacOS Agent" in small secondary text. The agent has
+///   no name of its own. It is centered on the whole bar, not on the room between the other two
 ///   areas, and it is cut short before it would reach them. In the incognito window the
 ///   incognito label follows it. Its font and weight never change.
-/// - `leading`: the close button, then, in the incognito window, the Clear control. The close
+/// - `leading`: the close button, then, in the incognito window, the Clear control, then the
+///   model's name as a plain label, not a control. The close
 ///   button is hidden at rest and fades in while the pointer is anywhere over the bar. Its
 ///   room is kept while it is hidden, so the bar never shifts, and it is a button there
 ///   whether it shows or not: a click on its spot always closes, never drags. VoiceOver finds
@@ -84,21 +84,9 @@ final class PanelPlacement {
 ///   so a panel that will not go behind other windows explains itself. A new control is one
 ///   more `TopBarButton` in that row, before the menu.
 ///
-/// With the panel with bars experiment on, the bar is a title bar, `Style.titled`: the title in
-/// the middle is "MacOS Agent" in small secondary text, and the model's name follows the
-/// leading controls as a plain label, not a control. The rest is the same.
-///
 /// A label takes `.allowsHitTesting(false)`, so dragging it still moves the panel and a double
 /// click on it still resets the frame. A control does not.
 struct PanelTopBar: View {
-    /// What the bar names.
-    enum Style {
-        /// The app's name, `mac-os-agent`, in the middle.
-        case named
-        /// The panel with bars: "MacOS Agent" in the middle and the model's name at the left.
-        case titled
-    }
-
     /// What the incognito window's bar adds.
     struct Incognito {
         /// False while there is nothing to clear.
@@ -116,13 +104,12 @@ struct PanelTopBar: View {
     static let titleGap: CGFloat = 8
     /// Set for the incognito window.
     var incognito: Incognito?
-    var style: Style = .named
     @Environment(PanelPlacement.self) private var placement: PanelPlacement?
     @AppStorage(ModelSetting.key) private var modelID = OpenAIModel.defaultID
 
-    /// The title in the middle of the bar with `Style.titled`.
+    /// The title in the middle of the bar.
     static let appTitle = "MacOS Agent"
-    /// The small text of the titled bar: the title and the model's name.
+    /// The small text of the bar: the title and the model's name.
     static let titledFont = Font.system(size: 11)
     /// The most room the model's name takes, so the title keeps its place in the middle.
     static let modelNameMaxWidth: CGFloat = 150
@@ -158,15 +145,11 @@ struct PanelTopBar: View {
         .background(PanelBarFill())
     }
 
-    /// What the middle of the bar says: the app's name, not a name for the agent.
-    static let titleText = "mac-os-agent"
-
-    /// The app's name, or "MacOS Agent" in the titled bar, and in the incognito window the
-    /// incognito label after it.
+    /// "MacOS Agent", and in the incognito window the incognito label after it.
     private var title: some View {
         HStack(spacing: 6) {
-            Text(verbatim: style == .titled ? Self.appTitle : Self.titleText)
-                .font(style == .titled ? Self.titledFont : Self.titleFont)
+            Text(verbatim: Self.appTitle)
+                .font(Self.titledFont)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
                 .truncationMode(.tail)
@@ -178,9 +161,6 @@ struct PanelTopBar: View {
         }
         .allowsHitTesting(false)
     }
-
-    /// One font in every state, so nothing shifts when the panel gains or loses focus.
-    static let titleFont = Font.system(size: 12, weight: .medium)
 
     /// Give a label here `.allowsHitTesting(false)`, so dragging it moves the panel.
     @ViewBuilder
@@ -195,7 +175,7 @@ struct PanelTopBar: View {
                         isEnabled: incognito.canClear,
                         action: incognito.clear)
                 }
-                if style == .titled { modelName }
+                modelName
             }
         }
     }

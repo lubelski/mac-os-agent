@@ -86,8 +86,8 @@ private final class Setup {
             factory: factory)
     }
 
-    func access(pool: MCPServerPool, toolsInThisRun: [String: Int] = [:], onAtLaunch: Set<Experiment> = []) -> AppSettingsAccess {
-        AppSettingsAccess(serversFile: servers, mcp: pool, toolsInThisRun: toolsInThisRun, defaults: defaults, experimentsOnAtLaunch: onAtLaunch)
+    func access(pool: MCPServerPool, toolsInThisRun: [String: Int] = [:]) -> AppSettingsAccess {
+        AppSettingsAccess(serversFile: servers, mcp: pool, toolsInThisRun: toolsInThisRun, defaults: defaults)
     }
 }
 
@@ -184,7 +184,7 @@ private let sampleServers = """
         #expect(Self.use.summary(arguments: ["group": "small", "name": "read_notes", "arguments": ["title": "Groceries"]]) == "Stand-in read_notes Groceries")
         let summaries = ToolCallSummaries([Self.use])
         #expect(summaries.summary(name: "use_tool", arguments: #"{"group":"small","name":"read_notes","arguments":{"title":"Errands"}}"#) == "Stand-in read_notes Errands")
-        // A row from a run without the experiment still reads as the settings call, and an
+        // A row read without the settings group still reads as the settings call, and an
         // unknown group's as the tool and its group.
         #expect(ToolCallSummaries.builtIn.summary(name: "use_tool", arguments: #"{"group":"settings","name":"read_settings","arguments":{"area":"experiments"}}"#) == "Settings read experiments")
         #expect(ToolCallSummaries.builtIn.summary(name: "use_tool", arguments: #"{"group":"linear","name":"get_issue","arguments":{}}"#) == "get_issue in linear")
@@ -218,7 +218,7 @@ private let sampleServers = """
 @Suite struct SettingsToolsInstructionsTests {
     let folder = URL(filePath: "/tmp/skills")
 
-    @Test func withTheExperimentOffTheInstructionsAreAsBefore() {
+    @Test func withoutGroupsTheInstructionsHaveNoRuleForThem() {
         let off = AgentInstructions.assemble(editable: "Be brief.", skills: [], skillsFolder: folder)
         #expect(off == AgentInstructions.assemble(editable: "Be brief.", skills: [], skillsFolder: folder, toolGroups: []))
         #expect(!off.contains("find_tools"))
@@ -226,7 +226,7 @@ private let sampleServers = """
         #expect(AgentPrompt().toolGroups.isEmpty)
     }
 
-    @Test func withItOnTheyNameTheAppAndListEachGroupInOneLine() {
+    @Test func withGroupsTheyNameTheAppAndListEachGroupInOneLine() {
         let on = AgentInstructions.assemble(editable: "Be brief.", skills: [], skillsFolder: folder, toolGroups: [SettingsToolGroup.listing])
         #expect(on.contains("This app is MacOS Agent, also called MOA or mac-os-agent."))
         #expect(on.contains("Call find_tools with a group's name"))
@@ -286,15 +286,13 @@ private let sampleServers = """
     @Test func experimentsListEveryKeyWithItsSwitchAndWhenAChangeTakesEffect() async throws {
         let setup = try Setup()
         Experiment.launcherWithStackedPanels.set(true, setup.defaults)
-        let tool = ReadSettingsTool(access: setup.access(pool: .empty, onAtLaunch: [.panelWithBarsAndInputPill]))
+        let tool = ReadSettingsTool(access: setup.access(pool: .empty))
         let result = try #require(JSONValue.parse(await tool.run(arguments: ["area": "experiments"], context: context())))
         let experiments = try #require(result["experiments"]?.arrayValue)
         #expect(experiments.compactMap { $0["key"]?.stringValue } == Experiment.allCases.map(\.rawValue))
         let launcher = try #require(experiments.first { $0["key"] == "launcherWithStackedPanels" })
         #expect(launcher["on"] == true)
         #expect(launcher["takes_effect"] == "Now.")
-        #expect(launcher["on_at_launch"] == nil)
-        #expect(experiments.first { $0["key"] == "panelWithBarsAndInputPill" }?["on_at_launch"] == true)
     }
 
     @Test func anUnknownAreaIsAnError() async throws {

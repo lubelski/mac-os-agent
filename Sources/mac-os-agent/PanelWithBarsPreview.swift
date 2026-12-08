@@ -1,10 +1,8 @@
 import Foundation
 import MacOSAgentCore
 
-/// Stand-in states for the panel with bars and an input pill (`Experiment.panelWithBarsAndInputPill`),
-/// for screenshots and tests. The experiment is on for these sessions only, without touching the
-/// preferences, and they use the suggestions previews' made-up apps and actions, so nothing
-/// reads the real ones.
+/// Stand-in states of the panel's frame, the bars and the input pill, for screenshots and tests.
+/// They use made-up apps and actions, `StandInMatches`, so nothing reads the real ones.
 ///
 /// - `bars-rest`: at rest, an empty field under a short conversation.
 /// - `bars-typing`: one line typed, which the status line answers with "↵ send".
@@ -18,8 +16,6 @@ import MacOSAgentCore
 ///   at the end of the conversation as pending messages, the first as if under the pointer.
 /// - `bars-lines`: the three lines in the conversation, one after another: an app opened, a
 ///   quick action that ran, and one that failed.
-/// - `bars-lines-off`: the same thread with the experiment off, as the panel draws it today: the
-///   typed text and a row per step for each run, and nothing for the opening.
 /// - `bars-layout`: owner messages, a long reply and a short one, a time label after a pause,
 ///   and the three lines, to compare the message layouts with `--preview-message-layout`.
 /// - `bars-layout-copy`: the same, with every copy control showing, as under the pointer.
@@ -46,7 +42,7 @@ import MacOSAgentCore
 enum PanelWithBarsPreview {
     static let names = [
         "bars-rest", "bars-typing", "bars-long", "bars-match", "bars-slash", "bars-running", "bars-working-hover",
-        "bars-queued", "bars-lines", "bars-lines-off", "bars-layout", "bars-layout-copy", "bars-scrolled", "bars-links",
+        "bars-queued", "bars-lines", "bars-layout", "bars-layout-copy", "bars-scrolled", "bars-links",
         "bars-links-more", "bars-card-down", "bars-card-short-top", "bars-card-short", "bars-card-short-end",
         "bars-card-bottom", "bars-card-slide-over", "bars-card-slash",
     ]
@@ -77,11 +73,6 @@ enum PanelWithBarsPreview {
 
     static func session(named name: String) -> AgentSession? {
         guard names.contains(name) else { return nil }
-        if name == "bars-lines-off" {
-            let session = AgentSession(previewEntries: thread() + linesThread())
-            session.forcedPanelWithBars = false
-            return session
-        }
         let entries = switch name {
         case "bars-lines": thread() + linesThread()
         case "bars-layout", "bars-layout-copy": layoutThread() + linesThread()
@@ -116,10 +107,10 @@ enum PanelWithBarsPreview {
         case "bars-links-more":
             session.taskLinks = links
         case "bars-slash":
-            session.skillCommands = SkillCommandsModel(menu: FooterPreview.skills)
+            session.skillCommands = SkillCommandsModel(menu: StandInMatches.skills)
             session.draft = "/re"
         case "bars-card-slash":
-            session.skillCommands = SkillCommandsModel(menu: FooterPreview.skills)
+            session.skillCommands = SkillCommandsModel(menu: StandInMatches.skills)
             session.suggestionList.previewRoomBelow = 1000
             session.draft = "/re"
         case "bars-card-down":
@@ -146,15 +137,9 @@ enum PanelWithBarsPreview {
         ["bars-running", "bars-working-hover", "bars-queued"].contains(name)
     }
 
-    /// Turns the experiment on for a session, with the suggestions previews' stand-in apps and
-    /// actions. The suggestions experiment's own switch is left alone: the frame turns its
-    /// machinery on by itself.
+    /// Gives a session the stand-in apps and actions.
     static func configure(_ session: AgentSession) {
-        session.forcedPanelWithBars = true
-        session.followPanelWithBarsSwitch()
-        session.instantActions = InstantActions(
-            applications: FooterPreview.applications, learns: !session.isIncognito, history: FooterPreview.history)
-        if !session.isIncognito { session.instantActions.setActions(FooterPreview.actions) }
+        StandInMatches.configure(session)
     }
 
     /// Made-up task links on example.com. A preview never opens them.
