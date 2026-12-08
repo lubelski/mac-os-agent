@@ -1,6 +1,6 @@
 import Foundation
 
-/// Settings as one pane stack, behind the experiment "Settings as One Stack of Panes".
+/// Settings as one pane stack.
 ///
 /// The whole window is one `PaneStackPath`. The section list is the base, at depth 0. The
 /// chosen section is the first entry, at depth 1, by its id. A section's own levels, such as

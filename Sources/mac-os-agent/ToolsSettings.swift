@@ -136,16 +136,6 @@ final class ToolsSettingsModel {
     }
 }
 
-/// Settings, Tools: the groups, a group's tools, and a tool's details, as a pane stack. See
-/// `ToolsPaneStackView`.
-struct ToolsSettingsView: View {
-    @Bindable var model: ToolsSettingsModel
-
-    var body: some View {
-        ToolsPaneStackView(model: model)
-    }
-}
-
 /// Which of the texts the model is sent the tool's details show.
 enum ToolTextTab: String, CaseIterable {
     case description

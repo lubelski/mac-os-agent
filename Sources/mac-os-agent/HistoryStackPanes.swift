@@ -2,43 +2,21 @@ import AppKit
 import MacOSAgentCore
 import SwiftUI
 
-/// Settings, History, as a pane stack: the episodes, one episode, and one command's input and
-/// output, each sliding over the one before. See `PaneStackView` and `HistoryPanes`.
+/// Settings, History, as levels of the window's pane stack: the episodes, one episode, and one
+/// command's input and output, each sliding over the one before. Asked with its first level at
+/// depth 0. See `SettingsOneStackView`, `PaneStackView`, and `HistoryPanes`.
 ///
 /// The search field is part of the episodes pane, pinned above the list where a pane's title
 /// would be. While another pane covers the list, the strip shows the start of the field and of
 /// each episode, and a click on it goes back to the list, so a search is never typed into a
 /// covered pane.
-struct HistoryPaneStackView: View {
+@MainActor
+struct HistoryStackPanes {
     /// How much of the episodes shows beside an episode: the date and the start of the first line.
     static let episodesStripWidth: CGFloat = 200
     /// How much of an episode shows beside a command: the start of its lines.
     static let episodeStripWidth: CGFloat = 170
 
-    @Bindable var model: HistorySettingsModel
-
-    var body: some View {
-        let panes = HistoryStackPanes(model: model, panes: model.panes)
-        PaneStackView(state: model.stack) { strip in
-            panes.stripWidth(strip)
-        } title: { level in
-            panes.title(level)
-        } rows: { path in
-            panes.rows(path)
-        } pane: { level in
-            panes.pane(level)
-        }
-        .environment(\.imageData) { [images = model.images] in images.data(for: $0) }
-        .onAppear { model.reload() }
-        .onChange(of: model.stack.path, initial: true) { _, _ in model.fallBack() }
-        .onChange(of: model.panes) { _, _ in model.fallBack() }
-    }
-}
-
-/// History's levels as a stack asks for them, with its first level at depth 0, so the same
-/// panes make History's own stack and continue Settings' one stack. See `SettingsOneStackView`.
-@MainActor
-struct HistoryStackPanes {
     let model: HistorySettingsModel
     /// The thread as last read, taken once for a whole drawing of the stack.
     let panes: HistoryPanes
@@ -47,8 +25,8 @@ struct HistoryStackPanes {
         switch strip.depth {
         // Beside a command, the episodes are only a sliver to click back to: an episode's
         // row has no icon to narrow to, as a group of tools does.
-        case 0: strip.isNearest ? HistoryPaneStackView.episodesStripWidth : PaneStackLayout.collapsedWidth
-        default: HistoryPaneStackView.episodeStripWidth
+        case 0: strip.isNearest ? Self.episodesStripWidth : PaneStackLayout.collapsedWidth
+        default: Self.episodeStripWidth
         }
     }
 

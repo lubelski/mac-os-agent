@@ -45,7 +45,6 @@ struct BehaviorsSettingsView: View {
 struct ExperimentsSettingsView: View {
     @AppStorage(Experiment.suggestionsInFieldAndFooter.key) private var suggestionsInField = false
     @AppStorage(Experiment.panelWithBarsAndInputPill.key) private var panelWithBars = false
-    @AppStorage(Experiment.settingsAsOneStackOfPanes.key) private var settingsAsOneStack = false
     @AppStorage(Experiment.launcherWithStackedPanels.key) private var launcher = false
 
     /// An experiment's key (`Experiment.rawValue`) to scroll to when the section appears, for
@@ -73,11 +72,6 @@ struct ExperimentsSettingsView: View {
                     Text(Experiment.panelWithBarsAndInputPill.title)
                     Text("The panel reads as bar, conversation, band. The title bar shows the model's name at the left and MacOS Agent in the middle. The text field is a pill at the bottom with the logo beside it, and a line under it says what the keys do. Matches show in the field as the suggestions experiment shows them, whether or not that switch is on.")
                 }
-                Toggle(isOn: $settingsAsOneStack) {
-                    Text(Experiment.settingsAsOneStackOfPanes.title)
-                    Text("The section list becomes the bottom pane of one stack for the whole window, and the section slides over it. As the window narrows the section covers more of the list, and any part that shows can be clicked. Sections with a list beside a detail are cramped at narrow widths until they move onto the stack.")
-                }
-                .id(Experiment.settingsAsOneStackOfPanes.rawValue)
                 Toggle(isOn: $launcher) {
                     Text(Experiment.launcherWithStackedPanels.title)
                     Text("The summon shortcut shows a launcher instead of the panel: a bar with the text field, and the apps and quick actions it matches in a panel under it. Right Arrow on an app slides in what you can do with it, and its windows after that, each over the one before. Left Arrow or Escape goes back. A request goes to the agent in the panel. The menu bar icon still shows the panel. Listing another app's windows needs Accessibility access.")

@@ -53,11 +53,6 @@ public enum Experiment: String, CaseIterable, Sendable, Identifiable {
     /// experiment's gray completion and status line whether or not that switch is on. See
     /// `PanelFrame`.
     case panelWithBarsAndInputPill
-    /// Settings is one pane stack for the whole window: the section list is its base pane, the
-    /// chosen section slides over it, and a section's own panes continue the same stack. Off,
-    /// the section list is a fixed sidebar beside the section. Takes effect now. See
-    /// `SettingsPaneStack`.
-    case settingsAsOneStackOfPanes
     /// The summon shortcut shows a launcher instead of the panel: a fixed bar with the text
     /// field, the instant matches in a panel under it, and each deeper level, such as an app's
     /// actions and then its windows, a panel that slides in from the right over the one before.
@@ -73,7 +68,6 @@ public enum Experiment: String, CaseIterable, Sendable, Identifiable {
         switch self {
         case .suggestionsInFieldAndFooter: "Suggestions in the field and a footer"
         case .panelWithBarsAndInputPill: "Panel with bars and an input pill"
-        case .settingsAsOneStackOfPanes: "Settings as One Stack of Panes"
         case .launcherWithStackedPanels: "Launcher with a bar and stacked panels"
         }
     }
@@ -82,7 +76,7 @@ public enum Experiment: String, CaseIterable, Sendable, Identifiable {
     /// tool list or the instructions is read at launch, since both stay fixed for a run.
     public var whenAChangeTakesEffect: String {
         switch self {
-        case .suggestionsInFieldAndFooter, .settingsAsOneStackOfPanes, .launcherWithStackedPanels:
+        case .suggestionsInFieldAndFooter, .launcherWithStackedPanels:
             "Now."
         case .panelWithBarsAndInputPill:
             "The panel's look changes now. set_links and its rule in the instructions come or go at the next launch."
@@ -93,7 +87,7 @@ public enum Experiment: String, CaseIterable, Sendable, Identifiable {
     /// the switch was then.
     public var isReadAtLaunch: Bool {
         switch self {
-        case .suggestionsInFieldAndFooter, .settingsAsOneStackOfPanes, .launcherWithStackedPanels: false
+        case .suggestionsInFieldAndFooter, .launcherWithStackedPanels: false
         case .panelWithBarsAndInputPill: true
         }
     }
@@ -105,7 +99,6 @@ public enum Experiment: String, CaseIterable, Sendable, Identifiable {
         switch self {
         case .suggestionsInFieldAndFooter: "ExperimentSuggestionsInFieldAndFooter"
         case .panelWithBarsAndInputPill: "ExperimentPanelWithBarsAndInputPill"
-        case .settingsAsOneStackOfPanes: "ExperimentSettingsAsOneStackOfPanes"
         case .launcherWithStackedPanels: "ExperimentLauncherWithStackedPanels"
         }
     }

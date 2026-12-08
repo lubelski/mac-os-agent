@@ -17,10 +17,9 @@ struct SettingsWindowHarness {
     ///   - additionalTools: More tools after the built-in ones, such as stand-in MCP tools.
     ///   - privacyAccess: Access to personal data as Tools shows it. Nil reads the real status,
     ///     which never asks.
-    ///   - experiments: Experiments to turn on in the harness's own preferences.
     init(
         section: SettingsSection, additionalTools: [any AgentTool] = [],
-        privacyAccess: (any PrivacyAccessGate)? = nil, experiments: [Experiment] = []
+        privacyAccess: (any PrivacyAccessGate)? = nil
     ) throws {
         _ = NSApplication.shared
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -36,7 +35,6 @@ struct SettingsWindowHarness {
         }
         let defaults = try #require(UserDefaults(suiteName: suiteName))
         defaults.set(section.rawValue, forKey: SettingsNavigation.key)
-        for experiment in experiments { experiment.set(true, defaults) }
         let prompt = AgentPrompt(
             instructions: InstructionsStore(fileURL: folder.appending(path: "instructions.md")),
             skills: SkillLibrary(folder: folder.appending(path: "skills"), settingsFile: folder.appending(path: "skill-settings.json")),
@@ -92,21 +90,10 @@ struct SettingsWindowRenders {
     }
 }
 
-/// The window's title bar, the title in it, and the sidebar's width, checked on the window's
-/// views since screen capture is not available.
+/// The window's title bar, the title in it, and its size, checked on the window's views since
+/// screen capture is not available.
 @MainActor
 @Suite(.serialized) struct SettingsWindowTests {
-    /// The view that draws the sidebar's list: the leftmost scroll view in the content.
-    private func sidebar(in view: NSView) -> NSScrollView? {
-        var found: [NSScrollView] = []
-        func walk(_ view: NSView) {
-            if let scroll = view as? NSScrollView { found.append(scroll); return }
-            view.subviews.forEach(walk)
-        }
-        walk(view)
-        return found.min { $0.convert($0.bounds, to: nil).minX < $1.convert($1.bounds, to: nil).minX }
-    }
-
     private func titleLabel(in window: NSWindow) -> NSTextField? {
         window.toolbar?.items.first { $0.itemIdentifier == SettingsTitleBar.titleItem }?.view as? NSTextField
     }
@@ -149,7 +136,7 @@ struct SettingsWindowRenders {
         }
     }
 
-    @Test func theSidebarKeepsItsWidthAndTheWindowItsSize() throws {
+    @Test func theWindowKeepsItsSize() throws {
         let harness = try SettingsWindowHarness(section: .general)
         defer { harness.tearDown() }
         harness.layOut()
@@ -161,24 +148,18 @@ struct SettingsWindowRenders {
             harness.controller.models.navigation.section = section
             harness.layOut()
             #expect(window.frame.size == size, "\(section.title) keeps the window's size")
-            #expect(sidebar(in: content)?.frame.width == SettingsRootView.sidebarWidth, "\(section.title) keeps the sidebar's width")
         }
-        // Nothing in the window drags it: there is no split view around the sidebar.
+        // Nothing in the window drags it: there is no split view around the section list.
         var splits: [NSSplitView] = []
         func walk(_ view: NSView) { if let split = view as? NSSplitView { splits.append(split) }; view.subviews.forEach(walk) }
         harness.controller.models.navigation.section = .general
         harness.layOut()
         walk(content)
         #expect(splits.isEmpty)
-        for width in [SettingsWindowController.minimumSize.width, 1400] {
-            window.setContentSize(NSSize(width: width, height: SettingsWindowController.defaultSize.height))
-            harness.layOut()
-            #expect(sidebar(in: content)?.frame.width == SettingsRootView.sidebarWidth, "at \(width) points wide")
-        }
     }
 
     /// The owner asked for the two windows to share one minimum width: the Settings window,
-    /// sidebar included, can be made as narrow as the summon panel and no narrower.
+    /// can be made as narrow as the summon panel and no narrower.
     @Test func settingsHasTheSummonPanelsMinimumWidth() throws {
         #expect(SettingsWindowController.minimumSize.width == SummonPanel.minimumSize.width)
         let harness = try SettingsWindowHarness(section: .general)

@@ -2,17 +2,17 @@ import AppKit
 import MacOSAgentCore
 import SwiftUI
 
-// Settings as one pane stack, with the experiment "Settings as One Stack of Panes" on.
+// Settings as one pane stack.
 //
 // The window is one `PaneStackView` over `SettingsNavigation.stack`. Its path is the section's
 // id at depth 1 followed by the section's own levels (`SettingsPaneStack`):
 //
-// - depth 0: the section list, `SettingsSectionListPane`, 200 points wide as the sidebar was.
+// - depth 0: the section list, `SettingsSectionListPane`, 200 points wide.
 // - depth 1: the section. Tools and History give their first level, and every other section
-//   its whole view, as it is beside the fixed sidebar.
+//   its whole view.
 // - depth 2 and deeper: Tools' and History's own levels, from `ToolsStackPanes` and
-//   `HistoryStackPanes`, asked with their depth less one, so they see the path as they always
-//   did. MCP Servers keeps its tool's pane as a stack of its own inside the section.
+//   `HistoryStackPanes`, asked with their depth less one, so each counts its first level as
+//   depth 0. MCP Servers keeps its tool's pane as a stack of its own inside the section.
 //
 // The section models still hold each section's own path, so leaving a section and coming back
 // finds it as it was, and the window's path is kept in step with them both ways. Each pane's
@@ -97,9 +97,9 @@ struct SettingsOneStackView: View {
     }
 
     private func stripWidth(_ strip: PaneStrip, tools: ToolsStackPanes, history: HistoryStackPanes) -> CGFloat {
-        // The section list keeps the sidebar's width. The stack's layout narrows it, and then
+        // The section list asks for its whole width. The stack's layout narrows it, and then
         // covers it, as the window narrows.
-        guard strip.depth > 0 else { return SettingsRootView.sidebarWidth }
+        guard strip.depth > 0 else { return SettingsSectionListPane.width }
         let strip = PaneStrip(
             depth: SettingsPaneStack.depthInSection(strip.depth), topDepth: SettingsPaneStack.depthInSection(strip.topDepth))
         switch shownSection {
@@ -153,25 +153,29 @@ struct SettingsOneStackView: View {
 }
 
 /// The base of Settings as one stack: the sections, each with its icon and name, the chosen one
-/// marked, as the fixed sidebar lists them. It is always under the chosen section, so it is a
-/// covered pane, and a click on a section in the part that shows picks it.
+/// marked. It is always under the chosen section, so it is a covered pane, and a click on a
+/// section in the part that shows picks it.
 struct SettingsSectionListPane: View {
     /// The pane's name, for its "Back to" button.
     static let title = "Sections"
+    /// The list's width. It is fixed: it cannot be dragged wider or collapsed.
+    static let width: CGFloat = 200
 
     @Bindable var navigation: SettingsNavigation
     @Environment(\.paneStack) private var stack
 
     var body: some View {
         // A render draws offscreen, where the sidebar's selection material comes out as a solid
-        // block over the row. It selects nothing there and draws the highlight itself, as the
-        // fixed sidebar does. See `PreviewRender`.
+        // block over the row. It selects nothing there and draws the highlight itself, as
+        // meeting-agenda-clock does. See `PreviewRender`.
         List(selection: Binding<SettingsSection?>(
             get: { PreviewRender.isRendering ? nil : navigation.section },
             set: { if let section = $0, section != navigation.section { stack.open(section.rawValue) } }
         )) {
             ForEach(navigation.sections) { section in
-                // One weight across hover and selection, as in the fixed sidebar.
+                // The sidebar style draws the selected row's title in a heavier weight, which
+                // widens it. A weight set on the title's own Text overrides that, so the row keeps
+                // one weight across hover and selection. On the Label it has no effect.
                 Label {
                     Text(section.title).fontWeight(.regular)
                 } icon: {
@@ -196,7 +200,7 @@ struct SettingsSectionListPane: View {
             }
         }
         .listStyle(.sidebar)
-        .frame(width: SettingsRootView.sidebarWidth)
+        .frame(width: Self.width)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     }
 }

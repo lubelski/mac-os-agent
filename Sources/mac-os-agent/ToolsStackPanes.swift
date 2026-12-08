@@ -2,9 +2,11 @@ import AppKit
 import MacOSAgentCore
 import SwiftUI
 
-/// Settings, Tools, as a pane stack: the groups, a group's tools, and a tool's details, each
-/// sliding over the one before. See `PaneStackView`.
-struct ToolsPaneStackView: View {
+/// Settings, Tools, as levels of the window's pane stack: the groups, a group's tools, and a
+/// tool's details, each sliding over the one before. Asked with its first level at depth 0. See
+/// `SettingsOneStackView` and `PaneStackView`.
+@MainActor
+struct ToolsStackPanes {
     /// How much of the groups shows beside a group's tools.
     static let groupsStripWidth: CGFloat = 200
     /// How much of the groups shows beside a tool's details: their icons.
@@ -12,33 +14,12 @@ struct ToolsPaneStackView: View {
     /// How much of the tools shows beside a tool's details: the start of their names.
     static let toolsStripWidth: CGFloat = 170
 
-    @Bindable var model: ToolsSettingsModel
-
-    var body: some View {
-        let panes = ToolsStackPanes(model: model)
-        PaneStackView(state: model.stack) { strip in
-            panes.stripWidth(strip)
-        } title: { level in
-            panes.title(level)
-        } rows: { path in
-            panes.rows(path)
-        } pane: { level in
-            panes.pane(level)
-        }
-        .onChange(of: model.stack.path, initial: true) { _, _ in model.fallBack() }
-    }
-}
-
-/// Tools' levels as a stack asks for them, with its first level at depth 0, so the same panes
-/// make Tools' own stack and continue Settings' one stack. See `SettingsOneStackView`.
-@MainActor
-struct ToolsStackPanes {
     let model: ToolsSettingsModel
 
     func stripWidth(_ strip: PaneStrip) -> CGFloat {
         switch strip.depth {
-        case 0: strip.isNearest ? ToolsPaneStackView.groupsStripWidth : ToolsPaneStackView.narrowGroupsStripWidth
-        default: ToolsPaneStackView.toolsStripWidth
+        case 0: strip.isNearest ? Self.groupsStripWidth : Self.narrowGroupsStripWidth
+        default: Self.toolsStripWidth
         }
     }
 

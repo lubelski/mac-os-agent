@@ -4,32 +4,20 @@ import SwiftUI
 import Testing
 @testable import mac_os_agent
 
-/// Settings as one stack of panes, with its experiment on: the window's path, the section
-/// models it is kept in step with, Escape, and the title bar. Checked on the window's model
+/// Settings as one stack of panes: the window's path, the section models it is kept in step
+/// with, Escape, and the title bar. Checked on the window's model
 /// and key handling, since screen capture is not available.
 @MainActor
 @Suite(.serialized) struct SettingsOneStackAppTests {
-    private func harness(_ section: SettingsSection = .tools, on: Bool = true) throws -> SettingsWindowHarness {
+    private func harness(_ section: SettingsSection = .tools) throws -> SettingsWindowHarness {
         try SettingsWindowHarness(
-            section: section, additionalTools: ToolsSettingsStandIns.mcpTools, privacyAccess: ToolsSettingsStandIns.Access(),
-            experiments: on ? [.settingsAsOneStackOfPanes] : [])
+            section: section, additionalTools: ToolsSettingsStandIns.mcpTools, privacyAccess: ToolsSettingsStandIns.Access())
     }
 
     private func escape() throws -> NSEvent {
         try #require(NSEvent.keyEvent(
             with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
             characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53))
-    }
-
-    @Test func offTheSectionListIsTheFixedSidebarAndTheWindowsStackIsUnused() throws {
-        let harness = try harness(on: false)
-        defer { harness.tearDown() }
-        let models = harness.controller.models
-        harness.layOut()
-        models.tools.showInStack("find_files")
-        harness.layOut()
-        #expect(models.navigation.stack.path.entries == ["tools"])
-        #expect(models.tools.stack.path.entries == ["system", "find_files"])
     }
 
     @Test func itOpensOnTheLastSectionWhereItWasLeft() throws {
@@ -115,18 +103,6 @@ import Testing
         #expect(models.tools.stack.path.isAtBase)
     }
 
-    @Test func turningTheSwitchOnWhileTheWindowIsOpenTakesEffectNow() throws {
-        let harness = try harness(on: false)
-        defer { harness.tearDown() }
-        let models = harness.controller.models
-        models.tools.showInStack("find_files")
-        harness.layOut()
-        #expect(models.navigation.stack.path.entries == ["tools"])
-        Experiment.settingsAsOneStackOfPanes.set(true, try #require(UserDefaults(suiteName: harness.suiteName)))
-        harness.layOut()
-        #expect(models.navigation.stack.path.entries == ["tools", "system", "find_files"])
-    }
-
     /// A click on the covered list finds its section by where each row says it is. The rows sit
     /// in a sidebar `List`, so this checks that each one reports its place out of the list, and
     /// that the place covers the row's width and height, not only its label.
@@ -154,21 +130,19 @@ import Testing
         }
         #expect(Set(found.rects.keys) == Set(navigation.sections.map(\.rawValue)))
         let rects = navigation.sections.compactMap { found.rects[$0.rawValue] }
-        #expect(rects.allSatisfy { $0.height >= 31 && $0.width >= 150 && $0.maxX <= SettingsRootView.sidebarWidth })
+        #expect(rects.allSatisfy { $0.height >= 31 && $0.width >= 150 && $0.maxX <= SettingsSectionListPane.width })
         // Each row's place meets the next one's, so a click between two labels still finds one.
         for (upper, lower) in zip(rects, rects.dropFirst()) {
             #expect(lower.minY <= upper.maxY)
         }
     }
 
-    @Test func aPreviewThatAsksForOneStackShowsItWithoutThePreference() throws {
+    @Test func somethingIsChosenFromTheStart() throws {
         let suite = "mac-os-agent-one-stack-tests-\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
-        let navigation = SettingsNavigation(defaults: defaults, oneStackOverride: true)
-        #expect(navigation.oneStackOverride == true)
-        #expect(navigation.stack.path.entries == ["general"], "something is chosen from the start")
-        #expect(defaults.object(forKey: Experiment.settingsAsOneStackOfPanes.key) == nil, "nothing is written")
+        let navigation = SettingsNavigation(defaults: defaults)
+        #expect(navigation.stack.path.entries == ["general"])
     }
 }
 

@@ -6,7 +6,7 @@ import SwiftUI
 /// The kept thread as a stack of panes: the episodes, newest first, with a search over all of
 /// it, then an episode, read-only, then a command's input and output. Incognito episodes are
 /// never in the kept thread, so they never appear here. Nothing here edits or deletes. See
-/// `HistoryPaneStackView`.
+/// `HistoryStackPanes`.
 @MainActor
 @Observable
 final class HistorySettingsModel {
@@ -93,16 +93,6 @@ final class HistorySettingsModel {
         }
     }
 
-}
-
-/// Settings, History: the episodes, an episode, and a command, as a pane stack. See
-/// `HistoryPaneStackView`.
-struct HistorySettingsView: View {
-    @Bindable var model: HistorySettingsModel
-
-    var body: some View {
-        HistoryPaneStackView(model: model)
-    }
 }
 
 /// One line of an episode. A command, a hosted one such as a web search, and each step of a
