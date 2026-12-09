@@ -55,7 +55,7 @@ final class SummonPanel: ActiveAppearancePanel {
     static let incognitoSize = NSSize(width: 480, height: 500)
     static let defaultSize = NSSize(width: 640, height: 560)
     static let minimumSize = NSSize(width: 440, height: 300)
-    private static let frameName = "SummonPanel"
+    static let frameName = "SummonPanel"
     static let presetKey = "SummonPanelPreset"
     static let centeredFrameKey = "SummonPanelCenteredFrame"
     static let slideOverWidthKey = "SummonPanelSlideOverWidth"
@@ -63,6 +63,32 @@ final class SummonPanel: ActiveAppearancePanel {
     /// the keys above, and removed.
     static let legacyDockKey = "SummonPanelDock"
     static let legacyUndockedFrameKey = "SummonPanelUndockedFrame"
+    /// The names a window keeps its place under: its frame, its layout, the frame it comes back
+    /// to from slide over, and its slide over width. The main panel and the first agent's chat
+    /// use the names the panel always had, so Mac's window opens where the panel did. Each other
+    /// agent's chat has names of its own.
+    struct PlacementKeys: Equatable {
+        var frameName: String
+        var preset: String
+        var centeredFrame: String
+        var slideOverWidth: String
+
+        /// The same names as `SummonPanel.frameName`, `presetKey`, `centeredFrameKey`, and
+        /// `slideOverWidthKey`.
+        static let main = PlacementKeys(
+            frameName: "SummonPanel", preset: "SummonPanelPreset",
+            centeredFrame: "SummonPanelCenteredFrame", slideOverWidth: "SummonPanelSlideOverWidth")
+
+        /// An agent's chat window's names: the main panel's for the first agent, and the same
+        /// names with the agent's id after them for any other.
+        static func agent(_ id: String) -> PlacementKeys {
+            guard id != AgentDefinition.firstID else { return .main }
+            return PlacementKeys(
+                frameName: "\(main.frameName).\(id)", preset: "\(main.preset).\(id)",
+                centeredFrame: "\(main.centeredFrame).\(id)", slideOverWidth: "\(main.slideOverWidth).\(id)")
+        }
+    }
+
     /// The preferences previews and tests read, such as the model and the experiments, so they never read
     /// the owner's.
     static let previewPreferences = UserDefaults(suiteName: "dev.lubelski.mac-os-agent.preview") ?? .standard
@@ -92,7 +118,9 @@ final class SummonPanel: ActiveAppearancePanel {
     }
 
     let role: Role
-    private let session: AgentSession
+    /// The names this window keeps its place under. See `PlacementKeys`.
+    let placementKeys: PlacementKeys
+    let session: AgentSession
     let placement = PanelPlacement()
     /// For the incognito window: the main panel's frame when it has one, to open beside it.
     var mainPanelFrame: () -> CGRect? = { nil }
@@ -218,11 +246,12 @@ final class SummonPanel: ActiveAppearancePanel {
     ///     frame, and to one in memory only, off, when it does not.
     init(
         session: AgentSession, role: Role = .main, remembersFrame: Bool = true, placementDefaults: UserDefaults? = nil,
-        keepOnTop: KeepOnTopSetting? = nil,
+        keepOnTop: KeepOnTopSetting? = nil, placementKeys: PlacementKeys = .main,
         screens: @escaping () -> [Screen] = { NSScreen.screens.map { Screen(frame: $0.frame, visible: $0.visibleFrame) } },
         mouseLocation: @escaping () -> CGPoint = { NSEvent.mouseLocation }
     ) {
         self.role = role
+        self.placementKeys = placementKeys
         self.session = session
         self.screens = screens
         self.mouseLocation = mouseLocation
@@ -257,6 +286,11 @@ final class SummonPanel: ActiveAppearancePanel {
         contentMinSize = Self.minimumSize
 
         session.hidePanel = { [weak self] in self?.dismiss() }
+        // In front of the owner: shown, and it or its inspector has keyboard focus.
+        session.windowIsAttended = { [weak self] in
+            guard let self else { return false }
+            return isPresented && isOrderedIn && (isKeyWindow || inspectorWindow.isKeyWindow)
+        }
         session.showPanel = { [weak self] in self?.summon() }
         placement.choose = { [weak self] preset in self?.choose(preset) }
         placement.close = { [weak self] in self?.closeButtonPressed() }
@@ -287,14 +321,14 @@ final class SummonPanel: ActiveAppearancePanel {
         Self.giveRoundedShape(to: host)
 
         if remembersFrame {
-            hasBeenPlaced = setFrameUsingName(Self.frameName)
-            setFrameAutosaveName(Self.frameName)
+            hasBeenPlaced = setFrameUsingName(placementKeys.frameName)
+            setFrameAutosaveName(placementKeys.frameName)
         }
         if let defaults {
-            Self.migrateLegacyDock(in: defaults)
-            placement.preset = defaults.string(forKey: Self.presetKey).flatMap(PanelPreset.init(rawValue:)) ?? .centered
-            centeredFrame = defaults.string(forKey: Self.centeredFrameKey).map { NSRectFromString($0) }
-            let width = defaults.double(forKey: Self.slideOverWidthKey)
+            if placementKeys == .main { Self.migrateLegacyDock(in: defaults) }
+            placement.preset = defaults.string(forKey: placementKeys.preset).flatMap(PanelPreset.init(rawValue:)) ?? .centered
+            centeredFrame = defaults.string(forKey: placementKeys.centeredFrame).map { NSRectFromString($0) }
+            let width = defaults.double(forKey: placementKeys.slideOverWidth)
             slideOverWidth = width > 0 ? width : nil
         }
         if placement.preset.slideOverEdge != nil {
@@ -840,12 +874,12 @@ final class SummonPanel: ActiveAppearancePanel {
 
     private func save() {
         guard let defaults else { return }
-        defaults.set(placement.preset.rawValue, forKey: Self.presetKey)
-        defaults.set(centeredFrame.map { NSStringFromRect($0) }, forKey: Self.centeredFrameKey)
+        defaults.set(placement.preset.rawValue, forKey: placementKeys.preset)
+        defaults.set(centeredFrame.map { NSStringFromRect($0) }, forKey: placementKeys.centeredFrame)
         if let slideOverWidth {
-            defaults.set(Double(slideOverWidth), forKey: Self.slideOverWidthKey)
+            defaults.set(Double(slideOverWidth), forKey: placementKeys.slideOverWidth)
         } else {
-            defaults.removeObject(forKey: Self.slideOverWidthKey)
+            defaults.removeObject(forKey: placementKeys.slideOverWidth)
         }
     }
 
@@ -1275,6 +1309,13 @@ final class SummonPanel: ActiveAppearancePanel {
     private func placeOnActiveScreen(size: CGSize? = nil) {
         let screens = screens()
         let size = size ?? panelFrame.size
+        // A chat window opening for the first time steps down and right from the one it follows.
+        if !hasBeenPlaced, let previous = cascadesFrom?(),
+           let index = PanelGeometry.screenIndex(for: previous, among: screens.map(\.frame))
+        {
+            place(PanelGeometry.cascadedFrame(size: size, after: previous, in: screens[index].visible))
+            return
+        }
         if role == .incognito, let main = mainPanelFrame(),
            let index = PanelGeometry.screenIndex(for: main, among: screens.map(\.frame))
         {
@@ -1287,6 +1328,10 @@ final class SummonPanel: ActiveAppearancePanel {
 
     /// Where the panel is when it has been placed, for a window that opens beside it.
     var placedFrame: CGRect? { hasBeenPlaced ? panelFrame : nil }
+
+    /// For an agent's chat window that has never been placed: the frame of the one it follows,
+    /// so it opens cascaded from it. Nil places it as the main panel would be.
+    var cascadesFrom: (() -> CGRect?)?
 
     // MARK: - Layering
 
@@ -1365,6 +1410,7 @@ final class SummonPanel: ActiveAppearancePanel {
         if window === self || window === inspectorWindow {
             ownWindowInFront.panelTookFocus()
             ownWindowInFrontWindow = nil
+            session.windowAttended()
         } else if !Self.isPartOfAPanel(window) {
             // Settings, a sheet on it, an alert, or a file panel.
             ownWindowInFront.ownWindowTookFocus(ObjectIdentifier(window))

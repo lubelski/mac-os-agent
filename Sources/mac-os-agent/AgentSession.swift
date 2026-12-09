@@ -88,8 +88,31 @@ final class AgentSession {
     /// For previews: where the conversation's images are read when there is no loop.
     @ObservationIgnored var previewImages: (any ImageStorage)?
 
-    /// What the instant actions match: the draft, or nothing while an image is attached.
-    private var instantActionDraft: String { attachments.isEmpty ? draft : "" }
+    /// What the instant actions match: the draft, or nothing while an image is attached, or in
+    /// a chat, which matches none.
+    private var instantActionDraft: String { attachments.isEmpty && matchesInstantActions ? draft : "" }
+
+    /// Who a chat window of its own is with, for its title bar: the named agents experiment.
+    struct ChatTitle: Equatable {
+        var name: String
+        var subtitle: String
+    }
+
+    /// Set when this session is an agent's chat window of its own. Nil for the main panel and
+    /// the incognito window. A chat is only a chat: Return never takes an instant action, and
+    /// apps opened and quick actions run show nothing in it. Set before `start()`.
+    var chatTitle: ChatTitle?
+    var isChat: Bool { chatTitle != nil }
+    /// Whether the draft is matched against apps and quick actions. Not in a chat, where that
+    /// starts in the launcher.
+    var matchesInstantActions: Bool { !isChat }
+    /// Opens the agent's About window, from ⓘ in a chat's title bar. Set by the app.
+    @ObservationIgnored var showAbout: (() -> Void)?
+    /// The agent's replies that arrived while its window was hidden or not in focus.
+    private(set) var unreadReplies = UnreadReplies()
+    /// Whether the owner has the window in front: shown and with keyboard focus. Set by the
+    /// window. Unset, a reply never counts as unread.
+    @ObservationIgnored var windowIsAttended: () -> Bool = { true }
     /// The skills the main panel offers as slash commands, kept live. Nil in the incognito
     /// window, which has no skills, and where nothing set one up.
     var skillCommands: SkillCommandsModel?
@@ -238,8 +261,9 @@ final class AgentSession {
     init(
         previewEntries: [ThreadEntry], streamingText: String = "", pendingConfirmation: ConfirmationRequest? = nil,
         isRunning: Bool = false, runningCallIDs: [String] = [], freshStart: Bool = false, incognito: Bool = false,
-        summaries: ToolCallSummaries = ToolCallSummaries.builtIn.showingDisplayNames()
+        summaries: ToolCallSummaries = ToolCallSummaries.builtIn.showingDisplayNames(), chatTitle: ChatTitle? = nil
     ) {
+        self.chatTitle = chatTitle
         kind = incognito ? .incognito : .kept
         problems = ProblemLog()
         loop = nil
@@ -250,7 +274,7 @@ final class AgentSession {
             transcript.beginEpisode(at: previewEntries.first?.date ?? Date())
             for entry in previewEntries { transcript.apply(entry) }
         } else {
-            transcript = Transcript(entries: previewEntries, summaries: summaries, showsLines: true)
+            transcript = Transcript(entries: previewEntries, summaries: summaries, showsLines: true, showsOwnerActions: !isChat)
             self.previewEntries = previewEntries
             previewSummaries = summaries
         }
@@ -287,13 +311,20 @@ final class AgentSession {
     func start() async {
         if let loop, kind == .kept {
             transcript = Transcript(
-                entries: await loop.thread.entries, summaries: Self.rowSummaries(loop.tools, savedNames: mcpSettings), showsLines: true)
+                entries: await loop.thread.entries, summaries: Self.rowSummaries(loop.tools, savedNames: mcpSettings), showsLines: true,
+                showsOwnerActions: !isChat)
             reloadTaskLinks()
         }
         onStatusChange?()
     }
 
+    /// The window was shown or took focus: what came in while it was away has been seen.
+    func windowAttended() {
+        if unreadReplies.count > 0 { unreadReplies.windowAttended() }
+    }
+
     func panelDidAppear() {
+        windowAttended()
         // A local model reads the prefix of the next request while the owner types. Other
         // providers ignore it.
         if let loop, kind == .kept, !isRunning {
@@ -329,7 +360,7 @@ final class AgentSession {
     /// app opened, is one line each.
     private func redraw(_ entries: [ThreadEntry], summaries: ToolCallSummaries) {
         let fresh = transcript.hasPendingEpisode
-        transcript = Transcript(entries: entries, summaries: summaries, showsLines: true)
+        transcript = Transcript(entries: entries, summaries: summaries, showsLines: true, showsOwnerActions: !isChat)
         if fresh { transcript.beginEpisode(at: clock()) }
     }
 
@@ -534,11 +565,11 @@ final class AgentSession {
         if submitFromSuggestionList() { return }
         // While a task runs, what the app does itself, an instant action or one of its own
         // commands, is not queued: it stays in the field until the task ends.
-        if isRunning, let candidate = instantActions.offered(for: draft) {
+        if matchesInstantActions, isRunning, let candidate = instantActions.offered(for: draft) {
             transcript.appendNotice("\(candidate.title) can be run when the task ends. Command-Return queues the text as a message instead.")
             return
         }
-        if let candidate = instantActions.take(for: draft) {
+        if matchesInstantActions, let candidate = instantActions.take(for: draft) {
             perform(candidate)
             return
         }
@@ -1139,6 +1170,7 @@ final class AgentSession {
             default: break
             }
             transcript.apply(entry)
+            if kind == .kept { unreadReplies.entryArrived(entry.item, windowIsAttended: windowIsAttended()) }
         case .textDelta(let text):
             streamingText += text
         case .toolCallStarted(let callID, _):

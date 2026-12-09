@@ -75,9 +75,11 @@ final class IncognitoWindowController {
         return AgentLoop(
             provider: provider, thread: InMemoryThreadStore(),
             tools: BuiltInTools.makeIncognito(applicationWorkspace: applicationWorkspace),
-            instructions: { instructions },
+            instructionsForEpisode: { _ in instructions },
             usageLog: usageLog,
-            episodeTimeout: { .infinity })
+            episodeTimeout: { .infinity },
+            // Its lines in the usage log are kept out of every agent's figures.
+            agentID: AgentDefinition.incognitoUsageID)
     }
 
     /// Asks the open window to close, as Close and Discard in its menu does: at once with no task running,

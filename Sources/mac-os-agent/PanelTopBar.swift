@@ -87,6 +87,14 @@ final class PanelPlacement {
 /// A label takes `.allowsHitTesting(false)`, so dragging it still moves the panel and a double
 /// click on it still resets the frame. A control does not.
 struct PanelTopBar: View {
+    /// What an agent's chat window shows in place of the app's title and the model: the
+    /// agent's name over its subtitle in the middle, and ⓘ at the right for its About window.
+    struct Chat {
+        var name: String
+        var subtitle: String
+        var showAbout: () -> Void
+    }
+
     /// What the incognito window's bar adds.
     struct Incognito {
         /// False while there is nothing to clear.
@@ -107,6 +115,8 @@ struct PanelTopBar: View {
     /// The model the window's next reply goes to: its agent's, or for the incognito window the
     /// default agent's.
     var modelID: String = OpenAIModel.defaultID
+    /// Set for an agent's chat window, with the named agents experiment on.
+    var chat: Chat?
     @Environment(PanelPlacement.self) private var placement: PanelPlacement?
 
     /// The title in the middle of the bar.
@@ -147,8 +157,42 @@ struct PanelTopBar: View {
         .background(PanelBarFill())
     }
 
-    /// "MacOS Agent", and in the incognito window the incognito label after it.
+    /// The name and the subtitle under it in a chat's bar, in the bar's height.
+    static let chatNameFont = Font.system(size: 11, weight: .semibold)
+    static let chatSubtitleFont = Font.system(size: 9)
+
+    /// "MacOS Agent", and in the incognito window the incognito label after it. In an agent's
+    /// chat, its name over its subtitle.
+    @ViewBuilder
     private var title: some View {
+        if let chat {
+            chatTitle(chat)
+        } else {
+            appTitle
+        }
+    }
+
+    private func chatTitle(_ chat: Chat) -> some View {
+        VStack(spacing: 0) {
+            Text(chat.name)
+                .font(Self.chatNameFont)
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .accessibilityAddTraits(.isHeader)
+            if !chat.subtitle.isEmpty {
+                Text(chat.subtitle)
+                    .font(Self.chatSubtitleFont)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var appTitle: some View {
         HStack(spacing: 6) {
             Text(verbatim: Self.appTitle)
                 .font(Self.titledFont)
@@ -177,7 +221,8 @@ struct PanelTopBar: View {
                         isEnabled: incognito.canClear,
                         action: incognito.clear)
                 }
-                modelName
+                // A chat names its agent instead. Its model is in the About window.
+                if chat == nil { modelName }
             }
         }
     }
@@ -203,9 +248,20 @@ struct PanelTopBar: View {
                     KeepOnTopMark(turnOff: placement.setKeepsOnTop.map { set in { set(false) } })
                 }
                 PanelMenuButton(placement: placement)
+                if let chat {
+                    TopBarButton(
+                        symbol: AboutButton.symbol, label: "About \(chat.name)",
+                        help: "What \(chat.name) is doing, its model, tools, and memory, and this chat in figures",
+                        action: chat.showAbout)
+                }
             }
         }
     }
+}
+
+/// ⓘ at the right end of an agent's chat bar, which opens the agent's About window.
+enum AboutButton {
+    static let symbol = "info.circle"
 }
 
 /// The close button at the left end of the bar. It shows only while the pointer is over the

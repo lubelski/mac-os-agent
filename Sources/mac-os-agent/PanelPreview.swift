@@ -85,6 +85,7 @@ enum PanelPreview {
         if let session = PanelWithBarsPreview.session(named: name) { return session }
         if let session = ImagePreview.session(named: name) { return session }
         if let session = MCPToolsPreview.session(named: name) { return session }
+        if let session = NamedAgentsPreview.session(named: name) { return session }
         switch name {
         case "empty":
             return AgentSession(previewEntries: [])
