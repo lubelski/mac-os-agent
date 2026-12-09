@@ -34,7 +34,7 @@ import Testing
 
     @Test func rowsFollowTheRoster() {
         #expect(AgentsPaneStack.rows(of: PaneStackPath(), agents: agents) == ["first", "bob"])
-        #expect(AgentsPaneStack.rows(of: PaneStackPath(["bob"]), agents: agents) == ["instructions", "memory"])
+        #expect(AgentsPaneStack.rows(of: PaneStackPath(["bob"]), agents: agents) == ["instructions", "bundles", "memory"])
         #expect(AgentsPaneStack.rows(of: PaneStackPath(["bob", "memory"]), agents: agents) == [])
     }
 
@@ -43,5 +43,28 @@ import Testing
         #expect(AgentsPaneStack.path(showing: ["bob", "instructions"], agents: agents) == PaneStackPath(["bob", "instructions"]))
         #expect(AgentsPaneStack.path(showing: ["delete", "first"], agents: agents) == PaneStackPath(["first"]))
         #expect(AgentsPaneStack.path(showing: ["memory"], agents: agents) == PaneStackPath())
+    }
+
+    private let catalog = [
+        ToolBundle(id: "app:files", title: "Files and Folders", kind: .app, symbolName: "folder", tools: [ToolBundle.Tool(name: "find_files")]),
+        ToolBundle(id: "mcp:linear", title: "Linear", kind: .mcpServer, symbolName: "server.rack", tools: [ToolBundle.Tool(name: "linear__a")]),
+    ]
+
+    /// An agent's bundles, and a bundle's tools over them, while the agent lists the bundle.
+    @Test func bundlesAndABundlesTools() {
+        var bob = agents[1]
+        let path = PaneStackPath(["bob", AgentsPaneStack.bundles, "mcp:linear"])
+        #expect(AgentsPaneStack.pane(at: 2, of: path, agents: [bob], catalog: catalog) == .bundles(bob))
+        #expect(AgentsPaneStack.pane(at: 3, of: path, agents: [bob], catalog: catalog) == .bundle(catalog[1], of: bob))
+        #expect(AgentsPane.bundles(bob).title == "Bob's Tool Bundles")
+        #expect(AgentsPaneStack.rows(of: path.prefix(2), agents: [bob], catalog: catalog) == ["app:files", "mcp:linear"])
+        // Removed, the bundle's pane closes and its row goes.
+        bob.bundles["mcp:linear"] = .removed
+        #expect(AgentsPaneStack.validPrefix(of: path, agents: [bob], catalog: catalog) == path.prefix(2))
+        #expect(AgentsPaneStack.rows(of: path.prefix(2), agents: [bob], catalog: catalog) == ["app:files"])
+        // Off, it stays.
+        bob.bundles["mcp:linear"] = .off
+        #expect(AgentsPaneStack.validPrefix(of: path, agents: [bob], catalog: catalog) == path)
+        #expect(AgentsPaneStack.path(showing: ["bob", "bundles", "mcp:linear"], agents: [bob], catalog: catalog) == path)
     }
 }

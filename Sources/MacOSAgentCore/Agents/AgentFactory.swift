@@ -22,6 +22,24 @@ public struct AgentParts: Sendable {
     public let promptCacheKey: String
     /// Nil when the thread could not be opened.
     public let loop: AgentLoop?
+    /// What it was built with that only a new build changes: its memory switches and bundles.
+    public let settings: AgentBuildSettings
+    /// The bundles there were in this run when it was built, for saying what it has.
+    public let bundleCatalog: [ToolBundle]
+}
+
+/// What an agent is built with that is read once, at the build: its memory, its shared
+/// memory, and its bundles, as they apply. A change to any of them builds the agent again.
+public struct AgentBuildSettings: Equatable, Sendable {
+    public var memory: Bool
+    public var sharedMemory: Bool
+    public var bundles: AgentToolBundles
+
+    public init(memory: Bool = true, sharedMemory: Bool = false, bundles: AgentToolBundles = AgentToolBundles()) {
+        self.memory = memory
+        self.sharedMemory = memory && sharedMemory
+        self.bundles = bundles
+    }
 }
 
 /// Builds one agent's parts from the parts every agent shares. The app makes one at launch,
@@ -63,10 +81,11 @@ public struct AgentFactory: Sendable {
     /// The memory every agent with shared memory on reads and adds to: one library for every
     /// agent, in the data folder.
     public var sharedMemory: MemoryLibrary
-    /// Whether an agent's bundles and shared memory apply, read each time an agent is built.
-    /// With the Named agents experiment off, every agent has every tool and no shared memory,
-    /// as before the experiment, whatever the roster records.
-    public var appliesAgentSettings: @Sendable () -> Bool
+    /// Whether an agent's bundles and shared memory apply: the Named agents experiment as it
+    /// was when the factory was made, at launch, as the rest of the experiment is read. With it
+    /// off, every agent has every tool and no shared memory, as before the experiment, whatever
+    /// the roster records.
+    public var appliesAgentSettings: Bool
 
     public init(
         providerAccess: OpenAIResponsesProvider.Access,
@@ -82,7 +101,7 @@ public struct AgentFactory: Sendable {
         additionalTools: [any AgentTool] = [],
         runScriptHelper: URL? = ScriptRunner.bundledHelper,
         urlSession: URLSession = .shared,
-        appliesAgentSettings: @escaping @Sendable () -> Bool = { Experiment.namedAgents.isOn() }
+        appliesAgentSettings: Bool = Experiment.namedAgents.isOn()
     ) {
         self.providerAccess = providerAccess
         self.installationID = installationID
@@ -115,15 +134,24 @@ public struct AgentFactory: Sendable {
     public func make(_ agent: AgentEntry, roster: AgentRoster, thread: ThreadStore? = nil) -> AgentParts {
         let id = agent.id
         let launchedModel = agent.model
-        let applies = appliesAgentSettings()
+        let settings = settings(for: agent)
         return make(
             agent.definition,
-            memory: agent.memory,
-            sharedMemory: applies && agent.usesSharedMemory,
-            bundles: applies ? agent.bundles : AgentToolBundles(),
+            memory: settings.memory,
+            sharedMemory: settings.sharedMemory,
+            bundles: settings.bundles,
             thread: thread,
             model: { roster.model(for: id, fallback: launchedModel) },
             reasoningEffort: { roster.thinking(for: id).rawValue })
+    }
+
+    /// What an agent's entry builds it with now. With the Named agents experiment off, its
+    /// bundles and shared memory do not apply.
+    public func settings(for agent: AgentEntry) -> AgentBuildSettings {
+        let applies = appliesAgentSettings
+        return AgentBuildSettings(
+            memory: agent.memory, sharedMemory: applies && agent.sharedMemory,
+            bundles: applies ? agent.bundles : AgentToolBundles())
     }
 
     /// Builds the agent's prompt, thread, tools, provider, and loop. Opens the thread, which
@@ -160,9 +188,10 @@ public struct AgentFactory: Sendable {
             }
         }
         // Built once, so the tool list stays the same for the whole run.
+        let catalog = bundleCatalog()
         let tools = tools(
             history: thread, memories: prompt.memories, sharedMemories: prompt.sharedMemories, taskLinks: taskLinks,
-            bundles: bundles)
+            bundles: bundles, catalog: catalog)
         let promptCacheKey = agent.promptCacheKey(installationID: installationID)
         var loop: AgentLoop?
         if let thread {
@@ -182,7 +211,8 @@ public struct AgentFactory: Sendable {
         }
         return AgentParts(
             definition: agent, folder: folder, prompt: prompt, thread: thread, threadError: threadError,
-            taskLinks: taskLinks, tools: tools, promptCacheKey: promptCacheKey, loop: loop)
+            taskLinks: taskLinks, tools: tools, promptCacheKey: promptCacheKey, loop: loop,
+            settings: AgentBuildSettings(memory: memory, sharedMemory: sharedMemory, bundles: bundles), bundleCatalog: catalog)
     }
 
     /// The agent's instructions, from its own instructions file and memory, with the shared
@@ -242,9 +272,9 @@ public struct AgentFactory: Sendable {
     /// memory tools.
     private func tools(
         history: ThreadStore?, memories: MemoryLibrary?, sharedMemories: MemoryLibrary? = nil, taskLinks: TaskLinkStore,
-        bundles: AgentToolBundles = AgentToolBundles()
+        bundles: AgentToolBundles = AgentToolBundles(), catalog: [ToolBundle]? = nil
     ) -> ToolRegistry {
-        let excluded = bundles.isEveryBundleOn ? [] : bundles.excludedToolNames(in: bundleCatalog())
+        let excluded = bundles.isEveryBundleOn ? [] : bundles.excludedToolNames(in: catalog ?? bundleCatalog())
         let builtIn = BuiltInTools.make(
             skills: skills, history: history, memories: memories, sharedMemories: sharedMemories,
             webSearch: searchWeb,

@@ -11,22 +11,25 @@ final class AgentAboutModel {
     let agentID: String
     @ObservationIgnored let session: AgentSession
     @ObservationIgnored let roster: AgentRoster
-    /// How many tools the agent has. Fixed for the run, as the tool list is.
-    let toolCount: Int
-    let hasMemory: Bool
+    /// The agent's bundles and tools, as "4 bundles · 20 tools", read from what it was last
+    /// built with.
+    @ObservationIgnored let tools: () -> String
+    /// "On", "On, with shared memory", or "Off", read the same way.
+    @ObservationIgnored let memory: () -> String
     /// Nil until read, and in a preview that gives them.
     private(set) var figures: AgentChatFigures?
     @ObservationIgnored private let readFigures: () async -> AgentChatFigures?
 
     init(
-        agentID: String, session: AgentSession, roster: AgentRoster, toolCount: Int, hasMemory: Bool,
+        agentID: String, session: AgentSession, roster: AgentRoster, tools: @escaping () -> String,
+        memory: @escaping () -> String,
         figures: AgentChatFigures? = nil, readFigures: @escaping () async -> AgentChatFigures? = { nil }
     ) {
         self.agentID = agentID
         self.session = session
         self.roster = roster
-        self.toolCount = toolCount
-        self.hasMemory = hasMemory
+        self.tools = tools
+        self.memory = memory
         self.figures = figures
         self.readFigures = readFigures
     }
@@ -36,13 +39,19 @@ final class AgentAboutModel {
         let thread = runtime.thread
         let id = runtime.definition.id
         self.init(
-            agentID: id, session: runtime.session, roster: roster, toolCount: runtime.tools.tools.count,
-            hasMemory: runtime.prompt.memories != nil,
+            agentID: id, session: runtime.session, roster: roster,
+            tools: { [weak runtime] in runtime?.bundlesText ?? "" },
+            memory: { [weak runtime] in runtime.map { Self.memoryText($0.parts.settings) } ?? "" },
             readFigures: {
                 let entries = await thread?.entries ?? []
                 let usage = await Task.detached { usageLog?.records() ?? [] }.value
                 return AgentChatFigures(entries: entries, usage: usage, agentID: id)
             })
+    }
+
+    /// The memory line for what an agent was built with.
+    static func memoryText(_ settings: AgentBuildSettings) -> String {
+        settings.sharedMemory ? "On, with shared memory" : settings.memory ? "On" : "Off"
     }
 
     var entry: AgentEntry? { roster.agent(agentID) }
@@ -94,10 +103,10 @@ struct AgentAboutView: View {
                 LabeledContent("Thinking", value: model.entry.map { $0.thinking.rawValue.capitalized } ?? "None")
             }
             Section("Tools") {
-                LabeledContent("Tools", value: model.toolCount == 1 ? "1 tool" : "\(model.toolCount) tools")
+                LabeledContent("Tool bundles", value: model.tools())
             }
             Section("Memory") {
-                LabeledContent("Memory", value: model.hasMemory ? "On" : "Off")
+                LabeledContent("Memory", value: model.memory())
             }
             Section("This chat") {
                 LabeledContent("Messages", value: model.figures.map { "\($0.messages)" } ?? "…")

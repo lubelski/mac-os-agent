@@ -177,7 +177,7 @@ private func context() -> ToolRunContext {
             onDemandGroups: [SettingsToolGroup.make(access: .summariesOnly)],
             additionalTools: mcp,
             runScriptHelper: nil,
-            appliesAgentSettings: { applies })
+            appliesAgentSettings: applies)
     }
 
     private func names(_ parts: AgentParts) -> [String] { parts.tools.tools.map(\.definition.name) }
@@ -263,7 +263,7 @@ private func context() -> ToolRunContext {
         AgentFactory(
             providerAccess: .gateway(URL(string: "http://127.0.0.1:9")!), installationID: UUID(), dataFolder: data,
             skills: SkillLibrary(folder: data.appending(path: "skills"), settingsFile: data.appending(path: "skill-settings.json")),
-            usageLog: nil, runScriptHelper: nil, appliesAgentSettings: { true })
+            usageLog: nil, runScriptHelper: nil, appliesAgentSettings: true)
     }
 
     @Test func anAgentWithSharedMemorySeesBothBlocksLabelled() throws {

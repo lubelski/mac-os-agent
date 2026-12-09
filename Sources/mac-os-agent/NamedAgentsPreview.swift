@@ -120,7 +120,7 @@ enum NamedAgentsPreview {
         case "about-bob":
             return AgentAboutModel(
                 agentID: bob.id, session: bobWorking(), roster: .inMemory([mac, bob], defaultAgentID: mac.id),
-                toolCount: 27, hasMemory: true,
+                tools: { "4 bundles · 20 tools" }, memory: { "On, with shared memory" },
                 figures: AgentChatFigures(messages: 312, tokens: 1_240_000, requests: 410))
         default:
             return nil

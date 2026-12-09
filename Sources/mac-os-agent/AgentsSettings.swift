@@ -4,7 +4,8 @@ import Observation
 import SwiftUI
 
 // Settings, Agents, with the "Named agents" experiment on: the agents in a list, each one's
-// pane over it, and that agent's instructions and memory over its pane. The section's levels
+// pane over it, and that agent's instructions, tool bundles, and memory over its pane, with a
+// bundle's tools over its bundles. The section's levels
 // are in the window's one pane stack, as Tools' and History's are. See `AgentsPaneStack` for
 // what each depth shows and `SettingsOneStackView` for how the window asks for them.
 
@@ -13,8 +14,9 @@ import SwiftUI
 @MainActor
 @Observable
 final class AgentsSettingsModel {
-    /// Where the pane stack is: `[agent]` or `[agent, instructions or memory]`. Kept here so the
-    /// stack and its scroll places last while the window is open.
+    /// Where the pane stack is: `[agent]`, `[agent, instructions, bundles, or memory]`, or
+    /// `[agent, bundles, bundle]`. Kept here so the stack and its scroll places last while the
+    /// window is open.
     let stack = PaneStackState()
     /// The agent whose name field takes focus when its pane shows: one just added.
     var focusesNameOf: String?
@@ -23,6 +25,9 @@ final class AgentsSettingsModel {
     /// Shows the sheet that asks before deleting, and calls the closure on Delete. Set by the
     /// window, which the sheet goes on.
     @ObservationIgnored var confirmDeletion: ((AgentDeletion, @escaping () -> Void) -> Void)?
+    /// Shows the sheet that lists the bundles an agent does not have. Set by the window, which
+    /// the sheet goes on.
+    @ObservationIgnored var presentAddBundle: ((String) -> Void)?
     /// Each agent's instructions editor and memory, made the first time its pane asks, by the
     /// agent's id and memory switch, so a change of switch gets the prompt it runs on.
     @ObservationIgnored private var instructionModels: [String: InstructionsSettingsModel] = [:]
@@ -35,17 +40,19 @@ final class AgentsSettingsModel {
 
     var roster: AgentRoster { control.roster }
     var agents: [AgentEntry] { roster.agents }
+    /// The bundles there are in this run.
+    var catalog: [ToolBundle] { control.bundleCatalog }
 
-    /// A path that names an agent that is gone, such as one just deleted, falls back to the
-    /// part that is still there.
+    /// A path that names an agent or a bundle that is gone, such as one just deleted or
+    /// removed, falls back to the part that is still there.
     func fallBack() {
-        let valid = AgentsPaneStack.validPrefix(of: stack.path, agents: agents)
+        let valid = AgentsPaneStack.validPrefix(of: stack.path, agents: agents, catalog: catalog)
         if valid != stack.path { stack.path = valid }
     }
 
-    /// Opens an agent's pane, and its instructions or memory, from a preview's words.
+    /// Opens an agent's pane, and what is under it, from a preview's words.
     func showInStack(_ words: [String]) {
-        stack.path = AgentsPaneStack.path(showing: words, agents: agents)
+        stack.path = AgentsPaneStack.path(showing: words, agents: agents, catalog: catalog)
     }
 
     // MARK: - Changes
@@ -78,9 +85,50 @@ final class AgentsSettingsModel {
         control.setMemory(on, for: id)
     }
 
+    func setSharedMemory(_ on: Bool, for id: String) {
+        control.setSharedMemory(on, for: id)
+    }
+
+    // MARK: - Bundles
+
+    /// Turns a bundle on, every tool in it, or off. It stays in the agent's list either way.
+    func setBundle(_ on: Bool, _ bundle: ToolBundle, for id: String) {
+        control.setBundle(on ? .on : .off, bundle.id, for: id)
+    }
+
+    /// Keeps or drops one tool of a bundle: some but not all narrows it, all is on, none is off.
+    func setTool(_ name: String, kept: Bool, in bundle: ToolBundle, for id: String) {
+        guard let agent = roster.agent(id) else { return }
+        let setting = agent.bundles[bundle.id]
+        var names = Set(bundle.tools.map(\.name).filter { setting.includes($0) })
+        if kept { names.insert(name) } else { names.remove(name) }
+        var bundles = agent.bundles
+        bundles.keep(names, of: bundle)
+        control.setBundle(bundles[bundle.id], bundle.id, for: id)
+    }
+
+    /// Takes a bundle out of the agent's list. Add Bundle… brings it back.
+    func removeBundle(_ bundle: ToolBundle, for id: String) {
+        if stack.path.entry(at: 3) == bundle.id { stack.path = stack.path.prefix(2) }
+        control.setBundle(.removed, bundle.id, for: id)
+    }
+
+    /// Puts a bundle back in the agent's list, on.
+    func addBundle(_ bundle: ToolBundle, for id: String) {
+        control.setBundle(.on, bundle.id, for: id)
+    }
+
+    /// The bundles the agent does not have, for Add Bundle….
+    func bundlesToAdd(for agent: AgentEntry) -> [ToolBundle] {
+        catalog.filter { !agent.bundles[$0.id].isListed }
+    }
+
     // MARK: - An agent's instructions and memory
 
-    private func key(_ agent: AgentEntry) -> String { "\(agent.id)|\(agent.memory)" }
+    /// By what the agent's prompt is built from, so a change gets the prompt it runs on.
+    private func key(_ agent: AgentEntry) -> String {
+        "\(agent.id)|\(agent.memory)|\(agent.sharedMemory)|\(agent.bundles.hashValue)"
+    }
 
     func instructions(for agent: AgentEntry) -> InstructionsSettingsModel? {
         if let model = instructionModels[key(agent)] { return model }
@@ -120,35 +168,39 @@ final class AgentsSettingsModel {
     }
 }
 
-/// Settings, Agents, as levels of the window's pane stack: the agents, an agent's pane, and its
-/// instructions or memory. Asked with its first level at depth 0, as `ToolsStackPanes` is.
+/// Settings, Agents, as levels of the window's pane stack: the agents, an agent's pane, its
+/// instructions, bundles, or memory, and a bundle's tools. Asked with its first level at depth
+/// 0, as `ToolsStackPanes` is.
 @MainActor
 struct AgentsStackPanes {
     /// How much of the list shows beside an agent's pane: the agents' names.
     static let listStripWidth: CGFloat = 200
-    /// How much of an agent's pane shows beside its instructions or memory.
+    /// How much of an agent's pane shows beside its instructions, bundles, or memory.
     static let agentStripWidth: CGFloat = 170
+    /// How much of the bundles shows beside a bundle's tools: the start of their names.
+    static let bundlesStripWidth: CGFloat = 170
 
     let model: AgentsSettingsModel
 
     func stripWidth(_ strip: PaneStrip) -> CGFloat {
         switch strip.depth {
         case 0: strip.isNearest ? Self.listStripWidth : PaneStackLayout.collapsedWidth
-        default: Self.agentStripWidth
+        case 1: strip.isNearest ? Self.agentStripWidth : PaneStackLayout.collapsedWidth
+        default: Self.bundlesStripWidth
         }
     }
 
     func title(_ level: PaneLevel) -> String {
-        AgentsPaneStack.pane(at: level.depth, of: level.path, agents: model.agents)?.title ?? ""
+        AgentsPaneStack.pane(at: level.depth, of: level.path, agents: model.agents, catalog: model.catalog)?.title ?? ""
     }
 
     func rows(_ path: PaneStackPath) -> [String] {
-        AgentsPaneStack.rows(of: path, agents: model.agents)
+        AgentsPaneStack.rows(of: path, agents: model.agents, catalog: model.catalog)
     }
 
     @ViewBuilder
     func pane(_ level: PaneLevel) -> some View {
-        switch AgentsPaneStack.pane(at: level.depth, of: level.path, agents: model.agents) {
+        switch AgentsPaneStack.pane(at: level.depth, of: level.path, agents: model.agents, catalog: model.catalog) {
         case .agents:
             AgentListPane(model: model)
         case .agent(let agent):
@@ -161,6 +213,11 @@ struct AgentsStackPanes {
                     InstructionsSettingsView(model: instructions)
                 }
             }
+        case .bundles(let agent):
+            AgentBundlesPane(agentID: agent.id, model: model)
+        case .bundle(let bundle, let agent):
+            AgentBundlePane(agentID: agent.id, bundle: bundle, model: model)
+                .id(bundle.id)
         case .memory(let agent):
             AgentDrillPane(agent: agent, title: "Memory") {
                 if let memory = model.memory(for: agent) {
@@ -320,6 +377,9 @@ struct AgentPane: View {
                 PaneStackLink(id: AgentsPaneStack.instructions) {
                     AgentDrillRow(title: "Instructions", value: model.instructionsSummary(for: agent))
                 }
+                PaneStackLink(id: AgentsPaneStack.bundles) {
+                    AgentDrillRow(title: "Tool Bundles", value: agent.bundles.describe(in: model.catalog))
+                }
             }
             Section("Memory") {
                 Toggle(isOn: Binding(
@@ -329,6 +389,15 @@ struct AgentPane: View {
                     Text("Memory")
                     Text("Remembers things between conversations")
                 }
+                // Shared memory needs the agent's own, so with memory off it is off and greyed.
+                Toggle(isOn: Binding(
+                    get: { agent.usesSharedMemory },
+                    set: { model.setSharedMemory($0, for: agentID) }
+                )) {
+                    Text("Shared memory")
+                    Text("Reads and adds to the memory every agent can see")
+                }
+                .disabled(!agent.memory)
                 PaneStackLink(id: AgentsPaneStack.memory) {
                     AgentDrillRow(title: "Memory", value: agent.memory ? "" : "Not used while off")
                 }
@@ -429,5 +498,249 @@ enum AgentDeletionAlert {
         let delete = alert.addButton(withTitle: "Delete")
         delete.hasDestructiveAction = true
         return alert
+    }
+}
+
+/// An agent's tool bundles: the ones it has, each with a switch and a › into its tools, and
+/// Add Bundle… for the rest. A bundle switched off stays in the list.
+struct AgentBundlesPane: View {
+    let agentID: String
+    let model: AgentsSettingsModel
+
+    var body: some View {
+        if let agent = model.roster.agent(agentID) {
+            let listed = agent.bundles.listed(in: model.catalog)
+            VStack(alignment: .leading, spacing: 0) {
+                PaneTitle(
+                    scope: agent.name,
+                    title: Text("\(agent.name)'s Tool Bundles").font(.headline),
+                    subtitle: agent.bundles.describe(in: model.catalog))
+                Divider().opacity(0.6)
+                PaneScrollView {
+                    VStack(alignment: .leading, spacing: 0) {
+                        if listed.isEmpty {
+                            Text("\(agent.name) has no tool bundles. It still reads its chat history, loads skills, and sets links.")
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, AgentBundleRow.inset)
+                                .padding(.vertical, 12)
+                        }
+                        ForEach(listed) { bundle in
+                            AgentBundleRow(
+                                bundle: bundle, setting: agent.bundles[bundle.id],
+                                isOn: Binding(
+                                    get: { agent.bundles[bundle.id].isOn },
+                                    set: { model.setBundle($0, bundle, for: agentID) }))
+                            .contextMenu {
+                                Button("Remove Bundle") { model.removeBundle(bundle, for: agentID) }
+                            }
+                            if bundle.id != listed.last?.id {
+                                PaneRowDivider(leading: AgentBundleRow.textStart)
+                            }
+                        }
+                        Button("Add Bundle…") { model.presentAddBundle?(agentID) }
+                            .disabled(model.bundlesToAdd(for: agent).isEmpty)
+                            .padding(.horizontal, AgentBundleRow.inset)
+                            .padding(.vertical, 14)
+                    }
+                    .padding(.vertical, 6)
+                }
+            }
+        }
+    }
+}
+
+/// One bundle in an agent's list: its symbol, its name over what it is and how many of its
+/// tools the agent has, a switch, and a › into its tools.
+struct AgentBundleRow: View {
+    static let inset: CGFloat = 16
+    static let symbolWidth: CGFloat = 22
+    static let spacing: CGFloat = 12
+    static var textStart: CGFloat { inset + symbolWidth + spacing }
+
+    let bundle: ToolBundle
+    let setting: AgentBundleSetting
+    @Binding var isOn: Bool
+
+    var body: some View {
+        HStack(spacing: 10) {
+            PaneStackLink(id: bundle.id) {
+                HStack(spacing: Self.spacing) {
+                    Image(systemName: bundle.symbolName)
+                        .foregroundStyle(.secondary)
+                        .frame(width: Self.symbolWidth)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(bundle.title).fontWeight(.semibold).lineLimit(1)
+                        Text(bundle.detail(setting))
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 8)
+                }
+                .padding(.leading, Self.inset)
+                .padding(.vertical, 10)
+            }
+            .accessibilityHint(Text("Shows the bundle's tools"))
+            Toggle(bundle.title, isOn: $isOn)
+                .toggleStyle(.switch)
+                .labelsHidden()
+                .controlSize(.small)
+            PaneChevron()
+                .padding(.trailing, 16)
+        }
+    }
+}
+
+/// One bundle's tools, each with a tick. Ticking some but not all narrows the bundle to them.
+struct AgentBundlePane: View {
+    let agentID: String
+    let bundle: ToolBundle
+    let model: AgentsSettingsModel
+
+    var body: some View {
+        if let agent = model.roster.agent(agentID) {
+            let setting = agent.bundles[bundle.id]
+            StackPane(
+                scope: "\(agent.name)'s Tool Bundles",
+                title: Text(bundle.title).font(.headline),
+                subtitle: bundle.detail(setting)
+            ) {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(bundle.tools) { tool in
+                        Toggle(isOn: Binding(
+                            get: { setting.includes(tool.name) },
+                            set: { model.setTool(tool.name, kept: $0, in: bundle, for: agentID) }
+                        )) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(tool.title).font(.body.monospaced()).lineLimit(1)
+                                if !tool.summary.isEmpty {
+                                    Text(tool.summary)
+                                        .font(.callout)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                }
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .toggleStyle(TrailingCheckboxStyle())
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, 8)
+                        if tool.id != bundle.tools.last?.id {
+                            PaneRowDivider(leading: 20)
+                        }
+                    }
+                    HStack {
+                        Spacer()
+                        Button("Remove Bundle") { model.removeBundle(bundle, for: agentID) }
+                    }
+                    .padding(20)
+                }
+                .padding(.vertical, 6)
+            }
+        }
+    }
+}
+
+/// A checkbox at the trailing end of its row, after the label, as a list of ticks reads.
+struct TrailingCheckboxStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 12) {
+            configuration.label
+            Toggle("", isOn: configuration.$isOn)
+                .toggleStyle(.checkbox)
+                .labelsHidden()
+        }
+        .contentShape(.rect)
+        .onTapGesture { configuration.isOn.toggle() }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isToggle)
+    }
+}
+
+/// The sheet that lists the bundles an agent does not have, grouped by where they come from,
+/// with a search field and Add for each.
+struct AddBundleSheet: View {
+    let agentID: String
+    let model: AgentsSettingsModel
+    var done: () -> Void
+    @State private var search = ""
+
+    static let size = CGSize(width: 460, height: 560)
+
+    var body: some View {
+        let agent = model.roster.agent(agentID)
+        let missing = agent.map { model.bundlesToAdd(for: $0) } ?? []
+        let query = search.trimmingCharacters(in: .whitespaces)
+        let shown = query.isEmpty ? missing : missing.filter {
+            $0.title.localizedCaseInsensitiveContains(query) || $0.tools.contains { $0.title.localizedCaseInsensitiveContains(query) }
+        }
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Add a Bundle to \(agent?.name ?? "the Agent")").font(.headline)
+            TextField("Search bundles", text: $search, prompt: Text("Search bundles"))
+                .textFieldStyle(.roundedBorder)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    if missing.isEmpty {
+                        Text("\(agent?.name ?? "The agent") has every bundle.")
+                            .foregroundStyle(.secondary)
+                            .padding(.vertical, 8)
+                    } else if shown.isEmpty {
+                        Text("No bundle matches.")
+                            .foregroundStyle(.secondary)
+                            .padding(.vertical, 8)
+                    }
+                    group("Built into the app", shown.filter { $0.kind == .app })
+                    group("MCP servers", shown.filter { $0.kind == .mcpServer })
+                }
+            }
+            HStack {
+                Spacer()
+                Button("Done", action: done)
+                    .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(20)
+        .frame(width: Self.size.width, height: Self.size.height)
+    }
+
+    @ViewBuilder
+    private func group(_ caption: String, _ bundles: [ToolBundle]) -> some View {
+        if !bundles.isEmpty {
+            Text(caption)
+                .font(.caption.weight(.medium))
+                .foregroundStyle(.secondary)
+                .padding(.top, 10)
+                .padding(.bottom, 4)
+                .accessibilityAddTraits(.isHeader)
+            ForEach(bundles) { bundle in
+                HStack(spacing: 12) {
+                    Image(systemName: bundle.symbolName)
+                        .foregroundStyle(.secondary)
+                        .frame(width: 22)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(bundle.title).fontWeight(.semibold).lineLimit(1)
+                        Text(bundle.detail(.on)).font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                    Spacer(minLength: 8)
+                    Button("Add") { model.addBundle(bundle, for: agentID) }
+                }
+                .padding(.vertical, 6)
+                if bundle.id != bundles.last?.id { Divider().opacity(0.5).padding(.leading, 34) }
+            }
+        }
+    }
+}
+
+/// The Add Bundle sheet's window, which goes on the Settings window.
+@MainActor
+enum AddBundleSheetWindow {
+    static func make(agentID: String, model: AgentsSettingsModel, done: @escaping () -> Void) -> NSWindow {
+        let hosting = NSHostingController(rootView: AddBundleSheet(agentID: agentID, model: model, done: done))
+        let window = NSWindow(contentViewController: hosting)
+        window.styleMask = [.titled]
+        window.setContentSize(AddBundleSheet.size)
+        return window
     }
 }
