@@ -72,6 +72,29 @@ private func temporaryFolder() -> URL {
         #expect(folder.taskLinksFile == own.appending(path: "task-links.json"))
     }
 
+    /// The first agent's own files sit beside the shared ones, so each is listed. Nothing shared
+    /// is among them.
+    @Test func theFirstAgentOwnsItsFilesAtTheTopButNotTheSharedOnes() {
+        let data = URL(filePath: "/tmp/mac-os-agent-data", directoryHint: .isDirectory)
+        let folder = AgentFolder(.first, dataFolder: data)
+        #expect(folder.isDataFolder)
+        #expect(folder.ownedItems.map(\.lastPathComponent) == [
+            "thread.jsonl", "history-index.sqlite", "history-index.sqlite-journal", "history-index.sqlite-wal",
+            "history-index.sqlite-shm", "instructions.md", "memory", "task-links.json",
+        ])
+        #expect(folder.ownedItems.allSatisfy { $0.deletingLastPathComponent().standardizedFileURL == data.standardizedFileURL })
+        for shared in ["agents.json", "images", "skills", "quick-actions", "usage.jsonl", "mcp-servers.json", "installation-id", "agents"] {
+            #expect(!folder.ownedItems.map(\.lastPathComponent).contains(shared))
+        }
+    }
+
+    @Test func anyOtherAgentOwnsItsWholeFolder() {
+        let data = URL(filePath: "/tmp/mac-os-agent-data", directoryHint: .isDirectory)
+        let folder = AgentFolder(agentID: "helper", dataFolder: data)
+        #expect(!folder.isDataFolder)
+        #expect(folder.ownedItems == [data.appending(path: "agents/helper", directoryHint: .isDirectory)])
+    }
+
     /// The paths the rest of the app reads for "the thread" and the like are the first agent's.
     @Test func theAppsOwnPathsAreTheFirstAgents() {
         let first = AgentFolder.first
@@ -167,6 +190,37 @@ private func temporaryFolder() -> URL {
         #expect(firstImages.folder == data.appending(path: "images", directoryHint: .isDirectory))
     }
 
+    /// An agent with memory off has no memory library, so no memory block in its instructions
+    /// and no memory tools. Its other tools keep their order.
+    @Test func anAgentWithMemoryOffHasNoMemory() throws {
+        defer { try? FileManager.default.removeItem(at: data) }
+        let roster = AgentRoster.inMemory([AgentEntry(id: "helper", name: "Helper", subtitle: "", model: "gpt-test", memory: false)])
+        let parts = factory().make(try #require(roster.agent("helper")), roster: roster)
+        #expect(parts.prompt.memories == nil)
+        let names = parts.tools.tools.map(\.definition.name)
+        #expect(!names.contains(ReadMemoryTool.name))
+        #expect(!names.contains(ChangeMemoryTool.name))
+        #expect(names == BuiltInTools.names(webSearch: false, taskLinks: true, onDemand: true, memory: false) + [RunScriptTool.name])
+        #expect(parts.loop?.tools.map(\.definition.name) == names)
+        #expect(!parts.prompt.current(episodeID: UUID()).contains(MemoryBlock.opening))
+        // Memory on, for the same agent, has both.
+        roster.setMemory(true, for: "helper")
+        let on = factory().make(try #require(roster.agent("helper")), roster: roster)
+        #expect(on.prompt.memories != nil)
+        #expect(on.tools.tools.map(\.definition.name).contains(ReadMemoryTool.name))
+    }
+
+    /// Built again over the thread it already has, an agent keeps writing through one store.
+    @Test func anAgentBuiltAgainKeepsItsThread() throws {
+        defer { try? FileManager.default.removeItem(at: data) }
+        let roster = AgentRoster.inMemory([AgentEntry(.first, model: "gpt-test")])
+        let entry = try #require(roster.agent("first"))
+        let parts = factory().make(entry, roster: roster)
+        let again = factory().make(entry, roster: roster, thread: parts.thread)
+        #expect(again.thread === parts.thread)
+        #expect(again.loop?.thread as? ThreadStore === parts.thread)
+    }
+
     @Test func aThreadThatCannotBeOpenedLeavesTheAgentWithoutALoop() throws {
         defer { try? FileManager.default.removeItem(at: data) }
         // A folder where the thread file should be cannot be read as a thread.
@@ -218,5 +272,70 @@ private func temporaryFolder() -> URL {
         #expect(sent.allSatisfy { $0["prompt_cache_key"]?.stringValue == "mac-os-agent-\(installation.uuidString.lowercased())" })
         // Each line of the usage log names the agent.
         #expect(usageLog.records().map(\.agent) == ["first", "first"])
+    }
+}
+
+/// Deleting an agent moves its own files to the Trash as one folder named for it, and leaves
+/// everything shared. A stand-in Trash is a folder.
+@Suite struct AgentFolderTrashTests {
+    let data = temporaryFolder()
+    var trashFolder: URL { data.deletingLastPathComponent().appending(path: data.lastPathComponent + "-trash", directoryHint: .isDirectory) }
+
+    private func trash(_ item: URL) throws {
+        try FileManager.default.createDirectory(at: trashFolder, withIntermediateDirectories: true)
+        try FileManager.default.moveItem(at: item, to: trashFolder.appending(path: item.lastPathComponent))
+    }
+
+    private func write(_ file: URL) throws {
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("x".utf8).write(to: file)
+    }
+
+    private func names(_ folder: URL) throws -> Set<String> {
+        Set(try FileManager.default.contentsOfDirectory(atPath: folder.path))
+    }
+
+    @Test func theFirstAgentsOwnFilesGoTogetherAndTheSharedOnesStay() throws {
+        defer {
+            try? FileManager.default.removeItem(at: data)
+            try? FileManager.default.removeItem(at: trashFolder)
+        }
+        let first = AgentFolder(.first, dataFolder: data)
+        for file in [first.threadFile, first.historyIndexFile, first.instructionsFile, first.taskLinksFile,
+                     first.memoryFolder.appending(path: "core.md"),
+                     data.appending(path: "agents.json"), data.appending(path: "skills/rename/SKILL.md"),
+                     data.appending(path: "images/abc.png"), data.appending(path: "usage.jsonl"),
+                     data.appending(path: "agents/bob/thread.jsonl")] {
+            try write(file)
+        }
+        let moved = try first.moveToTrash(agentName: "Mac", trash: trash)
+        #expect(moved?.lastPathComponent == "Mac (deleted agent)")
+        #expect(try names(data) == ["agents.json", "skills", "images", "usage.jsonl", "agents"])
+        let trashed = trashFolder.appending(path: "Mac (deleted agent)", directoryHint: .isDirectory)
+        #expect(try names(trashed) == ["thread.jsonl", "history-index.sqlite", "instructions.md", "task-links.json", "memory"])
+        #expect(FileManager.default.fileExists(atPath: trashed.appending(path: "memory/core.md").path))
+    }
+
+    @Test func anotherAgentsFolderGoesWhole() throws {
+        defer {
+            try? FileManager.default.removeItem(at: data)
+            try? FileManager.default.removeItem(at: trashFolder)
+        }
+        let bob = AgentFolder(agentID: "bob", dataFolder: data)
+        try write(bob.threadFile)
+        try write(bob.memoryFolder.appending(path: "core.md"))
+        try write(AgentFolder(agentID: "jane", dataFolder: data).threadFile)
+        try write(AgentFolder.init(.first, dataFolder: data).threadFile)
+        try bob.moveToTrash(agentName: "Bob/Files: and folders", trash: trash)
+        #expect(try names(data.appending(path: "agents")) == ["jane"])
+        #expect(FileManager.default.fileExists(atPath: data.appending(path: "thread.jsonl").path))
+        let trashed = trashFolder.appending(path: "Bob-Files- and folders (deleted agent)", directoryHint: .isDirectory)
+        #expect(try names(trashed) == ["thread.jsonl", "memory"])
+    }
+
+    @Test func anAgentWithNoFilesMovesNothing() throws {
+        defer { try? FileManager.default.removeItem(at: data) }
+        let bob = AgentFolder(agentID: "bob", dataFolder: data)
+        #expect(try bob.moveToTrash(agentName: "Bob", trash: { _ in Issue.record("Nothing should be trashed") }) == nil)
     }
 }

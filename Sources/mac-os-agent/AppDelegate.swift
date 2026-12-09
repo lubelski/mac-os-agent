@@ -12,8 +12,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var account: ModelAccount!
     /// The agents, with each one's model and thinking, and which is the default.
     private var roster: AgentRoster!
-    /// Every agent while the app runs, in the roster's order, each built once at launch.
-    private var runtimes: [AgentRuntime] = []
+    /// The agents while the app runs: a runtime per roster entry, built at launch and kept in
+    /// step as Settings adds and deletes agents.
+    private var agents: AgentsController!
+    /// Every agent while the app runs, in the roster's order.
+    private var runtimes: [AgentRuntime] { agents?.runtimes ?? [] }
     /// The runtime the main panel and the launcher show: the default agent's. Nil only when
     /// the roster has no agents.
     private var mainRuntime: AgentRuntime?
@@ -43,9 +46,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let localModels = LocalModelList()
     /// Created at launch, so it checks on its own schedule. In a build with no feed it does nothing.
     private var updater: AppUpdater!
-    /// Journal a change made to an agent's memory folder outside the app, such as in an
-    /// editor. One per agent with memory.
-    private var memoryWatchers: [FolderWatcher] = []
     /// The MCP servers for this run, started in the background after launch.
     private var mcp: MCPServerPool?
 
@@ -109,9 +109,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             toolSources: sharedTools.sourceTitles,
             instantActions: .live(summaries: sharedTools.summaries),
             skillCommands: SkillCommandsModel(library: factory.skills))
-        runtimes = roster.agents.map {
-            AgentRuntime($0, factory: factory, roster: roster, account: account, problems: problems, mcpSettings: mcp.settings, shared: shared)
+        let agents = AgentsController(roster: roster, factory: factory, problems: problems) { [problems] agent in
+            AgentRuntime(agent, factory: factory, roster: roster, account: account, problems: problems, mcpSettings: mcp.settings, shared: shared)
         }
+        self.agents = agents
         let mainRuntime = runtimes.first { $0.definition.id == roster.defaultAgent?.id } ?? runtimes.first
         self.mainRuntime = mainRuntime
         // The default agent's model, for what follows it: the menu, Settings, and the incognito
@@ -123,7 +124,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             session.mcpSettings = mcp.settings
             session.use(shared)
             session.currentModel = defaultModel
-            session.noAgentMessage = "There is no agent to send this to. With no agents, the panel opens apps and runs quick actions only."
+            session.noAgentMessage = AgentsController.noAgentsMessage
             return session
         }()
         self.mainSession = mainSession
@@ -147,10 +148,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 ImageInput.isSupported(modelID: session?.modelID ?? launchedModel, localCapabilities: localModels.capabilities)
             }
         }
-        for session in runtimes.map(\.session) + (mainRuntime == nil ? [mainSession] : []) {
+        // Each session, and each one Settings adds later, is wired the same way.
+        let wire = { [weak self] (session: AgentSession) in
             session.imageInputSupported = imageInputSupported(session)
             session.onStatusChange = { [weak self] in self?.updateStatusIcon() }
             session.openIncognito = { [weak self] in self?.incognito.open() }
+        }
+        for session in runtimes.map(\.session) + (mainRuntime == nil ? [mainSession] : []) {
+            wire(session)
         }
         namedAgents = Experiment.namedAgents.isOn()
         if namedAgents {
@@ -167,9 +172,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // A change made while the app was not running, or while it runs, is journaled as made
         // outside the app, so the history has no holes.
         for runtime in runtimes {
-            guard let memories = runtime.prompt.memories else { continue }
-            memories.reconcile()
-            memoryWatchers.append(FolderWatcher(folder: memories.folder) { memories.reconcile() })
+            runtime.watchMemory()
+        }
+        // An agent added or deleted in Settings applies now, with no relaunch.
+        agents.didAdd = { [weak self] runtime in
+            wire(runtime.session)
+            runtime.watchMemory()
+            // Its chat window, before its session starts, as at launch.
+            self?.chats?.add(runtime)
+            Task { await runtime.session.start() }
+            self?.followDefaultChat()
+            self?.updateStatusIcon()
+        }
+        agents.willRemove = { [weak self] runtime in self?.chats?.remove(agentID: runtime.definition.id) }
+        agents.didRemove = { [weak self] in
+            self?.followDefaultChat()
+            self?.updateStatusIcon()
+        }
+        // A chat's title bar follows a rename in Settings, and the menu bar icon the default.
+        agents.namesChanged = { [weak self] in
+            guard let self, chats != nil else { return }
+            for runtime in runtimes {
+                guard let entry = roster.agent(runtime.definition.id) else { continue }
+                runtime.session.chatTitle = AgentSession.ChatTitle(name: entry.name, subtitle: entry.subtitle)
+            }
+            followDefaultChat()
         }
 
         incognito = IncognitoWindowController(makeSession: {
@@ -241,7 +268,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         settings = SettingsWindowController(
             account: account, roster: roster, prompt: mainPrompt, usageLog: usageLog,
-            tools: mainRuntime?.tools ?? sharedTools, history: mainRuntime?.thread, problems: problems,
+            tools: mainRuntime?.tools ?? sharedTools, history: mainRuntime?.thread,
+            historySource: { [weak agents] in agents?.defaultThread }, agents: agents, problems: problems,
             signInStatus: { await authenticator?.status() },
             secretStorage: secretStorage.status,
             summonTrigger: summonTrigger, mcp: mcp, webSearch: webSearch, updater: updater)
@@ -270,6 +298,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             NSApp.activate()
             alert.runModal()
         }
+    }
+
+    /// With chat windows, the default agent's stands in for the panel, so it follows the
+    /// default as Settings adds, deletes, or picks agents. With no agents there is none.
+    private func followDefaultChat() {
+        guard let chats else { return }
+        panel = roster.defaultAgent.flatMap { chats.panel(for: $0.id) }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -320,7 +355,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// The launcher's Ask the Agent: the default agent's chat with named agents on, and the
     /// main panel otherwise.
     private func askFromLauncher(_ text: String) {
-        if namedAgents, let id = mainRuntime?.definition.id, send(text, toAgent: id) { return }
+        if namedAgents, let id = roster.defaultAgent?.id, send(text, toAgent: id) { return }
         mainSession.sendFromLauncher(text)
     }
 
@@ -409,7 +444,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         for runtime in runtimes where runtime.session.isRunning {
             // With one agent the item reads as it always has. With more, it names the agent.
             let stop = item(
-                runtimes.count == 1 ? "Stop the Current Task" : "Stop \(runtime.definition.name)'s Task",
+                runtimes.count == 1 ? "Stop the Current Task" : "Stop \(roster.agent(runtime.definition.id)?.name ?? runtime.definition.name)'s Task",
                 #selector(stopTask(_:)))
             stop.representedObject = runtime.definition.id
             menu.addItem(stop)
@@ -537,7 +572,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func showThread() {
-        let file = (mainRuntime?.folder ?? AgentFolder.first).threadFile
+        let file = (agents.defaultRuntime?.folder ?? AgentFolder.first).threadFile
         if FileManager.default.fileExists(atPath: file.path) {
             NSWorkspace.shared.activateFileViewerSelecting([file])
         } else {

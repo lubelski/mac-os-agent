@@ -544,6 +544,17 @@ final class AgentSession {
         onStatusChange?()
     }
 
+    /// Puts a kept session on another loop, as when its agent is built again after its memory
+    /// switch changed, or on none once its agent is deleted. Only while no task runs. The rows
+    /// stay: the thread they were drawn from is the same, or gone with the agent. Returns false,
+    /// changing nothing, while a task runs.
+    @discardableResult
+    func replaceLoop(_ loop: AgentLoop?) -> Bool {
+        guard kind == .kept, !isRunning else { return false }
+        self.loop = loop
+        return true
+    }
+
     private func startConversation() {
         guard let makeLoop else { return }
         loop = makeLoop()

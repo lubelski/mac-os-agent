@@ -183,8 +183,11 @@ public enum BuiltInTools {
     /// The names in order for a run, with `search_web` after the memory tools when Brave Search
     /// was chosen at launch, `set_links` after it when the run has it, as the main panel's does,
     /// and `find_tools` and `use_tool` last when the run has tools in groups.
-    public static func names(webSearch: Bool, taskLinks: Bool = false, onDemand: Bool = false) -> [String] {
-        (webSearch ? names + [SearchWebTool.name] : names) + (taskLinks ? [SetLinksTool.name] : [])
+    ///
+    /// An agent with memory off has no memory tools, so the list is without the last two names.
+    public static func names(webSearch: Bool, taskLinks: Bool = false, onDemand: Bool = false, memory: Bool = true) -> [String] {
+        let builtIn = memory ? names : names.filter { ![ReadMemoryTool.name, ChangeMemoryTool.name].contains($0) }
+        return (webSearch ? builtIn + [SearchWebTool.name] : builtIn) + (taskLinks ? [SetLinksTool.name] : [])
             + (onDemand ? [FindToolsTool.name, UseToolTool.name] : [])
     }
 
@@ -196,7 +199,8 @@ public enum BuiltInTools {
     ///   - themes: The panel's themes, which the appearance tools read and write.
     ///   - themePreferences: Where the active theme is kept.
     ///   - actions: The quick actions, which the quick action tools read and write.
-    ///   - memories: The memory folder, which the memory tools read and write.
+    ///   - memories: The memory folder, which the memory tools read and write. Nil for an
+    ///     agent with memory off, which has no memory tools.
     ///   - webSearch: `search_web`, when Settings, General had Brave Search chosen at launch.
     ///     It goes at the very end, after the memory tools, so every tool before it keeps its
     ///     place. It is not a step a quick action can take.
@@ -216,7 +220,7 @@ public enum BuiltInTools {
         themes: ThemeLibrary = ThemeLibrary(),
         themePreferences: ThemePreferences = ThemePreferences(),
         actions: QuickActionLibrary = QuickActionLibrary(),
-        memories: MemoryLibrary = MemoryLibrary(),
+        memories: MemoryLibrary? = MemoryLibrary(),
         webSearch: SearchWebTool? = nil,
         taskLinks: SetLinksTool? = nil,
         onDemandGroups: [OnDemandToolGroup] = []
@@ -250,15 +254,17 @@ public enum BuiltInTools {
         tools += [
             ReadQuickActionsTool(library: actions),
             ChangeQuickActionTool(library: actions, tools: { stepTools }),
-            ReadMemoryTool(library: memories),
-            ChangeMemoryTool(library: memories),
         ]
+        if let memories {
+            tools += [ReadMemoryTool(library: memories), ChangeMemoryTool(library: memories)]
+        }
         if let webSearch { tools.append(webSearch) }
         if let taskLinks { tools.append(taskLinks) }
         if !onDemandGroups.isEmpty {
             tools += [FindToolsTool(groups: onDemandGroups), UseToolTool(groups: onDemandGroups)]
         }
-        assert(tools.map(\.definition.name) == names(webSearch: webSearch != nil, taskLinks: taskLinks != nil, onDemand: !onDemandGroups.isEmpty))
+        assert(tools.map(\.definition.name) == names(
+            webSearch: webSearch != nil, taskLinks: taskLinks != nil, onDemand: !onDemandGroups.isEmpty, memory: memories != nil))
         return tools
     }
 

@@ -39,9 +39,13 @@ enum PreviewRender {
     /// `screenBottom`, the bottom of the screen's visible area on screen, draws a band below
     /// that line, where the Dock or the screen's edge is, so the image shows how close the
     /// windows come to it.
+    ///
+    /// `fillsAlongside` draws each window alongside on its own background, a rounded rectangle
+    /// with a hairline edge, for one whose background is glass that draws nothing offscreen,
+    /// such as a sheet.
     static func render(
         _ window: NSWindow, after delay: Duration = .milliseconds(900), screenBottom: CGFloat? = nil,
-        alongside: @escaping @MainActor () -> [NSWindow] = { [] }
+        fillsAlongside: Bool = false, alongside: @escaping @MainActor () -> [NSWindow] = { [] }
     ) {
         guard let target else { return }
         Task { @MainActor in
@@ -54,7 +58,7 @@ enum PreviewRender {
             }
             let bounds = view.bounds
             let others = alongside().compactMap { other in
-                other.contentView.flatMap(cache).map { (frame: other.frame, image: $0) }
+                other.contentView.flatMap(cache).map { (window: other, frame: other.frame, image: $0) }
             }
             var union = others.reduce(window.frame) { $0.union($1.frame) }
             if let screenBottom {
@@ -87,8 +91,18 @@ enum PreviewRender {
             }
             image(content, size: bounds.size).draw(in: rect)
             NSGraphicsContext.restoreGraphicsState()
-            // The windows alongside draw their own fill and corners.
+            // The windows alongside draw their own fill and corners, unless asked to have one.
             for other in others {
+                if fillsAlongside {
+                    let shape = NSBezierPath(roundedRect: place(other.frame), xRadius: 20, yRadius: 20)
+                    other.window.effectiveAppearance.performAsCurrentDrawingAppearance {
+                        NSColor.windowBackgroundColor.setFill()
+                        shape.fill()
+                        NSColor.separatorColor.setStroke()
+                        shape.lineWidth = 1
+                        shape.stroke()
+                    }
+                }
                 image(other.image, size: other.frame.size).draw(in: place(other.frame))
             }
             if let screenBottom {
