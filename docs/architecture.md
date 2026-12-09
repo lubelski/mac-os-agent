@@ -7,7 +7,7 @@ Every other part either feeds one of those two, shows what they did, or keeps wh
 
 [VISION.md](../VISION.md) names three kinds of request. The first is the instant path. The second and third are both the agent loop, with tools or without.
 
-![The parts of mac-os-agent: the app shell builds the panel, the incognito window, and Settings. A session per conversation window sends Return to the instant path or the agent loop. The loop uses the prompt, the model provider, and the tools. Everything reads and changes what the agent keeps on disk.](architecture/parts.svg)
+![The parts of mac-os-agent: the app shell holds the sign-in, builds each agent's parts, and builds the panel, the incognito window, and Settings. A session per conversation window sends Return to the instant path or the agent loop. The loop uses the prompt, the model provider, and the tools. Everything reads and changes what the agent keeps on disk.](architecture/parts.svg)
 
 ## What a change is judged against
 
@@ -26,19 +26,21 @@ A change should be resisted when it makes the instant path wait, changes the sta
 
 | Part | What it owns | Where | What it does not know |
 |---|---|---|---|
-| **App shell** | Launch, the menu bar icon, the summon shortcut, updates. It builds every other part once and passes each what it needs. | `main.swift`, `AppDelegate.swift`, `SummonTriggerController.swift`, `AppUpdater.swift` | How any part works inside. |
+| **App shell** | Launch, the menu bar icon, the summon shortcut, updates. It builds every other part once and passes each what it needs. It keeps a list of agent runtimes, one per agent, and goes over all of them for what is app-wide: the status icon, the Stop items, and what a relaunch into an update would cut off. Today the list holds the first agent, and the panel shows its session. | `main.swift`, `AppDelegate.swift`, `SummonTriggerController.swift`, `AppUpdater.swift` | How any part works inside. |
 | **Panel** | The text field, the conversation, the tool call inspector, and where the window sits. On trial behind an experiment, the launcher on the summon shortcut: a bar with stacked panels that opens apps, acts on them, and hands a request to the panel's session. | `SummonPanel.swift`, `SummonView.swift`, `InputField.swift`, the `Panel*` and `*View` files, the `Launcher*` files, and `Launcher/` in the core library for the launcher's rules and its seam to running apps | The model, the tools, and the files. It draws a session. |
 | **Incognito window** | A second panel over a conversation held in memory. | `IncognitoWindow.swift` | Nothing the main panel keeps. It gets its own loop, its own store, and three tools. |
-| **Session** | One conversation window's state: what Return does, the running task, the go-ahead card, the queue. | `AgentSession.swift` | How a reply is produced. It calls the loop and listens to its events. |
+| **Session** | One conversation window's state: what Return does, the running task, the go-ahead card, the queue. One per agent, and one for the incognito window. | `AgentSession.swift` | How a reply is produced. It calls the loop and listens to its events. The sign-in, which it reads from the account. |
 | **Instant path** | Matching the draft to an app or a quick action, and ranking by what the owner picked before. | `InstantActions/`, `Applications/ApplicationMatcher.swift`, `InstantActionsModel.swift` | The model. |
 | **Agent loop** | One instruction from start to finish, every write to the thread, and keeping a message's images before the line that points to them. | `AgentLoop.swift`, `ThreadStore.swift`, `Episodes.swift`, `Images/ImageStorage.swift` | Any provider's API, any tool's purpose, and the window. |
 | **Prompt** | The instructions at the head of a request, and the skills: the owner's, in the skills folder, and the ones that are part of the app. | `AgentInstructions.swift`, `Skills.swift`, `AppSkills.swift`, `Memory/MemoryBlock.swift` | The conversation. |
-| **Model provider** | Turning a request into one provider's API call and its stream back into events. Sign-in. | `ModelProvider.swift`, `OpenAI/`, `Ollama/` | Tools' behavior and the thread's storage. |
+| **Model provider** | Turning a request into one provider's API call and its stream back into events. The ChatGPT sign-in's exchanges with OpenAI. | `ModelProvider.swift`, `OpenAI/`, `Ollama/` | Tools' behavior and the thread's storage. |
 | **Tools** | Everything the agent can do, each as one `AgentTool`. | `AgentTool.swift`, `ToolRegistry.swift`, and a folder per family: `Applications/`, `System/`, `PersonalData/`, `Memory/`, `Themes/`, `QuickActions/`, `WebSearch/`, `ToolGroups/`, `MCP/`, `Scripts/` | The window and the model. |
 | **Settings window** | Showing and changing what the agent keeps and how this run is set up. | `SettingsWindow.swift`, `SettingsOneStack.swift`, the `*Settings.swift` files | Nothing of its own. It uses the same library types the tools use. |
+| **Agent** | One agent: its definition (a stable id, a name, a subtitle), its folder of its own files, and the factory that builds its prompt, thread, tools, provider, and loop from that folder and the parts every agent shares. In the app target, a runtime pairs those parts with the agent's session. | `Agents/` (`AgentDefinition`, `AgentFolder`, `AgentFactory`), and `AgentRuntime.swift` in the app target | The windows, and every other agent. |
+| **Account** | The sign-in, whether this Mac keeps a registration, the account's model list, and what the model pickers offer. One for the app: every session, Settings, and the menu bar menu read it, so a sign-in reaches them all at once. | `ModelAccount.swift` | The agents and the windows. It opens the browser and shows an alert through closures the app sets. |
 | **What the agent keeps** | The thread, attached images, memory, skills, quick actions, themes, MCP files, the usage log, preferences, secrets. | `AgentPaths.swift`, `SecretStorage.swift`, `Images/`, each library type | Who is reading it. |
 
-Paths under **Where** are in `Sources/mac-os-agent/` for the first four rows and the Settings window, and in `Sources/MacOSAgentCore/` for the rest. `InstantActionsModel.swift` is the instant path's one file in the app target. The Settings window borrows one set of views from the panel: History shows a command with the tool call inspector's facts, input, and output (`ToolInspectorView.swift`), read from the thread by `HistoryPanes`.
+Paths under **Where** are in `Sources/mac-os-agent/` for the first four rows and the Settings window, and in `Sources/MacOSAgentCore/` for the rest, except `AgentRuntime.swift`. `InstantActionsModel.swift` is the instant path's one file in the app target. The Settings window borrows one set of views from the panel: History shows a command with the tool call inspector's facts, input, and output (`ToolInspectorView.swift`), read from the thread by `HistoryPanes`.
 
 ### Four ways a capability reaches the agent
 
@@ -67,7 +69,7 @@ Rule 2 above is the one that shapes the most code, so here is when each thing is
 
 | When | What | Why then |
 |---|---|---|
-| Once, at launch | The tool list: built-in tools, `set_links`, `find_tools` and `use_tool` with the settings group, MCP tools from their cache, `run_script`. Which web search is on. | A change would move every byte after it in the request. |
+| Once, at launch | Each agent's tool list, the same list for every agent over that agent's own thread, memory, and task links: built-in tools, `set_links`, `find_tools` and `use_tool` with the settings group, MCP tools from their cache, `run_script`. Which web search is on. | A change would move every byte after it in the request. |
 | Once per episode | The memory block at the end of the instructions. | The agent changes memory while it works. The block it started with has to hold for the episode. |
 | Once per message | The editable instructions and the list of skills, including the skills that are part of the app, whose lines are fixed in the build. | An edit should apply soon, and never in the middle of a turn. |
 | Once per image, per episode | An attached image's bytes, made once when it was attached, read from its file the first time a request carries it. | The same image has to be the same bytes in every request of its episode. |
@@ -79,7 +81,7 @@ A new feature that changes the tool list or the instructions is read at launch. 
 
 | Kept in | What | Rule |
 |---|---|---|
-| The data folder, `~/Library/Application Support/mac-os-agent/` | The thread and its search index, the images attached to messages (`images/`, one file each, named by the hash of its bytes), memory and its journal, skills, quick actions, themes, the MCP files, the usage log, task links, the edited instructions. | Plain files. The thread and the journal are only ever added to. The thread points to an image's file and never holds its bytes. `--data-folder` points a run at another folder. |
+| The data folder, `~/Library/Application Support/mac-os-agent/` | Each agent's own files, which `AgentFolder` names: the thread and its search index, memory and its journal, task links, the edited instructions. The first agent's are at the top of the folder, where they always were, and any other agent's are in `agents/<id>/`. Shared by every agent: the images attached to messages (`images/`, one file each, named by the hash of its bytes), skills, quick actions, themes, the MCP files, the usage log. | Plain files. The thread and the journal are only ever added to. The thread points to an image's file and never holds its bytes. `--data-folder` points a run at another folder. |
 | Preferences | The model, the summon shortcut, behaviors, experiments, web search, the active theme, the message layout, the episode timeout. | Small choices with no content in them. |
 | Secrets | The sign-in and API keys. | The Keychain in a release build, `secrets.json` in the data folder otherwise. See `SecretStorage`. Never in the preferences and never logged. |
 | Memory only | An incognito conversation and its images, the access token, the message queue, the problem log. | Gone when the window closes or the app quits. |
@@ -96,6 +98,7 @@ This section is the point of the exercise. Each item is something the picture ab
 6. **Incognito is a second set of parts and also a flag.** The loop, store, tools, and instructions are separate objects, which is the clean half. The session and the views also branch on `isIncognito` in 6 files.
 7. **The loop knows two things that are not the loop.** `runQuickAction` and `logAppOpening` are extensions on `AgentLoop`, in `QuickActions/` and `InstantActions/`. They are there because the loop is the only thing allowed to write to the thread and run a tool. That suggests a smaller part inside the loop, "write to the thread and run a tool," which the loop and the instant path would both use.
 8. **Preview code lives beside the code it previews.** `PanelPreview.swift` and four more preview files are in the app target, and `main.swift` spends most of its length on preview arguments.
+9. **Some app-wide parts still hang off the first agent.** The app keeps a list of agents, but the launcher sends to the first agent's session, Settings shows the first agent's instructions, memory, tools, and history, Debugging reads the first agent's thread file, and the incognito window takes the first agent's edited instructions. The instant actions, which are the app's, are made per session, so each agent would watch the quick actions folder on its own. Each is right while there is one agent, and each needs a decision when there are more.
 
 ## Keeping this true
 

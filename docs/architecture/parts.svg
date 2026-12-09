@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 820" width="1120" height="820" font-family="-apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif" role="img" aria-labelledby="title desc">
   <title id="title">The parts of mac-os-agent and how they connect</title>
-  <desc id="desc">The app shell builds three windows: the panel, the incognito window, and Settings. On trial behind an experiment, the panel part also has the launcher, which hands requests to the panel's session. Each conversation window has a session. The session sends Return to the instant path or to the agent loop. The loop uses the prompt, the model provider, and the tools. Tools, the prompt, and Settings read and change what the agent keeps on disk.</desc>
+  <desc id="desc">The app shell holds the sign-in and builds each agent&#8217;s parts, a list of one today, and three windows: the panel, over the first agent, the incognito window, and Settings. On trial behind an experiment, the panel part also has the launcher, which hands requests to the panel's session. Each conversation window has a session. The session sends Return to the instant path or to the agent loop. The loop uses the prompt, the model provider, and the tools. Tools, the prompt, and Settings read and change what the agent keeps on disk.</desc>
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
       <path d="M0 0 L10 5 L0 10 z" fill="#57606a"/>
@@ -25,7 +25,7 @@
   <!-- Row 1: app shell -->
   <rect class="app box" x="40" y="24" width="1040" height="64" rx="8"/>
   <text class="t" x="56" y="50">App shell</text>
-  <text class="s" x="56" y="72">Launch, the menu bar icon, the summon shortcut, and updates. It builds every part below once, at launch, and hands each part what it needs.</text>
+  <text class="s" x="56" y="72">Launch, the menu bar icon, the summon shortcut, the sign-in, and updates. It builds every part once at launch, and an agent&#8217;s parts once per agent.</text>
 
   <path class="line" d="M205 88 V118" marker-end="url(#arrow)"/>
   <path class="line" d="M560 88 V118" marker-end="url(#arrow)"/>
@@ -35,7 +35,7 @@
   <rect class="app box" x="40" y="120" width="330" height="84" rx="8"/>
   <text class="t" x="56" y="146">Panel</text>
   <text class="s" x="56" y="168">The text field and the conversation, on the</text>
-  <text class="s" x="56" y="185">one kept thread. On trial: the launcher.</text>
+  <text class="s" x="56" y="185">first agent&#8217;s kept thread. On trial: the launcher.</text>
 
   <rect class="app box" x="395" y="120" width="330" height="84" rx="8"/>
   <text class="t" x="411" y="146">Incognito window</text>
@@ -131,7 +131,7 @@
   <text class="t" x="56" y="700">What the agent keeps</text>
   <rect class="chip" x="56" y="712" width="560" height="42" rx="6"/>
   <text class="s" x="68" y="730" font-weight="600">Data folder</text>
-  <text class="s" x="68" y="746">The thread, memory, skills, quick actions, themes, MCP server files, the usage log.</text>
+  <text class="s" x="68" y="746">Each agent&#8217;s thread and memory. Skills, quick actions, themes, MCP files, the usage log.</text>
   <rect class="chip" x="628" y="712" width="226" height="42" rx="6"/>
   <text class="s" x="640" y="730" font-weight="600">Preferences</text>
   <text class="s" x="640" y="746">Settings, behaviors, experiments.</text>
