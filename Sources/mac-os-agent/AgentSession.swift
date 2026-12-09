@@ -71,8 +71,17 @@ final class AgentSession {
     /// A line in the row of attached images: why an image was not attached, or that the
     /// model cannot read images. It goes when the images change.
     private(set) var attachmentNotice: String?
+    /// The model the next reply goes to, read from the agent's roster entry. Set by the app.
+    /// Unset, as in previews and tests, it reads the `model` preference the app kept before
+    /// agents.
+    @ObservationIgnored var currentModel: (() -> String)?
+    /// The model the next reply goes to. The top bar shows it.
+    var modelID: String { currentModel?() ?? ModelSetting.current(preferences) }
+    /// Said when a message is sent with no agent to take it, as when the roster is empty. Nil
+    /// says nothing, as before agents.
+    @ObservationIgnored var noAgentMessage: String?
     /// Whether the model the next reply goes to reads images: true, false, or nil when it is not
-    /// known. Set by the app from the model setting and what Ollama says. See `ImageInput`.
+    /// known. Set by the app from the agent's model and what Ollama says. See `ImageInput`.
     @ObservationIgnored var imageInputSupported: () -> Bool? = { true }
     /// For previews: draws the attached images' remove controls as if the pointer were over them.
     @ObservationIgnored var previewRevealsAttachmentControls = false
@@ -840,7 +849,7 @@ final class AgentSession {
         guard !isRunning else { return false }
         // A model known not to read images is not sent them. The text and images stay.
         if !images.isEmpty, imageInputSupported() == false {
-            attachmentNotice = ImageInput.unsupportedMessage(modelID: ModelSetting.current(preferences))
+            attachmentNotice = ImageInput.unsupportedMessage(modelID: modelID)
             return false
         }
         // A known command is the app's to handle. It is never sent or written down.
@@ -864,7 +873,10 @@ final class AgentSession {
         case nil:
             break
         }
-        guard let loop else { return false }
+        guard let loop else {
+            if let noAgentMessage { transcript.appendError(noAgentMessage) }
+            return false
+        }
         guard signInState == .signedIn else {
             transcript.appendError("Sign in with ChatGPT first, from the mac-os-agent menu in the menu bar.")
             return false

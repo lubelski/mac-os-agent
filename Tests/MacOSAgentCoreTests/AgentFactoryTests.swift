@@ -97,7 +97,6 @@ private func temporaryFolder() -> URL {
         AgentFactory(
             providerAccess: .gateway(URL(string: "http://127.0.0.1:9")!),
             installationID: installation,
-            model: { "gpt-test" },
             dataFolder: data,
             skills: SkillLibrary(folder: data.appending(path: "skills"), settingsFile: data.appending(path: "skill-settings.json")),
             usageLog: nil,
@@ -112,7 +111,7 @@ private func temporaryFolder() -> URL {
 
     @Test func theFirstAgentRunsOnTheFilesAtTheTopOfTheDataFolder() async throws {
         defer { try? FileManager.default.removeItem(at: data) }
-        let parts = factory().make(.first)
+        let parts = factory().make(.first, model: { "gpt-test" })
         #expect(parts.threadError == nil)
         let thread = try #require(parts.thread)
         #expect(thread.fileURL == data.appending(path: "thread.jsonl"))
@@ -129,7 +128,7 @@ private func temporaryFolder() -> URL {
     @Test func setLinksWritesToTheStoreTheRowReads() throws {
         defer { try? FileManager.default.removeItem(at: data) }
         for agent in [AgentDefinition.first, AgentDefinition(id: "helper", name: "Helper", subtitle: "")] {
-            let parts = factory().make(agent)
+            let parts = factory().make(agent, model: { "gpt-test" })
             let tool = try #require(Self.setLinks(parts))
             #expect(tool.store.fileURL == parts.taskLinks.fileURL)
             #expect(parts.taskLinks.fileURL == parts.folder.taskLinksFile)
@@ -140,7 +139,7 @@ private func temporaryFolder() -> URL {
     /// every request is unchanged.
     @Test func theToolListIsTheSameAsBeforeAgents() throws {
         defer { try? FileManager.default.removeItem(at: data) }
-        let parts = factory().make(.first)
+        let parts = factory().make(.first, model: { "gpt-test" })
         #expect(parts.tools.tools.map(\.definition.name)
             == BuiltInTools.names + [SetLinksTool.name, FindToolsTool.name, UseToolTool.name, RunScriptTool.name])
         #expect(parts.prompt.taskLinks)
@@ -150,8 +149,8 @@ private func temporaryFolder() -> URL {
     @Test func anotherAgentKeepsItsOwnFilesAndSharesTheRest() throws {
         defer { try? FileManager.default.removeItem(at: data) }
         let factory = factory()
-        let first = factory.make(.first)
-        let helper = factory.make(AgentDefinition(id: "helper", name: "Helper", subtitle: "Helps"))
+        let first = factory.make(.first, model: { "gpt-test" })
+        let helper = factory.make(AgentDefinition(id: "helper", name: "Helper", subtitle: "Helps"), model: { "gpt-test" })
         let own = data.appending(path: "agents/helper", directoryHint: .isDirectory)
         #expect(helper.folder.folder == own)
         #expect(helper.thread?.fileURL == own.appending(path: "thread.jsonl"))
@@ -172,11 +171,52 @@ private func temporaryFolder() -> URL {
         defer { try? FileManager.default.removeItem(at: data) }
         // A folder where the thread file should be cannot be read as a thread.
         try FileManager.default.createDirectory(at: data.appending(path: "thread.jsonl"), withIntermediateDirectories: true)
-        let parts = factory().make(.first)
+        let parts = factory().make(.first, model: { "gpt-test" })
         #expect(parts.thread == nil)
         #expect(parts.loop == nil)
         #expect(parts.threadError != nil)
         // The tools are still built, so Settings can show them.
         #expect(!parts.tools.tools.isEmpty)
+    }
+}
+
+/// An agent's provider, built by the factory, reads its model and thinking from the roster at
+/// each request, against a stand-in for the Responses API.
+@Suite struct AgentProviderReadsTheRosterTests {
+    let data = temporaryFolder()
+
+    @Test func eachRequestSendsTheAgentsModelAndThinkingAsTheyAreNow() async throws {
+        defer { try? FileManager.default.removeItem(at: data) }
+        let server = StubResponsesServer(replies: [[.message("One.")], [.message("Two.")]], minimumTokens: 1_000_000)
+        let installation = UUID()
+        let usageLog = UsageLog(fileURL: data.appending(path: "usage.jsonl"))
+        let factory = AgentFactory(
+            providerAccess: .gateway(URL(string: "http://127.0.0.1:47811")!),
+            installationID: installation,
+            dataFolder: data,
+            skills: SkillLibrary(folder: data.appending(path: "skills"), settingsFile: data.appending(path: "skill-settings.json")),
+            usageLog: usageLog,
+            images: ImageFolder(folder: data.appending(path: "images", directoryHint: .isDirectory)),
+            runScriptHelper: nil,
+            urlSession: server.session())
+        let roster = AgentRoster.inMemory([AgentEntry(.first, model: "gpt-6-luna")])
+        let agent = try #require(roster.defaultAgent)
+        let loop = try #require(factory.make(agent, roster: roster).loop)
+
+        try await loop.run("hello", skill: nil, now: Date(), onEvent: { _ in }, confirm: { _ in true })
+        roster.setModel("gpt-6.2-sol", for: "first")
+        roster.setThinking(.high, for: "first")
+        try await loop.run("again", skill: nil, now: Date(), onEvent: { _ in }, confirm: { _ in true })
+
+        let sent = server.received.map(\.body)
+        #expect(sent.count == 2)
+        #expect(sent[0]["model"]?.stringValue == "gpt-6-luna")
+        #expect(sent[0]["reasoning"]?["effort"]?.stringValue == "low")
+        #expect(sent[1]["model"]?.stringValue == "gpt-6.2-sol")
+        #expect(sent[1]["reasoning"]?["effort"]?.stringValue == "high")
+        // The first agent keeps the key it had before agents.
+        #expect(sent.allSatisfy { $0["prompt_cache_key"]?.stringValue == "mac-os-agent-\(installation.uuidString.lowercased())" })
+        // Each line of the usage log names the agent.
+        #expect(usageLog.records().map(\.agent) == ["first", "first"])
     }
 }

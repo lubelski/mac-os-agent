@@ -10,9 +10,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let statusMenu = NSMenu()
     /// The app's sign-in, which every session reads.
     private var account: ModelAccount!
-    /// Every agent while the app runs, in order, each built once at launch. Today the list
-    /// holds one, the first agent, whose session the main panel shows.
+    /// The agents, with each one's model and thinking, and which is the default.
+    private var roster: AgentRoster!
+    /// Every agent while the app runs, in the roster's order, each built once at launch.
     private var runtimes: [AgentRuntime] = []
+    /// The runtime the main panel and the launcher show: the default agent's. Nil only when
+    /// the roster has no agents.
+    private var mainRuntime: AgentRuntime?
+    /// The session the main panel and the launcher show: the main runtime's, or with no agents
+    /// one with no loop, which still opens apps and runs quick actions, and says why a message
+    /// goes nowhere.
+    private var mainSession: AgentSession!
     private var panel: SummonPanel!
     private var incognito: IncognitoWindowController!
     private var summonTrigger: SummonTriggerController!
@@ -34,10 +42,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var memoryWatchers: [FolderWatcher] = []
     /// The MCP servers for this run, started in the background after launch.
     private var mcp: MCPServerPool?
-
-    /// The first agent's runtime. The main panel, the launcher, Settings, and the incognito
-    /// window's instructions are its.
-    private var firstAgent: AgentRuntime { runtimes[0] }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Before anything reads the quick actions folder, which used to be `actions/`.
@@ -77,6 +81,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 mcp: mcp,
                 toolsInThisRun: Dictionary(mcpTools.compactMap { ($0 as? MCPTool).map { ($0.server, 1) } }, uniquingKeysWith: +))),
         ]
+        // Made from the `model` preference on the first launch with agents, and read after that.
+        let roster = AgentRoster.load(legacyModel: ModelSetting.current(), problems: problems)
+        self.roster = roster
         // What every agent shares. Each agent's own thread, instructions, memory, and task links
         // come from its folder. Attached images are kept in the one images folder. The incognito
         // window's loop keeps them in memory, its default.
@@ -89,29 +96,57 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             hostedWebSearch: webSearch.launched.usesHostedSearch,
             onDemandGroups: onDemandGroups,
             additionalTools: mcpTools)
-        runtimes = [AgentDefinition.first].map {
-            AgentRuntime($0, factory: factory, account: account, problems: problems, mcpSettings: mcp.settings)
+        // One copy for every agent's session. The instant actions watch the quick actions
+        // folder and the skill commands the skills folder, so each watcher runs once.
+        let sharedTools = factory.sharedTools()
+        let shared = AgentSession.Shared(
+            toolSources: sharedTools.sourceTitles,
+            instantActions: .live(summaries: sharedTools.summaries),
+            skillCommands: SkillCommandsModel(library: factory.skills))
+        runtimes = roster.agents.map {
+            AgentRuntime($0, factory: factory, roster: roster, account: account, problems: problems, mcpSettings: mcp.settings, shared: shared)
         }
+        let mainRuntime = runtimes.first { $0.definition.id == roster.defaultAgent?.id } ?? runtimes.first
+        self.mainRuntime = mainRuntime
+        // The default agent's model, for what follows it: the menu, Settings, and the incognito
+        // window. With no agents, the model the app last ran on.
+        let launchedModel = roster.defaultAgent?.model ?? ModelSetting.current()
+        let defaultModel: @Sendable () -> String = { roster.defaultAgent?.model ?? launchedModel }
+        let mainSession = mainRuntime?.session ?? {
+            let session = AgentSession(loop: nil, account: account, problems: problems)
+            session.mcpSettings = mcp.settings
+            session.use(shared)
+            session.currentModel = defaultModel
+            session.noAgentMessage = "There is no agent to send this to. With no agents, the panel opens apps and runs quick actions only."
+            return session
+        }()
+        self.mainSession = mainSession
+        // The instructions and tools Settings shows, and the incognito window's instructions:
+        // the main agent's, or with no agents the first agent's files, with no thread.
+        let mainPrompt = mainRuntime?.prompt ?? factory.prompt(for: .first)
         // The incognito window has a provider of its own with its own cache key, so its
-        // requests, with their own instructions and tools, are a separate cached prefix.
+        // requests, with their own instructions and tools, are a separate cached prefix. It
+        // runs on the default agent's model.
         let incognitoProvider = OpenAIResponsesProvider(
             access: providerAccess,
-            model: { ModelSetting.current() },
+            model: defaultModel,
             promptCacheKey: "mac-os-agent-incognito-\(installationID.uuidString.lowercased())")
-        let makeIncognitoLoop = { [prompt = firstAgent.prompt, usageLog = self.usageLog] in
-            IncognitoWindowController.makeLoop(provider: incognitoProvider, prompt: prompt, usageLog: usageLog)
+        let makeIncognitoLoop = { [usageLog = self.usageLog] in
+            IncognitoWindowController.makeLoop(provider: incognitoProvider, prompt: mainPrompt, usageLog: usageLog)
         }
 
-        // Read at each send: the model setting, and what Ollama last said about a local model.
-        let imageInputSupported: () -> Bool? = { [localModels] in
-            ImageInput.isSupported(modelID: ModelSetting.current(), localCapabilities: localModels.capabilities)
+        // Read at each send: the session's model, and what Ollama last said about a local model.
+        let imageInputSupported: (AgentSession) -> () -> Bool? = { [localModels] session in
+            { [weak session] in
+                ImageInput.isSupported(modelID: session?.modelID ?? launchedModel, localCapabilities: localModels.capabilities)
+            }
         }
-        for runtime in runtimes {
-            runtime.session.imageInputSupported = imageInputSupported
-            runtime.session.onStatusChange = { [weak self] in self?.updateStatusIcon() }
-            runtime.session.openIncognito = { [weak self] in self?.incognito.open() }
+        for session in runtimes.map(\.session) + (mainRuntime == nil ? [mainSession] : []) {
+            session.imageInputSupported = imageInputSupported(session)
+            session.onStatusChange = { [weak self] in self?.updateStatusIcon() }
+            session.openIncognito = { [weak self] in self?.incognito.open() }
         }
-        panel = SummonPanel(session: firstAgent.session)
+        panel = SummonPanel(session: mainSession)
         // A change made while the app was not running, or while it runs, is journaled as made
         // outside the app, so the history has no holes.
         for runtime in runtimes {
@@ -120,13 +155,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             memoryWatchers.append(FolderWatcher(folder: memories.folder) { memories.reconcile() })
         }
 
-        incognito = IncognitoWindowController(makeSession: { [weak self] in
+        incognito = IncognitoWindowController(makeSession: {
             let incognito = AgentSession(incognito: makeIncognitoLoop, account: account)
-            if let main = self?.firstAgent.session {
-                incognito.toolSources = main.toolSources
-                incognito.instantActions = main.instantActions.incognitoCopy()
-            }
-            incognito.imageInputSupported = imageInputSupported
+            incognito.toolSources = shared.toolSources
+            incognito.instantActions = shared.instantActions.incognitoCopy()
+            incognito.currentModel = defaultModel
+            incognito.imageInputSupported = imageInputSupported(incognito)
             return incognito
         })
         incognito.mainPanelFrame = { [weak self] in self?.panel.placedFrame }
@@ -185,8 +219,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 check: { [weak self] in self?.checkForUpdates() })
         }
         settings = SettingsWindowController(
-            account: account, prompt: firstAgent.prompt, usageLog: usageLog, tools: firstAgent.tools,
-            history: firstAgent.thread, problems: problems,
+            account: account, roster: roster, prompt: mainPrompt, usageLog: usageLog,
+            tools: mainRuntime?.tools ?? sharedTools, history: mainRuntime?.thread, problems: problems,
             signInStatus: { await authenticator?.status() },
             secretStorage: secretStorage.status,
             summonTrigger: summonTrigger, mcp: mcp, webSearch: webSearch, updater: updater)
@@ -195,6 +229,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         Task { await account.start() }
         for runtime in runtimes {
             Task { await runtime.session.start() }
+        }
+        if mainRuntime == nil {
+            Task { await mainSession.start() }
         }
         Task { await mcp.start() }
 
@@ -205,7 +242,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         for (runtime, error) in unopenedThreads {
             let alert = NSAlert()
-            alert.messageText = "mac-os-agent could not open its thread"
+            alert.messageText = runtimes.count == 1
+                ? "mac-os-agent could not open its thread"
+                : "mac-os-agent could not open \(runtime.definition.name)'s thread"
             alert.informativeText = "\(runtime.folder.threadFile.path)\n\(error.localizedDescription)"
             NSApp.activate()
             alert.runModal()
@@ -232,17 +271,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func launcherPanel() -> LauncherPanel {
         if let launcher { return launcher }
-        let model = LauncherModel(instantActions: firstAgent.session.instantActions, applications: SystemLauncherApplications())
-        model.takeInstant = { [weak self] candidate, typed in self?.firstAgent.session.performFromLauncher(candidate, typed: typed) }
-        model.askAgent = { [weak self] text in self?.firstAgent.session.sendFromLauncher(text) }
+        let model = LauncherModel(instantActions: mainSession.instantActions, applications: SystemLauncherApplications())
+        model.takeInstant = { [weak self] candidate, typed in self?.mainSession.performFromLauncher(candidate, typed: typed) }
+        model.askAgent = { [weak self] text in self?.mainSession.sendFromLauncher(text) }
         let launcher = LauncherPanel(model: model)
         self.launcher = launcher
         return launcher
     }
 
-    /// Every session there is now: each agent's, then the incognito window's when it is open.
+    /// Every session there is now: each agent's, the main panel's when it has no agent, then
+    /// the incognito window's when it is open.
     private var allSessions: [AgentSession] {
-        runtimes.map(\.session) + [incognito?.session].compactMap { $0 }
+        var sessions = runtimes.map(\.session)
+        if mainRuntime == nil, let mainSession { sessions.append(mainSession) }
+        if let incognitoSession = incognito?.session { sessions.append(incognitoSession) }
+        return sessions
     }
 
     /// The icon shows a task running, or waiting for a go-ahead, in any window.
@@ -335,9 +378,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             menu.addItem(item("Sign in with ChatGPT…", #selector(signIn)))
         }
 
+        // The default agent's model. With no agents there is none to choose, so the item is
+        // left out.
+        if let current = roster.defaultAgent?.model {
+            menu.addItem(modelMenuItem(current: current))
+        }
+
+        menu.addItem(.separator())
+        let settingsItem = item("Settings…", #selector(openSettings(_:)))
+        settingsItem.keyEquivalent = ","
+        menu.addItem(settingsItem)
+        menu.addItem(item("Show Thread in Finder", #selector(showThread)))
+        // Only a release build has a feed. A development build never updates itself, so it
+        // has no item.
+        if updater.isAvailable {
+            menu.addItem(updater.canCheck
+                ? item(AppUpdater.checkTitle, #selector(checkForUpdates))
+                : disabledItem(AppUpdater.checkTitle))
+        }
+        menu.addItem(NSMenuItem(title: "Quit mac-os-agent", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
+    }
+
+    /// The Model submenu, over the default agent's model: the account's models, then Ollama's.
+    private func modelMenuItem(current: String) -> NSMenuItem {
         let modelItem = NSMenuItem(title: "Model", action: nil, keyEquivalent: "")
         let models = NSMenu()
-        let current = ModelSetting.current()
         let choices = account.modelChoices(current: current)
         for model in choices.models where model.id != current || !choices.currentIsUnlisted {
             let entry = item(model.name, #selector(chooseModel(_:)))
@@ -368,21 +433,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             models.addItem(custom)
         }
         modelItem.submenu = models
-        menu.addItem(modelItem)
-
-        menu.addItem(.separator())
-        let settingsItem = item("Settings…", #selector(openSettings(_:)))
-        settingsItem.keyEquivalent = ","
-        menu.addItem(settingsItem)
-        menu.addItem(item("Show Thread in Finder", #selector(showThread)))
-        // Only a release build has a feed. A development build never updates itself, so it
-        // has no item.
-        if updater.isAvailable {
-            menu.addItem(updater.canCheck
-                ? item(AppUpdater.checkTitle, #selector(checkForUpdates))
-                : disabledItem(AppUpdater.checkTitle))
-        }
-        menu.addItem(NSMenuItem(title: "Quit mac-os-agent", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
+        return modelItem
     }
 
     private func item(_ title: String, _ action: Selector) -> NSMenuItem {
@@ -422,11 +473,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func chooseModel(_ sender: NSMenuItem) {
         guard let id = sender.representedObject as? String else { return }
-        ModelSetting.set(id)
+        guard let agent = roster.defaultAgent else { return }
+        roster.setModel(id, for: agent.id)
     }
 
     @objc private func showThread() {
-        let file = firstAgent.folder.threadFile
+        let file = (mainRuntime?.folder ?? AgentFolder.first).threadFile
         if FileManager.default.fileExists(atPath: file.path) {
             NSWorkspace.shared.activateFileViewerSelecting([file])
         } else {
