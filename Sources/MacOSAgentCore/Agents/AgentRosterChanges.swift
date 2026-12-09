@@ -113,6 +113,11 @@ extension AgentRoster {
         change(id) { $0.bundles[bundleID] = setting }
     }
 
+    /// Sets the agent's own shortcut: one recorded, none, or the default for its place.
+    public func setShortcut(_ shortcut: AgentShortcut, for id: String) {
+        change(id) { $0.shortcut = shortcut }
+    }
+
     /// Makes a listed agent the default. Does nothing for one that is not listed.
     public func setDefault(_ id: String) {
         update { contents in

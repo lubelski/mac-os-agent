@@ -70,11 +70,17 @@ import Testing
         #expect(items.map(\.subtitle) == ["Anything on this Mac", "Files and folders", "Research and writing"])
         // An unread count wins over the working dot.
         #expect(items.map(\.mark) == [.none, .working, .unread(2)])
-        #expect(items.map(\.keyEquivalent) == ["1", "2", "3"])
+        #expect(items.allSatisfy { $0.shortcut == nil }, "no shortcuts given, none shown")
     }
 
-    @Test func noShortcutPastTheNinth() {
-        let agents = (1...10).map { LauncherAgent(id: "a\($0)", name: "A\($0)", subtitle: "") }
-        #expect(AppMenuAgentItem.items(agents).last?.keyEquivalent == nil)
+    /// Each item shows the agent's own global shortcut, and one with none shows none.
+    @Test func eachItemShowsItsAgentsOwnShortcut() {
+        let one = KeyChord(keyCode: 18, modifiers: [.option, .shift])
+        let custom = KeyChord(keyCode: 40, modifiers: [.control, .option])
+        let items = AppMenuAgentItem.items(
+            [LauncherAgent(id: "first", name: "Mac", subtitle: ""), LauncherAgent(id: "bob", name: "Bob", subtitle: ""),
+             LauncherAgent(id: "jane", name: "Jane", subtitle: "")],
+            shortcuts: ["first": one, "jane": custom])
+        #expect(items.map(\.shortcut) == [one, nil, custom])
     }
 }

@@ -3,6 +3,43 @@ import Carbon.HIToolbox
 import MacOSAgentCore
 import Observation
 
+/// A shortcut the recorder changes: the launcher's, or an agent's. Each says what is in
+/// effect and what is wrong with it, and takes a new chord, none, or the default.
+@MainActor
+protocol ShortcutTarget: AnyObject {
+    /// The chord in effect, or nil when there is none.
+    var chord: KeyChord? { get }
+    /// The chord as menus show it, such as `⌥⇧Space`, or nil when there is none.
+    var displayName: String? { get }
+    /// The chord in words, such as "Option-Shift-Space".
+    var spokenName: String? { get }
+    var isDefault: Bool { get }
+    /// Why the shortcut in effect does not work, such as a failed registration.
+    var problem: String? { get }
+    /// A warning when one of macOS's own shortcuts that is turned on uses the same chord.
+    var systemConflict: String? { get }
+    var keys: () -> any KeyCharacterSource { get }
+    /// What VoiceOver calls the recorder, such as "Launcher shortcut".
+    var accessibilityName: String { get }
+    /// Why a chord cannot be this shortcut, or nil when it can.
+    func rejection(for chord: KeyChord) -> String?
+    /// Lets the recorder take every key, this shortcut and every other of the app's included.
+    func suspend()
+    func resume()
+    func set(_ chord: KeyChord) -> ShortcutOutcome
+    func clear()
+    func restoreDefault() -> ShortcutOutcome
+}
+
+enum ShortcutOutcome: Equatable {
+    /// The shortcut changed. The warning says when macOS's own shortcut uses the chord.
+    case applied(warning: String?)
+    /// The chord is not allowed, for the reason given. Nothing changed.
+    case rejected(String)
+    /// The chord did not register. The previous shortcut is still in effect.
+    case failed(String)
+}
+
 /// Owns the summon trigger: what is stored, what is registered, and changing it while the app
 /// runs. Settings and the menu bar menu read it, and the shortcut recorder changes it.
 ///
@@ -11,7 +48,7 @@ import Observation
 /// shortcut that worked.
 @MainActor
 @Observable
-final class SummonTriggerController {
+final class SummonTriggerController: ShortcutTarget {
     /// The trigger in effect, or nil when the owner removed the shortcut.
     private(set) var trigger: SummonTrigger? {
         didSet { if trigger != oldValue { onChange?() } }
@@ -29,6 +66,11 @@ final class SummonTriggerController {
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let systemShortcuts: () -> [SystemShortcut]
     @ObservationIgnored let keys: () -> any KeyCharacterSource
+    /// Says when an agent's shortcut holds a chord, for refusing it here. Set by the agents'
+    /// shortcuts. See `AgentShortcutsController`.
+    @ObservationIgnored var heldElsewhere: ((KeyChord) -> String?)?
+    /// Suspends and resumes the agents' hotkeys with this one, so the recorder takes every key.
+    @ObservationIgnored var othersSuspended: ((Bool) -> Void)?
 
     init(
         registrar: any HotKeyRegistrar, defaults: UserDefaults = .standard,
@@ -71,6 +113,15 @@ final class SummonTriggerController {
 
     var isDefault: Bool { trigger == .default }
 
+    var chord: KeyChord? { trigger?.keyChord }
+
+    var accessibilityName: String { "Launcher shortcut" }
+
+    /// The launcher's rules, then a chord an agent's shortcut holds.
+    func rejection(for chord: KeyChord) -> String? {
+        KeyChordRules.rejection(for: chord, keys: keys()) ?? heldElsewhere?(chord)
+    }
+
     /// A warning when one of macOS's own shortcuts that is turned on uses the same chord.
     /// Read fresh each time, since the owner can change it in System Settings at any time.
     var systemConflict: String? {
@@ -86,25 +137,29 @@ final class SummonTriggerController {
 
     // MARK: - Changing it
 
-    enum Outcome: Equatable {
-        /// The trigger changed. The warning says when macOS's own shortcut uses the chord.
-        case applied(warning: String?)
-        /// The chord is not allowed, for the reason given. Nothing changed.
-        case rejected(String)
-        /// The chord did not register. The previous trigger is still in effect.
-        case failed(String)
+    typealias Outcome = ShortcutOutcome
+
+    /// Lets the recorder take every key, the current shortcut and the agents' included, without
+    /// the launcher or a chat toggling.
+    func suspend() {
+        suspendHotKey()
+        othersSuspended?(true)
     }
 
-    /// Lets the recorder take every key, the current shortcut included, without the panel
-    /// toggling.
-    func suspend() {
+    func resume() {
+        resumeHotKey()
+        othersSuspended?(false)
+    }
+
+    /// Takes this hotkey away while a recorder runs, leaving the agents' as they are.
+    func suspendHotKey() {
         guard !isSuspended else { return }
         isSuspended = true
         registrar.unregister()
         isRegistered = false
     }
 
-    func resume() {
+    func resumeHotKey() {
         guard isSuspended else { return }
         isSuspended = false
         if let chord = trigger?.keyChord {
@@ -113,8 +168,7 @@ final class SummonTriggerController {
     }
 
     func set(_ chord: KeyChord) -> Outcome {
-        let keys = keys()
-        if let reason = KeyChordRules.rejection(for: chord, keys: keys) {
+        if let reason = rejection(for: chord) {
             return .rejected(reason)
         }
         return apply(.keyChord(chord)) { SummonTriggerSetting.save(.keyChord(chord), self.defaults) }

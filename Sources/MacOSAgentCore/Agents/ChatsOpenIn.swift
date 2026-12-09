@@ -78,8 +78,8 @@ public struct GoAheadScriptPreview: Equatable, Sendable {
     }
 }
 
-/// The agents in the app's menu, with named agents on: each one's name, its subtitle under
-/// it, what shows at its right, and ⌘ and its place in the roster for the first nine.
+/// The agents in the app's menu: each one's name, its subtitle under it, what shows at its
+/// right, and its own global shortcut, which works from any app, as its key equivalent.
 public struct AppMenuAgentItem: Equatable, Sendable {
     /// What an agent's item shows at its right: its unread count, else a dot while it works,
     /// else nothing.
@@ -93,15 +93,16 @@ public struct AppMenuAgentItem: Equatable, Sendable {
     public var title: String
     public var subtitle: String
     public var mark: Mark
-    /// "1" to "9", with Command. Nil past the ninth.
-    public var keyEquivalent: String?
+    /// The agent's own shortcut. Nil for an agent with none.
+    public var shortcut: KeyChord?
 
-    public static func items(_ agents: [LauncherAgent]) -> [AppMenuAgentItem] {
-        agents.enumerated().map { index, agent in
+    /// - Parameter shortcuts: Each agent's shortcut in effect, by id.
+    public static func items(_ agents: [LauncherAgent], shortcuts: [String: KeyChord] = [:]) -> [AppMenuAgentItem] {
+        agents.map { agent in
             AppMenuAgentItem(
                 id: agent.id, title: agent.name, subtitle: agent.subtitle,
                 mark: agent.unread > 0 ? .unread(agent.unread) : agent.isWorking ? .working : .none,
-                keyEquivalent: index < 9 ? "\(index + 1)" : nil)
+                shortcut: shortcuts[agent.id])
         }
     }
 }

@@ -124,10 +124,13 @@ enum NamedAgentsPreview {
     static func aboutModel(named name: String) -> AgentAboutModel? {
         switch name {
         case "about-bob":
-            return AgentAboutModel(
+            let model = AgentAboutModel(
                 agentID: bob.id, session: bobWorking(), roster: .inMemory([mac, bob], defaultAgentID: mac.id),
                 tools: { "4 bundles · 20 tools" }, memory: { "On, with shared memory" },
                 figures: AgentChatFigures(messages: 312, tokens: 1_240_000, requests: 410))
+            // Bob is second in the list, so his default is ⌥⇧2.
+            model.shortcut = { AgentShortcuts.defaultChord(at: 1)?.displayName(keys: USKeyboardLayout()) }
+            return model
         default:
             return nil
         }

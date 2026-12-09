@@ -65,6 +65,8 @@ final class AgentChats {
     var configure: (SummonPanel) -> Void = { _ in }
     /// Opens Settings, at the agent, or at Agents for nil, as far as Settings can. Set by the app.
     var openSettingsAt: (String?) -> Void = { _ in }
+    /// An agent's own shortcut as menus show it, for its About window. Set by the app.
+    var shortcutName: (String) -> String? = { _ in nil }
 
     /// - Parameter defaults: Where the drawer's open state is kept. Nil keeps it in memory.
     init(
@@ -286,6 +288,16 @@ final class AgentChats {
         return true
     }
 
+    /// The agent's own shortcut: shows its chat with the field ready, from any app, back from
+    /// the Dock, or in the drawer's one window, and hides it when it is already in front. False
+    /// when there is no such agent.
+    @discardableResult
+    func toggleChat(agentID: String) -> Bool {
+        guard let panel = panels[agentID] else { return false }
+        panel.toggle()
+        return true
+    }
+
     /// Sends the text to the agent as if typed in its chat, and brings the chat forward, since
     /// sending always does. While its task runs, the text waits in its queue. False when there
     /// is no such agent.
@@ -312,6 +324,7 @@ final class AgentChats {
         guard let runtime = runtimes[agentID] else { return }
         let controller = aboutWindows[agentID] ?? {
             let model = AgentAboutModel(runtime: runtime, roster: roster, usageLog: usageLog)
+            model.shortcut = { [weak self] in self?.shortcutName(agentID) }
             model.editInSettings = { [weak self] in self?.openSettingsAt(agentID) }
             return AgentAboutWindowController(model: model)
         }()

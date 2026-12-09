@@ -380,6 +380,7 @@ public struct ReservedShortcut: Hashable, Sendable {
         .init(".", .command, "Stop"),
         .init("q", .command, "Quit"),
         .init("h", .command, "Hide"),
+        .init("m", .command, "Minimize"),
         .init("h", [.command, .option], "Hide Others"),
         .init("z", .command, "Undo"),
         .init("z", [.command, .shift], "Redo"),
@@ -444,7 +445,7 @@ public enum KeyChordRules {
             return "\(name) types a character, as ⌥ keys do. Add ⌘ or ⌃."
         }
         if let reserved = SystemReservedChord.all.first(where: { $0.keyCode == chord.keyCode && $0.modifiers == modifiers }) {
-            return "\(name) \(reserved.title) in macOS, so it cannot summon the panel."
+            return "\(name) \(reserved.title) in macOS, so it cannot be a shortcut here."
         }
         if let reserved = appMenu.first(where: { $0.matches(chord, keys: keys) }) {
             return "\(name) is \(reserved.title) in this app's menu. Choose another."
