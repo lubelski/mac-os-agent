@@ -23,6 +23,9 @@ final class PanelPlacement {
     var resetToDefault: () -> Void = {}
     /// False for the incognito window, which has no layouts.
     var offersLayouts = true
+    /// Why slide over cannot be chosen now, as beside the chats' drawer, which keeps its chat
+    /// Centered. Nil when it can. The panel menu greys its slide over layouts and says why.
+    var slideOverUnavailable: String?
     /// Keep on Top is on: the panel stays above other apps' windows without focus.
     var keepsOnTop = false
     /// Turns Keep on Top on or off. Nil in the incognito window, which shows the setting but
@@ -434,6 +437,7 @@ struct PanelMenuButton: View {
             action: {
                 anchor.popUp(PanelMenu(
                     current: placement.offersLayouts ? placement.preset : nil, choose: placement.choose,
+                    slideOverUnavailable: placement.slideOverUnavailable,
                     keepsOnTop: placement.keepsOnTop, setKeepsOnTop: placement.setKeepsOnTop,
                     updateCheck: placement.updateCheck, close: placement.close))
             })
@@ -470,8 +474,11 @@ final class PanelMenu: NSObject {
     static let closeAndDiscardTitle = "Close and Discard"
 
     /// - Parameter current: the current preset, or nil for a window with no layouts.
+    /// - Parameter slideOverUnavailable: Why slide over cannot be chosen now. Its layouts are
+    ///   greyed, with the reason under them.
     init(
         current: PanelPreset?, choose: @escaping (PanelPreset) -> Void = { _ in },
+        slideOverUnavailable: String? = nil,
         keepsOnTop: Bool = false, setKeepsOnTop: ((Bool) -> Void)? = nil,
         updateCheck: PanelPlacement.UpdateCheck? = nil,
         close: @escaping () -> Void = {}
@@ -490,7 +497,16 @@ final class PanelMenu: NSObject {
                 item.representedObject = preset.rawValue
                 item.state = preset == current ? .on : .off
                 item.image = NSImage(systemSymbolName: preset.symbol, accessibilityDescription: nil)
+                if preset.slideOverEdge != nil, let slideOverUnavailable {
+                    item.isEnabled = false
+                    item.toolTip = slideOverUnavailable
+                }
                 menu.addItem(item)
+            }
+            if let slideOverUnavailable {
+                let note = NSMenuItem(title: slideOverUnavailable, action: nil, keyEquivalent: "")
+                note.isEnabled = false
+                menu.addItem(note)
             }
         }
         if setKeepsOnTop != nil {

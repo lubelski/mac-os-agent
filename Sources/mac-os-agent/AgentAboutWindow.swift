@@ -18,6 +18,8 @@ final class AgentAboutModel {
     @ObservationIgnored let memory: () -> String
     /// Nil until read, and in a preview that gives them.
     private(set) var figures: AgentChatFigures?
+    /// Opens Settings › Agents at this agent's pane, for "Edit in Settings…". Set by the app.
+    @ObservationIgnored var editInSettings: () -> Void = {}
     @ObservationIgnored private let readFigures: () async -> AgentChatFigures?
 
     init(
@@ -87,6 +89,15 @@ struct AgentAboutView: View {
     let model: AgentAboutModel
 
     var body: some View {
+        VStack(spacing: 0) {
+            facts
+        }
+        .frame(width: AgentAboutWindowController.width)
+        .fixedSize(horizontal: false, vertical: true)
+        .task { await model.reload() }
+    }
+
+    @ViewBuilder private var facts: some View {
         Form {
             Section("Now") {
                 let activity = model.session.activity
@@ -114,9 +125,15 @@ struct AgentAboutView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: AgentAboutWindowController.width)
         .fixedSize(horizontal: false, vertical: true)
-        .task { await model.reload() }
+        // Under the facts, as a way to change them.
+        HStack {
+            Spacer()
+            Button("Edit in Settings…") { model.editInSettings() }
+                .help("Opens Settings › Agents at \(model.name)")
+        }
+        .padding(.horizontal, 20)
+        .padding(.bottom, 16)
     }
 }
 

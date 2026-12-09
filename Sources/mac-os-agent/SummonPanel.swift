@@ -494,6 +494,12 @@ final class SummonPanel: ActiveAppearancePanel {
         place(glass)
     }
 
+    /// Forgets where the panel was, so its next showing places it as a first one does, such as
+    /// cascaded from the window before it.
+    func forgetPlacement() {
+        hasBeenPlaced = false
+    }
+
     /// Shows the panel for a screenshot without making it key, so the frontmost app keeps
     /// keyboard focus. A slide over panel slides in as it would on a summon.
     func showForPreview() {
@@ -789,6 +795,8 @@ final class SummonPanel: ActiveAppearancePanel {
     /// or, when it is already centered, goes to the default size in the middle of its screen.
     /// A slide over preset slides in from its edge when the panel is showing.
     func choose(_ preset: PanelPreset) {
+        // A layout the window cannot take now, such as slide over beside the chats' drawer.
+        if preset.slideOverEdge != nil, placement.slideOverUnavailable != nil { return }
         closeMatchCard()
         let previous = placement.preset
         if let slide {

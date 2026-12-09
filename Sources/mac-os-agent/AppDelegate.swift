@@ -173,6 +173,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 MainActor.assumeIsolated { chats?.mode = ChatsOpenIn.current() }
             }
             self.chats = chats
+            // Settings for an agent, from the launcher, About, and the menu.
+            chats.openSettingsAt = { [weak self] id in self?.showAgentsSettings(agentID: id) }
             for runtime in runtimes { chats.add(runtime) }
             panel = mainRuntime.flatMap { chats.panel(for: $0.definition.id) }
         } else {
@@ -384,7 +386,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // With named agents on, the agents are contacts in the launcher: their rows, their
         // levels, and where a request that matches nothing goes.
         if namedAgents, let chats {
-            chats.openSettingsAt = { [weak self] id in self?.showAgentsSettings(agentID: id) }
             model.agentActions = chats
         }
         let launcher = LauncherPanel(model: model)
@@ -412,19 +413,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let symbol: String
         let description: String
         let sessions = allSessions
+        let name = AppName.display()
         if sessions.contains(where: { $0.pendingConfirmation != nil }) {
             symbol = "hand.raised.fill"
-            description = "mac-os-agent is waiting for your go-ahead"
+            description = "\(name) is waiting for your go-ahead"
         } else if sessions.contains(where: \.isRunning) {
             symbol = "sparkle.magnifyingglass"
-            description = "mac-os-agent is working"
+            description = "\(name) is working"
         } else {
             symbol = "sparkle"
-            description = "mac-os-agent"
+            description = name
         }
-        let image = NSImage(systemSymbolName: symbol, accessibilityDescription: description)
-        image?.isTemplate = true
-        statusItem.button?.image = image
+        // With named agents on, a dot while any agent has replies the owner has not seen.
+        let unread = namedAgents && runtimes.contains { $0.session.unreadReplies.count > 0 }
+        statusItem.button?.image = StatusIcon.image(symbol: symbol, description: description, unread: unread)
         // The tooltip names the shortcut, read when the pointer rests on the icon.
         statusItem.button?.toolTip = summonTrigger?.displayName.map { "\(description)\n\($0) shows or hides the panel" } ?? description
         // A task ending, a go-ahead answered, or the incognito window closing can be what an
@@ -463,7 +465,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // The panel's presented state, not whether its window is on screen, so during a slide
         // out the item already says Show and brings it back.
         let open = NSMenuItem(
-            title: panel == nil ? "Show Launcher" : panel?.menuItemHides == true ? "Hide mac-os-agent" : "Show mac-os-agent",
+            title: panel == nil ? "Show Launcher" : panel?.menuItemHides == true ? "Hide \(AppName.display())" : "Show \(AppName.display())",
             action: #selector(togglePanel), keyEquivalent: "")
         if let chord = summonTrigger.trigger?.keyChord {
             open.keyEquivalent = chord.menuKeyEquivalent(keys: summonTrigger.keys())
@@ -519,7 +521,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 ? item(AppUpdater.checkTitle, #selector(checkForUpdates))
                 : disabledItem(AppUpdater.checkTitle))
         }
-        menu.addItem(NSMenuItem(title: "Quit mac-os-agent", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
+        menu.addItem(NSMenuItem(title: "Quit \(AppName.display())", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
     }
 
     /// The menu with named agents on: the launcher first, then the agents, then the app's own
@@ -596,7 +598,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 : disabledItem(AppUpdater.checkTitle))
         }
         menu.addItem(.separator())
-        menu.addItem(NSMenuItem(title: "Quit MacOS Agent", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
+        menu.addItem(NSMenuItem(title: "Quit \(AppName.display())", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
     }
 
     @objc private func showLauncher() { launcherPanel().toggle() }

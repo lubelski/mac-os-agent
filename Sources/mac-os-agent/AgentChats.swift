@@ -30,6 +30,21 @@ final class AgentChats {
     private let defaults: UserDefaults?
     private var resizeObservers: [String: NSObjectProtocol] = [:]
     static let drawerOpenKey = "ChatsDrawerOpen"
+    /// Each chat's own place from before the drawer, by agent id, kept across launches so
+    /// leaving the drawer puts every chat back where it was.
+    static let savedPlacesKey = "ChatsDrawerSavedPlaces"
+    /// Why a chat cannot slide over beside the drawer, as the panel menu says it.
+    static let slideOverUnavailableReason = "Slide over is off while chats share one window with a drawer"
+
+    /// A chat's own place: its layout, and its frame when it had one of its own. A chat that
+    /// never had one, such as an agent added while the drawer was on, has none and cascades
+    /// when it leaves the drawer.
+    struct SavedPlace: Equatable {
+        var preset: PanelPreset
+        var frame: CGRect?
+    }
+
+    private(set) var savedPlaces: [String: SavedPlace] = [:]
     /// The chat windows by agent id.
     private(set) var panels: [String: SummonPanel] = [:]
     /// Agent ids in the order their windows were made, for the cascade.
@@ -58,6 +73,7 @@ final class AgentChats {
         self.defaults = defaults
         self.makePanel = makePanel
         drawerIsOpen = defaults?.object(forKey: Self.drawerOpenKey) as? Bool ?? true
+        savedPlaces = Self.readSavedPlaces(defaults)
         drawerModel.choose = { [weak self] id in self?.showChat(agentID: id) }
     }
 
@@ -88,6 +104,12 @@ final class AgentChats {
         }
         configure(panel)
         refreshDrawer()
+        // Made while the drawer is on: its frame is the drawer's, never its own, so it has no
+        // place to go back to and cascades when the drawer goes.
+        if mode == .drawer {
+            if savedPlaces[id] == nil { savePlace(SavedPlace(preset: panel.placement.preset, frame: nil), for: id) }
+            enterDrawer(panel)
+        }
         return panel
     }
 
@@ -98,6 +120,7 @@ final class AgentChats {
             shownID = nil
         }
         if let observer = resizeObservers.removeValue(forKey: id) { NotificationCenter.default.removeObserver(observer) }
+        if savedPlaces.removeValue(forKey: id) != nil { Self.writeSavedPlaces(savedPlaces, defaults) }
         panels[id]?.inspector.close()
         panels[id]?.dismiss()
         aboutWindows[id]?.window.close()
@@ -137,6 +160,10 @@ final class AgentChats {
     private func panelWillPresent(_ id: String) {
         guard mode == .drawer, let panel = panels[id] else { return }
         if let current = shownID, current != id, let shown = panels[current], shown.isPresented {
+            // Its own place is kept before it takes the drawer's.
+            if savedPlaces[id] == nil {
+                savePlace(SavedPlace(preset: panel.placement.preset, frame: panel.placedFrame), for: id)
+            }
             if let glass = shown.placedFrame { panel.move(to: glass) }
             drawerWindow?.detach()
             shown.dismiss()
@@ -161,6 +188,12 @@ final class AgentChats {
     private func applyMode() {
         switch mode {
         case .drawer:
+            // Every chat's own place, before the drawer moves any of them.
+            for id in order where savedPlaces[id] == nil {
+                guard let panel = panels[id] else { continue }
+                savePlace(SavedPlace(preset: panel.placement.preset, frame: panel.placedFrame), for: id)
+            }
+            for id in order { panels[id].map(enterDrawer) }
             let showing = order.filter { panels[$0]?.isPresented == true }
             shownID = showing.first
             for id in showing.dropFirst() { panels[id]?.dismiss() }
@@ -169,9 +202,60 @@ final class AgentChats {
             if let id = shownID { panelDidPresent(id) }
         case .windowEach:
             drawerWindow?.detach()
+            let shown = shownID
             shownID = nil
             for runtime in runtimes.values { runtime.session.drawerIsOpen = nil }
+            // Every chat back where it was before the drawer. One that never had a place of
+            // its own cascades from the one before it the next time it shows, unless it is the
+            // one on screen, which stays put.
+            for id in order {
+                guard let panel = panels[id] else { continue }
+                panel.placement.slideOverUnavailable = nil
+                let saved = savedPlaces[id]
+                if let saved, saved.preset != .centered {
+                    panel.choose(saved.preset)
+                } else if let frame = saved?.frame {
+                    panel.move(to: frame)
+                } else if id != shown || panel.isPresented == false {
+                    panel.forgetPlacement()
+                }
+            }
+            savedPlaces = [:]
+            Self.writeSavedPlaces(savedPlaces, defaults)
         }
+    }
+
+    /// A chat in the drawer is Centered, since the drawer rides beside it, and cannot slide
+    /// over while there. Its own layout is kept to go back to.
+    private func enterDrawer(_ panel: SummonPanel) {
+        if panel.placement.preset != .centered { panel.choose(.centered) }
+        panel.placement.slideOverUnavailable = Self.slideOverUnavailableReason
+    }
+
+    private func savePlace(_ place: SavedPlace, for id: String) {
+        savedPlaces[id] = place
+        Self.writeSavedPlaces(savedPlaces, defaults)
+    }
+
+    static func readSavedPlaces(_ defaults: UserDefaults?) -> [String: SavedPlace] {
+        guard let stored = defaults?.dictionary(forKey: savedPlacesKey) as? [String: [String: String]] else { return [:] }
+        return stored.compactMapValues { fields in
+            guard let preset = fields["preset"].flatMap(PanelPreset.init(rawValue:)) else { return nil }
+            return SavedPlace(preset: preset, frame: fields["frame"].map(NSRectFromString))
+        }
+    }
+
+    static func writeSavedPlaces(_ places: [String: SavedPlace], _ defaults: UserDefaults?) {
+        guard let defaults else { return }
+        if places.isEmpty {
+            defaults.removeObject(forKey: savedPlacesKey)
+            return
+        }
+        defaults.set(places.mapValues { place in
+            var fields = ["preset": place.preset.rawValue]
+            if let frame = place.frame { fields["frame"] = NSStringFromRect(frame) }
+            return fields
+        }, forKey: savedPlacesKey)
     }
 
     func panel(for agentID: String) -> SummonPanel? { panels[agentID] }
@@ -209,8 +293,11 @@ final class AgentChats {
     /// Opens the agent's About window, or brings it forward.
     func showAbout(agentID: String) {
         guard let runtime = runtimes[agentID] else { return }
-        let controller = aboutWindows[agentID] ?? AgentAboutWindowController(
-            model: AgentAboutModel(runtime: runtime, roster: roster, usageLog: usageLog))
+        let controller = aboutWindows[agentID] ?? {
+            let model = AgentAboutModel(runtime: runtime, roster: roster, usageLog: usageLog)
+            model.editInSettings = { [weak self] in self?.openSettingsAt(agentID) }
+            return AgentAboutWindowController(model: model)
+        }()
         aboutWindows[agentID] = controller
         controller.show()
     }

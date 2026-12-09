@@ -98,13 +98,18 @@ struct GoAheadScriptWindowView: View {
             Divider()
             HStack {
                 Spacer()
+                // As in the card: Return allows once, the prominent default, and Escape denies.
                 Button(request.declineTitle) { session.resolveConfirmation(.deny) }
+                    .panelGlassButton()
                     .keyboardShortcut(.cancelAction)
                 if request.offersAlways {
                     Button(ConfirmationRequest.alwaysDenyTitle) { session.resolveConfirmation(.alwaysDeny) }
+                        .panelGlassButton()
                     Button(ConfirmationRequest.alwaysAllowTitle) { session.resolveConfirmation(.alwaysAllow) }
+                        .panelGlassButton()
                 }
                 Button(request.approveTitle) { session.resolveConfirmation(.allowOnce) }
+                    .panelGlassButton(prominent: true)
                     .keyboardShortcut(.defaultAction)
             }
             .padding(12)

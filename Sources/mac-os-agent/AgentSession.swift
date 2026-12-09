@@ -325,7 +325,11 @@ final class AgentSession {
 
     /// The window was shown or took focus: what came in while it was away has been seen.
     func windowAttended() {
-        if unreadReplies.count > 0 { unreadReplies.windowAttended() }
+        if unreadReplies.count > 0 {
+            unreadReplies.windowAttended()
+            // The menu bar icon's unread mark follows.
+            onStatusChange?()
+        }
     }
 
     func panelDidAppear() {
@@ -1199,7 +1203,11 @@ final class AgentSession {
             default: break
             }
             transcript.apply(entry)
-            if kind == .kept { unreadReplies.entryArrived(entry.item, windowIsAttended: windowIsAttended()) }
+            if kind == .kept {
+                let before = unreadReplies.count
+                unreadReplies.entryArrived(entry.item, windowIsAttended: windowIsAttended())
+                if unreadReplies.count != before { onStatusChange?() }
+            }
         case .textDelta(let text):
             streamingText += text
         case .toolCallStarted(let callID, _):
