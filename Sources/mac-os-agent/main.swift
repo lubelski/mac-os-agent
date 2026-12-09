@@ -80,6 +80,25 @@ MainActor.assumeIsolated {
         return
     }
     if let index = arguments.firstIndex(of: "--preview-panel"), index + 1 < arguments.count,
+       let goAhead = NamedAgentsPreview.goAheadWindow(named: arguments[index + 1])
+    {
+        // A go-ahead's whole script in its window, drawn offscreen or shown without taking focus.
+        if let index = arguments.firstIndex(of: "--appearance"), index + 1 < arguments.count {
+            app.appearance = NSAppearance(named: arguments[index + 1] == "light" ? .aqua : .darkAqua)
+        }
+        if PreviewRender.isRendering {
+            PreviewRender.render(goAhead.window)
+        } else {
+            goAhead.window.orderFrontRegardless()
+        }
+        Timer.scheduledTimer(withTimeInterval: 4, repeats: false) { _ in
+            _ = goAhead
+            exit(0)
+        }
+        app.run()
+        return
+    }
+    if let index = arguments.firstIndex(of: "--preview-panel"), index + 1 < arguments.count,
        let model = NamedAgentsPreview.aboutModel(named: arguments[index + 1])
     {
         // An agent's About window with stand-in data, drawn offscreen or shown without taking focus.
@@ -118,6 +137,18 @@ MainActor.assumeIsolated {
             exit(2)
         }
         let panel = SummonPanel(session: session, role: PanelPreview.role(named: name), remembersFrame: false)
+        // The chats' drawer, drawn beside the panel where it would ride along.
+        if let drawer = NamedAgentsPreview.drawer(named: name) {
+            panel.renderAlongside = { [weak panel] in
+                guard let glass = panel?.placedFrame else { return [] }
+                // A render draws this window over the panel, where the app puts it under the
+                // chat's edge, so here it sits flush beside the chat instead.
+                drawer.setFrame(
+                    ChatDrawerWindow.frame(beside: glass).offsetBy(dx: -ChatDrawerWindow.underChat, dy: 0), display: true)
+                drawer.contentView?.layoutSubtreeIfNeeded()
+                return [drawer]
+            }
+        }
         // `incognito-beside` shows the main panel as well, with the incognito window placed
         // beside it the way it opens.
         var mainPanel: SummonPanel?

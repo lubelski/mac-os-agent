@@ -93,6 +93,9 @@ struct PanelTopBar: View {
         var name: String
         var subtitle: String
         var showAbout: () -> Void
+        /// With chats in one window with a drawer: whether it is open, and the button's action.
+        var drawerIsOpen: Bool?
+        var toggleDrawer: () -> Void = {}
     }
 
     /// What the incognito window's bar adds.
@@ -157,6 +160,9 @@ struct PanelTopBar: View {
         .background(PanelBarFill())
     }
 
+    /// The button that opens and closes the chats' drawer.
+    static let drawerSymbol = "sidebar.left"
+
     /// The name and the subtitle under it in a chat's bar, in the bar's height.
     static let chatNameFont = Font.system(size: 11, weight: .semibold)
     static let chatSubtitleFont = Font.system(size: 9)
@@ -214,6 +220,12 @@ struct PanelTopBar: View {
         if let placement {
             HStack(spacing: 8) {
                 CloseButton(placement: placement, incognito: incognito != nil)
+                if let chat, let isOpen = chat.drawerIsOpen {
+                    TopBarButton(
+                        symbol: Self.drawerSymbol, label: isOpen ? "Hide the Agents" : "Show the Agents",
+                        help: isOpen ? "Hide the drawer of agents" : "Show the drawer of agents",
+                        isOn: isOpen, action: chat.toggleDrawer)
+                }
                 if let incognito {
                     TopBarTextButton(
                         title: "Clear",

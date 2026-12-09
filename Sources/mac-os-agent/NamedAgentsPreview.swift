@@ -30,6 +30,19 @@ enum NamedAgentsPreview {
             return AgentSession(previewEntries: entries, chatTitle: chatTitle(mac))
         case "chat-bob-working":
             return bobWorking()
+        case "chat-bob-long-script":
+            return bobLongScript().session
+        case "chats-drawer":
+            // Bob's chat in the one window, with the drawer open beside it.
+            var thread = PanelPreview.StandInThread(now: Date())
+            thread.user("clear out the installers in Downloads", minutesAgo: 6)
+            thread.tool("find ~/Downloads -maxdepth 1 \\( -name '*.dmg' -o -name '*.pkg' \\) -print", output: "31 files\n[exit status 0]")
+            thread.reply("Done. 30 installers are in the Trash. Zoom's is still in Downloads.")
+            thread.user("also sort the screenshots by month", minutesAgo: 1)
+            let running = thread.tool("mkdir -p ~/Pictures/Screenshots/2026-12 && mv ~/Desktop/Screenshot*.png ~/Pictures/Screenshots/2026-12/", output: nil)
+            let session = AgentSession(previewEntries: thread.entries, isRunning: true, runningCallIDs: [running], chatTitle: chatTitle(bob))
+            session.drawerIsOpen = true
+            return session
         default:
             return nil
         }
@@ -52,6 +65,53 @@ enum NamedAgentsPreview {
             previewEntries: thread.entries,
             pendingConfirmation: ConfirmationRequest(callID: waiting, command: command, reason: "makes 12 folders"),
             isRunning: true, chatTitle: chatTitle(bob))
+    }
+
+    /// A script of seven lines, longer than the card shows.
+    static let longScript = """
+        cd ~/Downloads
+        for f in *.dmg *.pkg; do
+          case "$f" in zoom*) continue;; esac
+          mv "$f" ~/.Trash/
+          echo "moved $f"
+        done
+        ls ~/.Trash | wc -l
+        """
+
+    /// Bob waiting for a go-ahead on a script longer than the card shows.
+    static func bobLongScript() -> (session: AgentSession, request: ConfirmationRequest) {
+        var thread = PanelPreview.StandInThread(now: Date())
+        thread.user("clear out the installers in Downloads", minutesAgo: 3)
+        thread.tool("ls ~/Downloads", output: "31 installers, 4.1 GB in all\n[exit status 0]")
+        thread.reply("Found 31 installers, 4.1 GB in all.")
+        thread.user("yes, but keep the Zoom one", minutesAgo: 1)
+        let waiting = thread.tool(longScript, output: nil)
+        let request = ConfirmationRequest(callID: waiting, command: longScript, reason: "moves files to the Trash")
+        let session = AgentSession(
+            previewEntries: thread.entries, pendingConfirmation: request, isRunning: true, chatTitle: chatTitle(bob))
+        return (session, request)
+    }
+
+    /// The drawer beside the chat in `chats-drawer`: Mac, Bob at work, and Jane with two unread.
+    static func drawer(named name: String) -> ChatDrawerWindow? {
+        guard name == "chats-drawer" else { return nil }
+        let model = ChatDrawerModel()
+        model.items = [
+            .init(id: mac.id, name: mac.name, subtitle: mac.subtitle),
+            .init(id: bob.id, name: bob.name, subtitle: bob.subtitle, previewWorking: true),
+            .init(id: "jane", name: "Jane", subtitle: "Research and writing", previewUnread: 2),
+        ]
+        model.selectedID = bob.id
+        return ChatDrawerWindow(model: model)
+    }
+
+    /// The go-ahead's whole script, in its window.
+    static func goAheadWindow(named name: String) -> GoAheadScriptWindow? {
+        guard name == "go-ahead-window-bob" else { return nil }
+        let (session, request) = bobLongScript()
+        return GoAheadScriptWindow.preview(
+            request: request, command: longScript, session: session,
+            asked: Calendar.current.date(bySettingHour: 12, minute: 42, second: 0, of: Date()) ?? Date())
     }
 
     /// The About window's states, drawn as a window of their own.
