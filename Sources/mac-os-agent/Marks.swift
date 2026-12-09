@@ -35,7 +35,7 @@ enum Mark {
     static let rowColumn: CGFloat = 13
 }
 
-/// The four-pointed sparkle, in the secondary level. The launcher's field draws it.
+/// The four-pointed sparkle, in the secondary level. Agent rows in the launcher's results draw it.
 struct PromptMark: View {
     /// The point size of the symbol.
     var size: CGFloat = 13
