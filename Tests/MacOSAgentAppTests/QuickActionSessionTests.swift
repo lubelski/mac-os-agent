@@ -77,7 +77,7 @@ private final class QuickActionSavingProvider: ModelProvider, @unchecked Sendabl
     private func makeSession(provider: any ModelProvider = EchoProvider(), tools: [any AgentTool]) throws -> (AgentSession, ThreadStore, Recorder) {
         let thread = try ThreadStore(fileURL: root.appending(path: "thread.jsonl"))
         let loop = AgentLoop(provider: provider, thread: thread, tools: tools, episodeTimeout: { 1800 })
-        let session = AgentSession(loop: loop, authenticator: nil, episodeTimeout: { 1800 }, signedIn: true)
+        let session = AgentSession(loop: loop, account: ModelAccount(signedIn: true), episodeTimeout: { 1800 })
         let recorder = Recorder()
         session.instantActions = InstantActions(
             applications: InstantActionPreview.applications, open: { recorder.opened.append($0.name) },
@@ -163,7 +163,7 @@ private final class QuickActionSavingProvider: ModelProvider, @unchecked Sendabl
 
         let incognito = AgentSession(
             incognito: { AgentLoop(provider: EchoProvider(), thread: InMemoryThreadStore(), tools: [], episodeTimeout: { .infinity }) },
-            signedIn: true)
+            account: ModelAccount(signedIn: true))
         incognito.instantActions = main.instantActions.incognitoCopy()
         #expect(incognito.instantActions.quickActionLibrary == nil)
         incognito.draft = "screensaver"

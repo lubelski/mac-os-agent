@@ -1,6 +1,7 @@
 import Foundation
 
-/// Where the agent keeps what it owns: `~/Library/Application Support/mac-os-agent/`.
+/// Where the app keeps what it owns: `~/Library/Application Support/mac-os-agent/`. Each
+/// agent's own files are in its `AgentFolder` inside it.
 public enum AgentPaths {
     public static let folderName = "mac-os-agent"
 
@@ -18,14 +19,16 @@ public enum AgentPaths {
         return URL(filePath: (arguments[index + 1] as NSString).expandingTildeInPath, directoryHint: .isDirectory)
     }
 
+    /// The first agent's thread. Each agent's own files (the thread and its search index, the
+    /// instructions, memory, and task links) are named by `AgentFolder`. These read the first
+    /// agent's, for the places that have only ever had one agent.
     public static var threadFile: URL {
-        applicationSupport.appending(path: "thread.jsonl")
+        AgentFolder.first.threadFile
     }
 
-    /// The full text index that search over past episodes reads. A copy of the thread that is
-    /// rebuilt from it whenever it is missing or out of step, so it is always safe to delete.
+    /// The first agent's search index. See `AgentFolder.historyIndexFile`.
     public static var historyIndexFile: URL {
-        applicationSupport.appending(path: "history-index.sqlite")
+        AgentFolder.first.historyIndexFile
     }
 
     /// The images the owner attached to messages, one file each, named by the SHA-256 of its
@@ -35,16 +38,15 @@ public enum AgentPaths {
         applicationSupport.appending(path: "images", directoryHint: .isDirectory)
     }
 
-    /// The agent's standing instructions as the person edited them. Missing until the first edit.
+    /// The first agent's edited instructions. See `AgentFolder.instructionsFile`.
     public static var instructionsFile: URL {
-        applicationSupport.appending(path: "instructions.md")
+        AgentFolder.first.instructionsFile
     }
 
-    /// The agent's memory: `core.md`, topic files, `archive/`, and `journal.jsonl`. See
-    /// `MemoryLayout`. Missing until the first change. Private: never logged, and Debugging
-    /// shows only counts and sizes.
+    /// The first agent's memory. See `AgentFolder.memoryFolder`. Private: never logged, and
+    /// Debugging shows only counts and sizes.
     public static var memoryFolder: URL {
-        applicationSupport.appending(path: "memory", directoryHint: .isDirectory)
+        AgentFolder.first.memoryFolder
     }
 
     /// One folder per skill, each with a `SKILL.md`.
@@ -98,10 +100,9 @@ public enum AgentPaths {
         applicationSupport.appending(path: "instant-actions.json")
     }
 
-    /// The task links the model set with `set_links`, with the id of the episode they belong
-    /// to. Missing when there are none.
+    /// The first agent's task links. See `AgentFolder.taskLinksFile`.
     public static var taskLinksFile: URL {
-        applicationSupport.appending(path: "task-links.json")
+        AgentFolder.first.taskLinksFile
     }
 
     public static var installationIDFile: URL {

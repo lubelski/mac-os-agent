@@ -45,7 +45,7 @@ private final class GoAheadProvider: ModelProvider, @unchecked Sendable {
     private func makePanel() throws -> (SummonPanel, AgentSession, ThreadStore, WindowRecorder) {
         let thread = try ThreadStore(fileURL: folder.appending(path: "thread.jsonl"))
         let loop = AgentLoop(provider: GoAheadProvider(), thread: thread, tools: [ShellCommandTool()], episodeTimeout: { 1800 })
-        let session = AgentSession(loop: loop, authenticator: nil, episodeTimeout: { 1800 }, signedIn: true)
+        let session = AgentSession(loop: loop, account: ModelAccount(signedIn: true), episodeTimeout: { 1800 })
         let standIn = StandInScreens()
         let recorder = WindowRecorder()
         let panel = SummonPanel(

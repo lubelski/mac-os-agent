@@ -50,7 +50,7 @@ private func snapshot(of folder: URL) throws -> [String: Data] {
             loop: AgentLoop(
                 provider: keptProvider, thread: thread, tools: [], instructionsForEpisode: { _ in AgentInstructions.defaultPrompt },
                 usageLog: usageLog, episodeTimeout: { 1800 }, images: ImageFolder(folder: folder.appending(path: "images"))),
-            authenticator: nil, episodeTimeout: { 1800 }, signedIn: true)
+            account: ModelAccount(signedIn: true), episodeTimeout: { 1800 })
         let store = InstantActionHistoryStore(fileURL: folder.appending(path: "instant-actions.json"))
         final class Opened { var names: [String] = [] }
         let opened = Opened()
@@ -63,7 +63,7 @@ private func snapshot(of folder: URL) throws -> [String: Data] {
             makeSession: {
                 let session = AgentSession(
                     incognito: { IncognitoWindowController.makeLoop(provider: incognitoProvider, prompt: prompt, usageLog: usageLog) },
-                    signedIn: main.signInState == .signedIn)
+                    account: main.account)
                 session.instantActions = main.instantActions.incognitoCopy()
                 return session
             },

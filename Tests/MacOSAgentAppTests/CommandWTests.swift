@@ -71,7 +71,7 @@ import Testing
     private func makeMainSession(provider: EchoProvider) throws -> AgentSession {
         let thread = try ThreadStore(fileURL: folder.appending(path: "thread.jsonl"))
         let loop = AgentLoop(provider: provider, thread: thread, tools: [], episodeTimeout: { 1800 })
-        return AgentSession(loop: loop, authenticator: nil, episodeTimeout: { 1800 }, signedIn: true)
+        return AgentSession(loop: loop, account: ModelAccount(signedIn: true), episodeTimeout: { 1800 })
     }
 
     private func editor(in window: NSWindow) throws -> InputTextView {
@@ -163,7 +163,7 @@ import Testing
                     incognito: {
                         AgentLoop(provider: provider, thread: InMemoryThreadStore(), tools: [], episodeTimeout: { .infinity })
                     },
-                    signedIn: true)
+                    account: ModelAccount(signedIn: true))
             },
             makePanel: { session in
                 let panel = SummonPanel(

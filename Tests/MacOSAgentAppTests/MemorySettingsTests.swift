@@ -105,7 +105,7 @@ private final class RememberingProvider: ModelProvider, @unchecked Sendable {
         let (library, _) = try standInMemory()
         let thread = try ThreadStore(fileURL: library.folder.deletingLastPathComponent().appending(path: "thread.jsonl"))
         let loop = AgentLoop(provider: RememberingProvider(), thread: thread, tools: [ChangeMemoryTool(library: library)], episodeTimeout: { 1800 })
-        let session = AgentSession(loop: loop, authenticator: nil, episodeTimeout: { 1800 }, signedIn: true)
+        let session = AgentSession(loop: loop, account: ModelAccount(signedIn: true), episodeTimeout: { 1800 })
         session.memories = library
         session.draft = "remember my dog is Rufus"
         session.submitToAgent()
