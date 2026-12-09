@@ -10,6 +10,15 @@ public enum AgentThinking: String, Codable, CaseIterable, Sendable {
     /// What the app sent before agents had a setting of their own. See
     /// `OpenAIModel.defaultReasoningEffort`.
     public static let standard = AgentThinking(rawValue: OpenAIModel.defaultReasoningEffort) ?? .low
+
+    /// The choice's name in Settings: "Low", "Medium", or "High".
+    public var title: String {
+        switch self {
+        case .low: "Low"
+        case .medium: "Medium"
+        case .high: "High"
+        }
+    }
 }
 
 /// One agent as the roster keeps it: who it is, and the model it runs on.
@@ -21,17 +30,43 @@ public struct AgentEntry: Codable, Equatable, Sendable, Identifiable {
     /// Ollama one such as `ollama/inkling-2-mini`.
     public var model: String
     public var thinking: AgentThinking
+    /// Whether the agent remembers things between conversations: its memory folder, the memory
+    /// block at the end of its instructions, and the memory tools. True unless the owner turned
+    /// it off. A file from before the setting has none, and reads as true.
+    public var memory: Bool
 
-    public init(id: String, name: String, subtitle: String, model: String, thinking: AgentThinking = .standard) {
+    public init(
+        id: String, name: String, subtitle: String, model: String, thinking: AgentThinking = .standard, memory: Bool = true
+    ) {
         self.id = id
         self.name = name
         self.subtitle = subtitle
         self.model = model
         self.thinking = thinking
+        self.memory = memory
     }
 
-    public init(_ definition: AgentDefinition, model: String, thinking: AgentThinking = .standard) {
-        self.init(id: definition.id, name: definition.name, subtitle: definition.subtitle, model: model, thinking: thinking)
+    public init(_ definition: AgentDefinition, model: String, thinking: AgentThinking = .standard, memory: Bool = true) {
+        self.init(
+            id: definition.id, name: definition.name, subtitle: definition.subtitle, model: model, thinking: thinking,
+            memory: memory)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, name, subtitle, model, thinking, memory
+    }
+
+    /// Reads an entry, with memory on when the entry has no setting for it. The roster reads its
+    /// file through `AgentRoster.parse(_:)`, which takes what it can from a file that is partly
+    /// wrong.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(String.self, forKey: .id)
+        name = try container.decode(String.self, forKey: .name)
+        subtitle = try container.decodeIfPresent(String.self, forKey: .subtitle) ?? ""
+        model = try container.decode(String.self, forKey: .model)
+        thinking = try container.decodeIfPresent(AgentThinking.self, forKey: .thinking) ?? .standard
+        memory = try container.decodeIfPresent(Bool.self, forKey: .memory) ?? true
     }
 
     public var definition: AgentDefinition {
@@ -268,7 +303,8 @@ public final class AgentRoster: Observable, Sendable {
                 continue
             }
             agents.append(AgentEntry(
-                id: id, name: name, subtitle: fields["subtitle"]?.stringValue ?? "", model: model, thinking: thinking))
+                id: id, name: name, subtitle: fields["subtitle"]?.stringValue ?? "", model: model, thinking: thinking,
+                memory: fields["memory"]?.boolValue ?? true))
         }
         var defaultID = object["defaultAgent"]?.stringValue
         if let named = defaultID, !agents.contains(where: { $0.id == named }) {

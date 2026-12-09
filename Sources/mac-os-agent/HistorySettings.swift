@@ -18,7 +18,11 @@ final class HistorySettingsModel {
     /// Where the pane stack is: `[episode]` or `[episode, command]`. Kept here so the stack and
     /// its scroll places last while the window is open.
     let stack = PaneStackState()
-    @ObservationIgnored let history: ThreadStore?
+    /// The thread shown. It follows `source`, read each time the thread is read.
+    @ObservationIgnored private(set) var history: ThreadStore?
+    /// Where the thread to show comes from, such as the default agent's runtime, so History
+    /// follows the default agent as it changes. Nil keeps the one given.
+    @ObservationIgnored let source: (@MainActor () -> ThreadStore?)?
     /// Where the thread's images are kept, for the thumbnails beside a message's line.
     @ObservationIgnored let images: any ImageStorage
     @ObservationIgnored private var contents = ThreadContents()
@@ -27,8 +31,13 @@ final class HistorySettingsModel {
     /// are read, so a rename shows the next time History reads the thread.
     @ObservationIgnored let summaries: ToolCallSummaries
 
-    init(history: ThreadStore?, images: any ImageStorage = ImageFolder(), summaries: ToolCallSummaries = ToolCallSummaries.builtIn.showingDisplayNames()) {
-        self.history = history
+    init(
+        history: ThreadStore?, images: any ImageStorage = ImageFolder(),
+        summaries: ToolCallSummaries = ToolCallSummaries.builtIn.showingDisplayNames(),
+        source: (@MainActor () -> ThreadStore?)? = nil
+    ) {
+        self.source = source
+        self.history = source?() ?? history
         self.images = images
         self.summaries = summaries
     }
@@ -66,6 +75,16 @@ final class HistorySettingsModel {
 
     /// Reads the thread again, since the agent adds to it while the window is closed.
     func reload() {
+        if let source {
+            let current = source()
+            if current !== history {
+                // Another agent's thread, or none: nothing of the last one's stays.
+                history = current
+                contents = ThreadContents()
+                items = []
+                stack.path = PaneStackPath()
+            }
+        }
         guard let history else { return }
         Task {
             contents = await history.contents

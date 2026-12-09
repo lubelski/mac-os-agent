@@ -24,6 +24,8 @@ final class DebuggingSettingsModel {
     @ObservationIgnored let defaults: UserDefaults
     /// The default agent's model.
     @ObservationIgnored let model: @MainActor () -> String
+    /// The default agent's thread file, which Show in Finder shows and the report sizes.
+    @ObservationIgnored let threadFile: @MainActor () -> URL
     @ObservationIgnored private var loading: Task<Void, Never>?
     /// A part to scroll to when the section appears, such as "sign-in". Used by previews.
     @ObservationIgnored var scrollTarget: String?
@@ -31,10 +33,12 @@ final class DebuggingSettingsModel {
     init(
         prompt: AgentPrompt, usageLog: UsageLog, tools: ToolRegistry, problems: ProblemLog,
         signInStatus: @escaping @Sendable () async -> SignInStatus?, secretStorage: SecretStorage.Status?,
-        modelAccess: ModelAccess = .signIn, model: @escaping @MainActor () -> String, webSearch: WebSearchContext,
+        modelAccess: ModelAccess = .signIn, model: @escaping @MainActor () -> String,
+        threadFile: @escaping @MainActor () -> URL = { AgentPaths.threadFile }, webSearch: WebSearchContext,
         defaults: UserDefaults
     ) {
         self.model = model
+        self.threadFile = threadFile
         self.prompt = prompt
         self.usageLog = usageLog
         self.tools = tools
@@ -49,6 +53,7 @@ final class DebuggingSettingsModel {
     func reload() {
         loading?.cancel()
         let model = model()
+        let threadFile = threadFile()
         loading = Task {
             let signIn = await signInStatus()
             guard !Task.isCancelled else { return }
@@ -61,7 +66,7 @@ final class DebuggingSettingsModel {
                 tools: tools.definitions,
                 skills: prompt.skills.skills(),
                 memories: prompt.memories.map { MemoryCounts($0, block: prompt.latestMemoryContents()) } ?? MemoryCounts(),
-                threadFile: AgentPaths.threadFile,
+                threadFile: threadFile,
                 usageLog: usageLog,
                 problems: problems.problems,
                 secretStorage: secretStorage,
@@ -83,7 +88,7 @@ final class DebuggingSettingsModel {
     }
 
     func showThreadFile() {
-        let file = AgentPaths.threadFile
+        let file = threadFile()
         if FileManager.default.fileExists(atPath: file.path) {
             NSWorkspace.shared.activateFileViewerSelecting([file])
         } else {

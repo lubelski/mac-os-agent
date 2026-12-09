@@ -7,10 +7,13 @@ import SwiftUI
 /// The sections of the Settings window, in the order the section list shows them.
 ///
 /// Debugging is always last. A new section goes above it, with its view in
-/// `SettingsSectionContent`.
+/// `SettingsSectionContent`. Agents shows only with the "Named agents" experiment on, and then
+/// Instructions and Memory are left out, since each agent's pane has its own. See
+/// `SettingsNavigation.sections`.
 enum SettingsSection: String, CaseIterable, Identifiable {
     case general
     case appearance
+    case agents
     case instructions
     case memory
     case skills
@@ -30,6 +33,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         switch self {
         case .general: "General"
         case .appearance: "Appearance"
+        case .agents: "Agents"
         case .instructions: "Instructions"
         case .memory: "Memory"
         case .skills: "Skills"
@@ -47,6 +51,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         switch self {
         case .general: "gearshape"
         case .appearance: "paintpalette"
+        case .agents: "person.2"
         case .instructions: "text.quote"
         case .memory: "brain"
         case .skills: "puzzlepiece.extension"
@@ -82,16 +87,46 @@ final class SettingsNavigation {
     /// Called after the section changes, so the window can title itself with it.
     @ObservationIgnored var didChange: ((SettingsSection) -> Void)?
 
+    /// Whether the "Named agents" experiment is on, which decides the sections. Kept in step
+    /// with the switch by the window's view, so a change applies at once.
+    private(set) var namedAgents: Bool
+
     @ObservationIgnored private let defaults: UserDefaults
 
     init(defaults: UserDefaults) {
         self.defaults = defaults
-        // An unknown remembered section falls back to General.
-        section = defaults.string(forKey: Self.key).flatMap(SettingsSection.init(rawValue:)) ?? .general
+        let namedAgents = Experiment.namedAgents.isOn(defaults)
+        self.namedAgents = namedAgents
+        // An unknown remembered section falls back to General, and one the experiment hides
+        // to where it went.
+        let remembered = defaults.string(forKey: Self.key).flatMap(SettingsSection.init(rawValue:)) ?? .general
+        section = Self.sections(namedAgents: namedAgents).contains(remembered)
+            ? remembered : Self.replacement(for: remembered, namedAgents: namedAgents)
         stack.path = SettingsPaneStack.path(section: section.rawValue)
     }
 
-    var sections: [SettingsSection] { SettingsSection.allCases }
+    /// The sections the list shows, in order.
+    var sections: [SettingsSection] { Self.sections(namedAgents: namedAgents) }
+
+    /// With the "Named agents" experiment on, Agents, and no Instructions or Memory, since
+    /// each agent's pane has its own. With it off, every section but Agents.
+    static func sections(namedAgents: Bool) -> [SettingsSection] {
+        let hidden: Set<SettingsSection> = namedAgents ? [.instructions, .memory] : [.agents]
+        return SettingsSection.allCases.filter { !hidden.contains($0) }
+    }
+
+    /// Where a section the experiment hides goes: Instructions and Memory to Agents, and
+    /// Agents to General.
+    static func replacement(for section: SettingsSection, namedAgents: Bool) -> SettingsSection {
+        namedAgents && [.instructions, .memory].contains(section) ? .agents : .general
+    }
+
+    /// Follows the experiment's switch. A section it hides gives way to where it went.
+    func setNamedAgents(_ on: Bool) {
+        guard on != namedAgents else { return }
+        namedAgents = on
+        if !sections.contains(section) { section = Self.replacement(for: section, namedAgents: on) }
+    }
 }
 
 /// What the Settings window shows, one model per section that keeps state.
@@ -110,6 +145,8 @@ struct SettingsModels {
     let tools: ToolsSettingsModel
     let mcpServers: MCPServersSettingsModel
     let history: HistorySettingsModel
+    /// Settings, Agents, with the "Named agents" experiment on.
+    let agents: AgentsSettingsModel
     let debugging: DebuggingSettingsModel
     let webSearch: WebSearchSettingsModel
     let updater: AppUpdater
@@ -136,7 +173,7 @@ struct SettingsSectionContent: View {
             SkillsSettingsView(model: models.skills)
         case .quickActions:
             QuickActionsSettingsView(model: models.quickActions)
-        case .tools, .history:
+        case .tools, .history, .agents:
             EmptyView()
         case .mcpServers:
             MCPServersSettingsView(model: models.mcpServers, tools: models.tools)
@@ -168,10 +205,16 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     let titleBar = SettingsTitleBar()
     private var hasBeenShown = false
 
-    /// - Parameter remembersFrame: False for previews, so they never write the owner's saved frame.
+    /// - Parameters:
+    ///   - remembersFrame: False for previews, so they never write the owner's saved frame.
+    ///   - historySource: The thread History shows, read each time it reads the thread, so it
+    ///     follows the default agent. Nil keeps `history`.
+    ///   - agents: What Settings, Agents changes. Nil changes only the roster, as a preview does.
     init(
         account: ModelAccount, roster: AgentRoster, prompt: AgentPrompt, usageLog: UsageLog, tools: ToolRegistry,
-        history: ThreadStore?, historyImages: any ImageStorage = ImageFolder(), problems: ProblemLog, signInStatus: @escaping @Sendable () async -> SignInStatus?,
+        history: ThreadStore?, historyImages: any ImageStorage = ImageFolder(),
+        historySource: (@MainActor () -> ThreadStore?)? = nil, agents: (any AgentsControl)? = nil,
+        problems: ProblemLog, signInStatus: @escaping @Sendable () async -> SignInStatus?,
         secretStorage: SecretStorage.Status? = nil,
         summonTrigger: SummonTriggerController, defaults: UserDefaults = .standard, remembersFrame: Bool = true,
         privacyAccess: any PrivacyAccessGate = EventKitStore.shared,
@@ -191,11 +234,16 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
             quickActions: QuickActionsSettingsModel(library: quickActions, tools: tools.definitions, summaries: tools.summaries),
             tools: ToolsSettingsModel(registry: tools, access: privacyAccess, mcpSettings: mcp.settings),
             mcpServers: MCPServersSettingsModel(pool: mcp),
-            history: HistorySettingsModel(history: history, images: historyImages, summaries: tools.summaries.showingDisplayNames(savedNames: mcp.settings)),
+            history: HistorySettingsModel(
+                history: history, images: historyImages, summaries: tools.summaries.showingDisplayNames(savedNames: mcp.settings),
+                source: historySource),
+            agents: AgentsSettingsModel(
+                control: agents ?? RosterOnlyAgents(roster: roster, dataFolder: AgentPaths.applicationSupport), account: account),
             debugging: DebuggingSettingsModel(
                 prompt: prompt, usageLog: usageLog, tools: tools, problems: problems,
                 signInStatus: signInStatus, secretStorage: secretStorage, modelAccess: account.access,
                 model: { roster.defaultAgent?.model ?? "none" },
+                threadFile: { AgentFolder(agentID: roster.defaultAgent?.id ?? AgentDefinition.firstID).threadFile },
                 webSearch: webSearch, defaults: defaults),
             webSearch: WebSearchSettingsModel(context: webSearch),
             updater: updater)
@@ -228,6 +276,12 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         window.delegate = self
         showTitle(of: models.navigation.section)
         models.navigation.didChange = { [weak self] in self?.showTitle(of: $0) }
+        models.agents.confirmDeletion = { [weak self] deletion, delete in
+            guard let window = self?.window else { return }
+            AgentDeletionAlert.make(deletion).beginSheetModal(for: window) { response in
+                if response == AgentDeletionAlert.deleteResponse { delete() }
+            }
+        }
         if remembersFrame {
             hasBeenShown = window.setFrameUsingName(Self.frameName)
             Self.raiseToMinimum(window)
@@ -286,6 +340,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         models.memory.reload()
         models.debugging.reload()
         models.history.reload()
+        models.agents.reload()
         models.tools.reloadAccess()
         Task { await models.mcpServers.reload() }
     }
@@ -345,8 +400,20 @@ enum SettingsPreview {
         let account = ModelAccount(access: modelAccess, signedIn: true)
         // Preferences of their own, so the model picker never reads or writes the real setting.
         let defaults = UserDefaults(suiteName: "dev.lubelski.mac-os-agent.preview") ?? .standard
-        // The first agent on the preview preferences' model, held in memory only.
-        let roster = AgentRoster.inMemory([AgentEntry(.first, model: ModelSetting.current(defaults))])
+        // The experiments a preview shows on: the ones `--preview-experiment` names, and Named
+        // agents for Agents. The rest are off, whatever an earlier preview left.
+        let agentWords = section == .agents ? paneStackWords(item ?? "") : []
+        for experiment in Experiment.allCases {
+            experiment.set(previewExperiments.contains(experiment) || (experiment == .namedAgents && section == .agents), defaults)
+        }
+        // With Named agents on, Mac, Bob, and Jane, or only Mac for `one`. Otherwise the first
+        // agent on the preview preferences' model. Held in memory only.
+        let roster = Experiment.namedAgents.isOn(defaults)
+            ? standInAgents(only: agentWords.contains("one"), defaults: defaults)
+            : AgentRoster.inMemory([AgentEntry(.first, model: ModelSetting.current(defaults))])
+        let agentsFolder = FileManager.default.temporaryDirectory
+            .appending(path: "mac-os-agent-preview-agents-\(UUID().uuidString)", directoryHint: .isDirectory)
+        writeStandInAgentFiles(roster, in: agentsFolder)
         // Skills shows stand-in skill folders in a temporary folder, never the real ones, beside
         // the skills that are part of the app.
         let prompt = section == .skills
@@ -379,6 +446,7 @@ enum SettingsPreview {
             ).addingRunScript(),
             history: history,
             historyImages: historyImages,
+            agents: RosterOnlyAgents(roster: roster, dataFolder: agentsFolder),
             problems: problems,
             signInStatus: {
                 SignInStatus(
@@ -395,6 +463,7 @@ enum SettingsPreview {
             showShortcut(item, in: controller.models.shortcut)
         } else if let item {
             if section == .history { showHistoryPaneStack(item, in: controller) }
+            if section == .agents { controller.models.agents.showInStack(agentWords) }
             controller.models.skills.selection = item
             if section == .quickActions { controller.models.quickActions.selection = item }
             if section == .tools { showPaneStack(item, in: controller) }
@@ -416,16 +485,107 @@ enum SettingsPreview {
         if let width = previewWidth(), let window = controller.window {
             window.setContentSize(NSSize(width: width, height: window.contentRect(forFrameRect: window.frame).height))
         }
+        // `delete` shows the sheet that asks before deleting the open agent, or the default one.
+        let deletion = agentWords.contains("delete")
+            ? AgentDeletion(
+                AgentsPaneStack.pane(at: 1, of: controller.models.agents.stack.path, agents: roster.agents).flatMap {
+                    if case .agent(let agent) = $0 { agent.id } else { nil }
+                } ?? roster.defaultAgent?.id ?? "",
+                in: roster.contents)
+            : nil
         if PreviewRender.isRendering, let window = controller.window {
             // Drawn offscreen, never ordered in. See `PreviewRender`.
             controller.models.navigation.section = section
             window.center()
-            PreviewRender.render(window)
+            guard let deletion else {
+                PreviewRender.render(window)
+                return
+            }
+            // A sheet is a window of its own, drawn with the window where it would sit: centered
+            // across it, near its top.
+            let alert = AgentDeletionAlert.make(deletion)
+            // A render runs outside the bundle, so the alert would show a folder for the app.
+            alert.icon = standInAppIcon()
+            alert.layout()
+            PreviewRender.render(window, fillsAlongside: true) {
+                let sheet = alert.window
+                sheet.setFrameTopLeftPoint(NSPoint(
+                    x: window.frame.midX - sheet.frame.width / 2,
+                    y: window.frame.maxY - 40))
+                return [sheet]
+            }
             return
+        }
+        if let deletion {
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(300))
+                controller.models.agents.confirmDeletion?(deletion) {}
+            }
         }
         controller.show(section, takeFocus: false)
         // Quits on its own, so a failed capture script cannot leave it on screen.
         Timer.scheduledTimer(withTimeInterval: 4, repeats: false) { _ in exit(0) }
+    }
+
+    /// `--preview-experiment <key>` turns an experiment on in the preview's own preferences,
+    /// by its `Experiment` raw value. It may be given more than once. Every other experiment is
+    /// off in a preview.
+    static let experimentArgument = "--preview-experiment"
+
+    private static var previewExperiments: Set<Experiment> {
+        let arguments = CommandLine.arguments
+        return Set(arguments.indices.compactMap { index in
+            guard arguments[index] == experimentArgument, index + 1 < arguments.count else { return nil }
+            return Experiment(rawValue: arguments[index + 1])
+        })
+    }
+
+    /// The app's icon, drawn from `AppIconDrawing` on its gradient and rounded, for an alert
+    /// in a render, which runs outside the bundle and has no icon of its own.
+    private static func standInAppIcon() -> NSImage {
+        let design = AppIconDrawing.shipped
+        return NSImage(size: NSSize(width: 64, height: 64), flipped: false) { rect in
+            guard let context = NSGraphicsContext.current?.cgContext else { return false }
+            let inset = rect.insetBy(dx: 6, dy: 6)
+            context.addPath(CGPath(roundedRect: inset, cornerWidth: 12, cornerHeight: 12, transform: nil))
+            context.clip()
+            let colors = [design.gradient.top, design.gradient.bottom].map { CGColor(srgbRed: $0[0], green: $0[1], blue: $0[2], alpha: 1) }
+            if let gradient = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB), colors: colors as CFArray, locations: [0, 1]) {
+                context.drawLinearGradient(gradient, start: CGPoint(x: 0, y: inset.maxY), end: CGPoint(x: 0, y: inset.minY), options: [])
+            }
+            for layer in design.layers.reversed() {
+                if let image = AppIconDrawing.image(of: layer) { context.draw(image, in: inset) }
+            }
+            return true
+        }
+    }
+
+    /// The stand-in agents: Mac, the default, then Bob and Jane, each on its own model and
+    /// thinking. Placeholder names only. `only` keeps Mac alone.
+    private static func standInAgents(only: Bool, defaults: UserDefaults) -> AgentRoster {
+        let mac = AgentEntry(.first, model: ModelSetting.current(defaults))
+        guard !only else { return .inMemory([mac]) }
+        return .inMemory([
+            mac,
+            AgentEntry(id: "bob", name: "Bob", subtitle: "Files and folders", model: "ollama/inkling-2-mini", thinking: .medium),
+            AgentEntry(id: "jane", name: "Jane", subtitle: "Research and writing", model: ModelSetting.current(defaults), thinking: .high, memory: false),
+        ])
+    }
+
+    /// Instructions and a memory file for each stand-in agent, in a temporary folder.
+    private static func writeStandInAgentFiles(_ roster: AgentRoster, in folder: URL) {
+        let instructions = [
+            "bob": "Tidy, sort, and rename files in the folders I name. Ask before deleting anything.",
+            "jane": "Find sources, summarize them, and draft short notes.",
+        ]
+        for agent in roster.agents {
+            let own = AgentFolder(agentID: agent.id, dataFolder: folder)
+            try? FileManager.default.createDirectory(at: own.memoryFolder, withIntermediateDirectories: true)
+            if let text = instructions[agent.id] {
+                try? Data(text.utf8).write(to: own.instructionsFile)
+            }
+            try? Data("Prefers dates as 2026-12-08.\n".utf8).write(to: own.memoryFolder.appending(path: "core.md"))
+        }
     }
 
     /// `--preview-settings-width <points>` shows the window that wide, and

@@ -10,9 +10,9 @@ import SwiftUI
 // - depth 0: the section list, `SettingsSectionListPane`, 200 points wide.
 // - depth 1: the section. Tools and History give their first level, and every other section
 //   its whole view.
-// - depth 2 and deeper: Tools' and History's own levels, from `ToolsStackPanes` and
-//   `HistoryStackPanes`, asked with their depth less one, so each counts its first level as
-//   depth 0. MCP Servers keeps its tool's pane as a stack of its own inside the section.
+// - depth 2 and deeper: Tools', History's, and Agents' own levels, from `ToolsStackPanes`,
+//   `HistoryStackPanes`, and `AgentsStackPanes`, asked with their depth less one, so each counts
+//   its first level as depth 0. MCP Servers keeps its tool's pane as a stack of its own inside the section.
 //
 // The section models still hold each section's own path, so leaving a section and coming back
 // finds it as it was, and the window's path is kept in step with them both ways. Each pane's
@@ -22,22 +22,26 @@ import SwiftUI
 struct SettingsOneStackView: View {
     let models: SettingsModels
     @Bindable var navigation: SettingsNavigation
+    /// The "Named agents" experiment, which decides whether Agents shows, read from the
+    /// window's preferences so a change applies at once.
+    @AppStorage(Experiment.namedAgents.key) private var namedAgents = false
 
     var body: some View {
         let tools = ToolsStackPanes(model: models.tools)
         let history = HistoryStackPanes(model: models.history, panes: models.history.panes)
+        let agents = AgentsStackPanes(model: models.agents)
         PaneStackView(state: navigation.stack) { strip in
-            stripWidth(strip, tools: tools, history: history)
+            stripWidth(strip, tools: tools, history: history, agents: agents)
         } title: { level in
-            title(level, tools: tools, history: history)
+            title(level, tools: tools, history: history, agents: agents)
         } rows: { path in
-            rows(path, tools: tools, history: history)
+            rows(path, tools: tools, history: history, agents: agents)
         } escape: { path in
             SettingsPaneStack.escape(from: path)
         } resolve: { requested, current in
             SettingsPaneStack.resolve(requested, from: current, kept: kept)
         } pane: { level in
-            pane(level, tools: tools, history: history)
+            pane(level, tools: tools, history: history, agents: agents)
         }
         .environment(\.imageData) { [images = models.history.images] in images.data(for: $0) }
         // The section models are where each section's place is kept. A change there, such as a
@@ -50,6 +54,9 @@ struct SettingsOneStackView: View {
         .onChange(of: models.tools.stack.path, initial: true) { _, _ in models.tools.fallBack() }
         .onChange(of: models.history.stack.path, initial: true) { _, _ in models.history.fallBack() }
         .onChange(of: models.history.panes) { _, _ in models.history.fallBack() }
+        .onChange(of: models.agents.agents, initial: true) { _, _ in models.agents.fallBack() }
+        .onChange(of: models.agents.stack.path) { _, _ in models.agents.fallBack() }
+        .onChange(of: namedAgents, initial: true) { _, on in navigation.setNamedAgents(on) }
     }
 
     // MARK: - The section's own place
@@ -65,6 +72,7 @@ struct SettingsOneStackView: View {
         switch SettingsSection(rawValue: id) {
         case .tools: models.tools.stack.path
         case .history: models.history.stack.path
+        case .agents: models.agents.stack.path
         default: PaneStackPath()
         }
     }
@@ -77,6 +85,7 @@ struct SettingsOneStackView: View {
         switch section {
         case .tools: if models.tools.stack.path != within { models.tools.stack.path = within }
         case .history: if models.history.stack.path != within { models.history.stack.path = within }
+        case .agents: if models.agents.stack.path != within { models.agents.stack.path = within }
         default: break
         }
         if navigation.section != section { navigation.section = section }
@@ -96,7 +105,9 @@ struct SettingsOneStackView: View {
             topDepth: SettingsPaneStack.depthInSection(level.topDepth))
     }
 
-    private func stripWidth(_ strip: PaneStrip, tools: ToolsStackPanes, history: HistoryStackPanes) -> CGFloat {
+    private func stripWidth(
+        _ strip: PaneStrip, tools: ToolsStackPanes, history: HistoryStackPanes, agents: AgentsStackPanes
+    ) -> CGFloat {
         // The section list asks for its whole width. The stack's layout narrows it, and then
         // covers it, as the window narrows.
         guard strip.depth > 0 else { return SettingsSectionListPane.width }
@@ -105,11 +116,12 @@ struct SettingsOneStackView: View {
         switch shownSection {
         case .tools: return tools.stripWidth(strip)
         case .history: return history.stripWidth(strip)
+        case .agents: return agents.stripWidth(strip)
         default: return 0
         }
     }
 
-    private func title(_ level: PaneLevel, tools: ToolsStackPanes, history: HistoryStackPanes) -> String {
+    private func title(_ level: PaneLevel, tools: ToolsStackPanes, history: HistoryStackPanes, agents: AgentsStackPanes) -> String {
         guard let id = SettingsPaneStack.section(of: level.path), let section = SettingsSection(rawValue: id) else {
             return SettingsSectionListPane.title
         }
@@ -117,22 +129,24 @@ struct SettingsOneStackView: View {
         switch section {
         case .tools: return tools.title(inSection(level))
         case .history: return history.title(inSection(level))
+        case .agents: return agents.title(inSection(level))
         default: return section.title
         }
     }
 
-    private func rows(_ path: PaneStackPath, tools: ToolsStackPanes, history: HistoryStackPanes) -> [String] {
+    private func rows(_ path: PaneStackPath, tools: ToolsStackPanes, history: HistoryStackPanes, agents: AgentsStackPanes) -> [String] {
         guard let id = SettingsPaneStack.section(of: path) else { return navigation.sections.map(\.rawValue) }
         let within = SettingsPaneStack.sectionPath(of: path)
         switch SettingsSection(rawValue: id) {
         case .tools: return tools.rows(within)
         case .history: return history.rows(within)
+        case .agents: return agents.rows(within)
         default: return []
         }
     }
 
     @ViewBuilder
-    private func pane(_ level: PaneLevel, tools: ToolsStackPanes, history: HistoryStackPanes) -> some View {
+    private func pane(_ level: PaneLevel, tools: ToolsStackPanes, history: HistoryStackPanes, agents: AgentsStackPanes) -> some View {
         if let id = SettingsPaneStack.section(of: level.path), let section = SettingsSection(rawValue: id) {
             switch section {
             case .tools:
@@ -140,6 +154,8 @@ struct SettingsOneStackView: View {
             case .history:
                 history.pane(inSection(level))
                     .onAppear { if level.depth == SettingsPaneStack.sectionDepth { models.history.reload() } }
+            case .agents:
+                agents.pane(inSection(level))
             default:
                 // A minimum of zero keeps a section's ideal size, such as a long line in the
                 // instructions editor, from pushing the window or the panes around.

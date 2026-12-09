@@ -29,7 +29,8 @@ public struct AgentParts: Sendable {
 ///
 /// What is the agent's own comes from its `AgentFolder`: the thread and its index, the
 /// instructions, memory, and task links. Everything here is shared, so two agents built by
-/// one factory have the same tool list and differ only in what those tools read and write.
+/// one factory have the same tool list and differ only in what those tools read and write. The
+/// one exception is an agent with memory off, which has no memory tools.
 public struct AgentFactory: Sendable {
     /// How requests reach the models, from the account.
     public var providerAccess: OpenAIResponsesProvider.Access
@@ -93,12 +94,18 @@ public struct AgentFactory: Sendable {
     }
 
     /// Builds the agent's parts with its model and thinking read from the roster at each
-    /// request, so a change there applies from the agent's next reply.
-    public func make(_ agent: AgentEntry, roster: AgentRoster) -> AgentParts {
+    /// request, so a change there applies from the agent's next reply. Its memory switch is
+    /// read here, once, since memory changes the tool list and the instructions.
+    ///
+    /// - Parameter thread: The agent's thread when it is already open, as when the app builds
+    ///   an agent again after its memory switch changed, so one store keeps writing the file.
+    public func make(_ agent: AgentEntry, roster: AgentRoster, thread: ThreadStore? = nil) -> AgentParts {
         let id = agent.id
         let launchedModel = agent.model
         return make(
             agent.definition,
+            memory: agent.memory,
+            thread: thread,
             model: { roster.model(for: id, fallback: launchedModel) },
             reasoningEffort: { roster.thinking(for: id).rawValue })
     }
@@ -107,26 +114,32 @@ public struct AgentFactory: Sendable {
     /// is the one step that can fail. Nothing is written until the agent's first message.
     ///
     /// - Parameters:
+    ///   - memory: False for an agent with memory off: no memory library, so no memory block
+    ///     in its instructions and no memory tools.
+    ///   - thread: The agent's thread when it is already open. Nil opens it.
     ///   - model: The agent's model, read at the start of each reply.
     ///   - reasoningEffort: How hard it thinks, read with the model.
     public func make(
         _ agent: AgentDefinition,
+        memory: Bool = true,
+        thread openThread: ThreadStore? = nil,
         model: @escaping @Sendable () -> String,
         reasoningEffort: @escaping @Sendable () -> String = { OpenAIModel.defaultReasoningEffort }
     ) -> AgentParts {
         let folder = folder(for: agent)
-        let prompt = prompt(for: agent)
-        let memories = prompt.memories ?? MemoryLibrary(folder: folder.memoryFolder)
+        let prompt = prompt(for: agent, memory: memory)
         let taskLinks = TaskLinkStore(fileURL: folder.taskLinksFile)
-        var thread: ThreadStore?
+        var thread = openThread
         var threadError: (any Error)?
-        do {
-            thread = try ThreadStore(fileURL: folder.threadFile, searchIndexURL: folder.historyIndexFile)
-        } catch {
-            threadError = error
+        if thread == nil {
+            do {
+                thread = try ThreadStore(fileURL: folder.threadFile, searchIndexURL: folder.historyIndexFile)
+            } catch {
+                threadError = error
+            }
         }
         // Built once, so the tool list stays the same for the whole run.
-        let tools = tools(history: thread, memories: memories, taskLinks: taskLinks)
+        let tools = tools(history: thread, memories: prompt.memories, taskLinks: taskLinks)
         let promptCacheKey = agent.promptCacheKey(installationID: installationID)
         var loop: AgentLoop?
         if let thread {
@@ -152,19 +165,22 @@ public struct AgentFactory: Sendable {
     /// The agent's instructions, from its own instructions file and memory, with the shared
     /// skills. The tool list has `set_links`, so the instructions say what the links row is
     /// for, and the groups are behind `find_tools` and `use_tool`, so the instructions list them.
-    public func prompt(for agent: AgentDefinition) -> AgentPrompt {
+    ///
+    /// - Parameter memory: False for an agent with memory off, whose prompt has no memory.
+    public func prompt(for agent: AgentDefinition, memory: Bool = true) -> AgentPrompt {
         let folder = folder(for: agent)
         return AgentPrompt(
             instructions: InstructionsStore(fileURL: folder.instructionsFile),
             skills: skills,
-            memories: MemoryLibrary(folder: folder.memoryFolder),
+            memories: memory ? MemoryLibrary(folder: folder.memoryFolder) : nil,
             taskLinks: true,
             toolGroups: onDemandGroups.map { AgentInstructions.ToolGroupSummary(name: $0.name, summary: $0.summary) })
     }
 
     /// An agent's tool list: the built-in tools over its thread, memory, and task links, then
-    /// the shared ones. Every agent's list has the same tools in the same order.
-    private func tools(history: ThreadStore?, memories: MemoryLibrary, taskLinks: TaskLinkStore) -> ToolRegistry {
+    /// the shared ones. Every agent's list has the same tools in the same order, except that an
+    /// agent with memory off has no memory tools.
+    private func tools(history: ThreadStore?, memories: MemoryLibrary?, taskLinks: TaskLinkStore) -> ToolRegistry {
         ToolRegistry(
             builtIn: BuiltInTools.make(
                 skills: skills, history: history, memories: memories,

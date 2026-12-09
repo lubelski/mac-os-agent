@@ -1,0 +1,432 @@
+import AppKit
+import MacOSAgentCore
+import Observation
+import SwiftUI
+
+// Settings, Agents, with the "Named agents" experiment on: the agents in a list, each one's
+// pane over it, and that agent's instructions and memory over its pane. The section's levels
+// are in the window's one pane stack, as Tools' and History's are. See `AgentsPaneStack` for
+// what each depth shows and `SettingsOneStackView` for how the window asks for them.
+
+/// What Settings, Agents shows and changes. The roster is read live, so a change from
+/// anywhere, such as the model in the menu bar menu, shows at once.
+@MainActor
+@Observable
+final class AgentsSettingsModel {
+    /// Where the pane stack is: `[agent]` or `[agent, instructions or memory]`. Kept here so the
+    /// stack and its scroll places last while the window is open.
+    let stack = PaneStackState()
+    /// The agent whose name field takes focus when its pane shows: one just added.
+    var focusesNameOf: String?
+    @ObservationIgnored let control: any AgentsControl
+    @ObservationIgnored let account: ModelAccount
+    /// Shows the sheet that asks before deleting, and calls the closure on Delete. Set by the
+    /// window, which the sheet goes on.
+    @ObservationIgnored var confirmDeletion: ((AgentDeletion, @escaping () -> Void) -> Void)?
+    /// Each agent's instructions editor and memory, made the first time its pane asks, by the
+    /// agent's id and memory switch, so a change of switch gets the prompt it runs on.
+    @ObservationIgnored private var instructionModels: [String: InstructionsSettingsModel] = [:]
+    @ObservationIgnored private var memoryModels: [String: MemorySettingsModel] = [:]
+
+    init(control: any AgentsControl, account: ModelAccount) {
+        self.control = control
+        self.account = account
+    }
+
+    var roster: AgentRoster { control.roster }
+    var agents: [AgentEntry] { roster.agents }
+
+    /// A path that names an agent that is gone, such as one just deleted, falls back to the
+    /// part that is still there.
+    func fallBack() {
+        let valid = AgentsPaneStack.validPrefix(of: stack.path, agents: agents)
+        if valid != stack.path { stack.path = valid }
+    }
+
+    /// Opens an agent's pane, and its instructions or memory, from a preview's words.
+    func showInStack(_ words: [String]) {
+        stack.path = AgentsPaneStack.path(showing: words, agents: agents)
+    }
+
+    // MARK: - Changes
+
+    /// Adds an agent, opens its pane, and puts the cursor in its name.
+    func add() {
+        guard let agent = control.addAgent() else { return }
+        focusesNameOf = agent.id
+        stack.path = PaneStackPath([agent.id])
+    }
+
+    /// Asks on a sheet before deleting the agent, with Cancel the default.
+    func requestDelete(_ id: String) {
+        guard let deletion = AgentDeletion(id, in: roster.contents) else { return }
+        confirmDeletion?(deletion) { [weak self] in self?.delete(id) }
+    }
+
+    /// Deletes the agent at once and goes back to the list.
+    func delete(_ id: String) {
+        stack.path = PaneStackPath()
+        instructionModels = instructionModels.filter { !$0.key.hasPrefix("\(id)|") }
+        memoryModels = memoryModels.filter { !$0.key.hasPrefix("\(id)|") }
+        Task {
+            await control.deleteAgent(id)
+            fallBack()
+        }
+    }
+
+    func setMemory(_ on: Bool, for id: String) {
+        control.setMemory(on, for: id)
+    }
+
+    // MARK: - An agent's instructions and memory
+
+    private func key(_ agent: AgentEntry) -> String { "\(agent.id)|\(agent.memory)" }
+
+    func instructions(for agent: AgentEntry) -> InstructionsSettingsModel? {
+        if let model = instructionModels[key(agent)] { return model }
+        guard let prompt = control.prompt(for: agent.id) else { return nil }
+        let model = InstructionsSettingsModel(prompt: prompt)
+        instructionModels[key(agent)] = model
+        return model
+    }
+
+    /// The agent's memory. With its switch off, the folder as it was left, which it no longer
+    /// reads or changes.
+    func memory(for agent: AgentEntry) -> MemorySettingsModel? {
+        if let model = memoryModels[key(agent)] { return model }
+        guard let prompt = control.prompt(for: agent.id) else { return nil }
+        var shown = prompt
+        if prompt.memories == nil, let folder = control.folder(for: agent.id) {
+            shown = AgentPrompt(memories: MemoryLibrary(folder: folder.memoryFolder))
+        }
+        let model = MemorySettingsModel(prompt: shown)
+        memoryModels[key(agent)] = model
+        return model
+    }
+
+    /// The first line of the agent's instructions, for its row.
+    func instructionsSummary(for agent: AgentEntry) -> String {
+        guard let text = control.prompt(for: agent.id)?.instructions.load() else { return "" }
+        return text.split(whereSeparator: \.isNewline)
+            .map { $0.trimmingCharacters(in: .whitespaces).trimmingCharacters(in: CharacterSet(charactersIn: "#-* ")) }
+            .first { !$0.isEmpty } ?? ""
+    }
+
+    /// Reads each open agent's files again, since the agent and the owner change them while
+    /// the window is closed.
+    func reload() {
+        for model in instructionModels.values { model.reloadIfUnchanged() }
+        for model in memoryModels.values { model.reload() }
+    }
+}
+
+/// Settings, Agents, as levels of the window's pane stack: the agents, an agent's pane, and its
+/// instructions or memory. Asked with its first level at depth 0, as `ToolsStackPanes` is.
+@MainActor
+struct AgentsStackPanes {
+    /// How much of the list shows beside an agent's pane: the agents' names.
+    static let listStripWidth: CGFloat = 200
+    /// How much of an agent's pane shows beside its instructions or memory.
+    static let agentStripWidth: CGFloat = 170
+
+    let model: AgentsSettingsModel
+
+    func stripWidth(_ strip: PaneStrip) -> CGFloat {
+        switch strip.depth {
+        case 0: strip.isNearest ? Self.listStripWidth : PaneStackLayout.collapsedWidth
+        default: Self.agentStripWidth
+        }
+    }
+
+    func title(_ level: PaneLevel) -> String {
+        AgentsPaneStack.pane(at: level.depth, of: level.path, agents: model.agents)?.title ?? ""
+    }
+
+    func rows(_ path: PaneStackPath) -> [String] {
+        AgentsPaneStack.rows(of: path, agents: model.agents)
+    }
+
+    @ViewBuilder
+    func pane(_ level: PaneLevel) -> some View {
+        switch AgentsPaneStack.pane(at: level.depth, of: level.path, agents: model.agents) {
+        case .agents:
+            AgentListPane(model: model)
+        case .agent(let agent):
+            AgentPane(agentID: agent.id, model: model)
+                // Another agent starts with its own fields.
+                .id(agent.id)
+        case .instructions(let agent):
+            AgentDrillPane(agent: agent, title: "Instructions") {
+                if let instructions = model.instructions(for: agent) {
+                    InstructionsSettingsView(model: instructions)
+                }
+            }
+        case .memory(let agent):
+            AgentDrillPane(agent: agent, title: "Memory") {
+                if let memory = model.memory(for: agent) {
+                    MemorySettingsView(model: memory)
+                }
+            }
+        case nil:
+            Color.clear
+        }
+    }
+}
+
+/// The base pane: what the section is, the default agent, a row per agent, and Add Agent….
+struct AgentListPane: View {
+    let model: AgentsSettingsModel
+
+    var body: some View {
+        let contents = model.roster.contents
+        Form {
+            Section {
+                Picker("Default agent", selection: Binding(
+                    get: { contents.defaultAgentID ?? "" },
+                    set: { model.roster.setDefault($0) }
+                )) {
+                    ForEach(contents.agents) { agent in
+                        Text(agent.name).tag(agent.id)
+                    }
+                    if contents.agents.isEmpty {
+                        Text("None").tag("")
+                    }
+                }
+                .disabled(contents.agents.isEmpty)
+            } header: {
+                Text("Up to three agents. Each has its own chat.")
+                    .font(.body)
+                    .foregroundStyle(.secondary)
+                    .textCase(nil)
+            }
+            if !contents.agents.isEmpty {
+                Section {
+                    ForEach(contents.agents) { agent in
+                        PaneStackLink(id: agent.id) {
+                            AgentRow(agent: agent)
+                        }
+                        .accessibilityHint(Text("Shows the agent's settings"))
+                    }
+                }
+            }
+            Section {
+                HStack {
+                    Button("Add Agent…") { model.add() }
+                        .disabled(contents.isFull)
+                    Spacer()
+                }
+            } footer: {
+                if contents.isFull {
+                    Text("Three agents is the most. Delete one to add another.")
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .formStyle(.grouped)
+    }
+}
+
+/// An agent in the list: its name and subtitle, its model on the right, and a ›.
+struct AgentRow: View {
+    let agent: AgentEntry
+
+    var body: some View {
+        HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(agent.name).fontWeight(.semibold).lineLimit(1)
+                if !agent.subtitle.isEmpty {
+                    Text(agent.subtitle)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+            }
+            Spacer(minLength: 8)
+            Text(ModelSetting.displayName(id: agent.model))
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+            PaneChevron()
+        }
+        .padding(.vertical, 4)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text("\(agent.name), \(ModelSetting.displayName(id: agent.model))"))
+    }
+}
+
+/// One agent's pane: its name and subtitle, its model and thinking, its instructions, its
+/// memory, and Delete Agent….
+struct AgentPane: View {
+    let agentID: String
+    let model: AgentsSettingsModel
+    @State private var name = ""
+    @State private var subtitle = ""
+    @FocusState private var nameFocused: Bool
+
+    var body: some View {
+        if let agent = model.roster.agent(agentID) {
+            VStack(alignment: .leading, spacing: 0) {
+                PaneTitle(
+                    title: Text(agent.name).font(.title3.weight(.semibold)),
+                    subtitle: agent.subtitle.isEmpty ? nil : agent.subtitle)
+                Divider().opacity(0.6)
+                form(agent)
+            }
+            .onAppear {
+                name = agent.name
+                subtitle = agent.subtitle
+                if model.focusesNameOf == agentID {
+                    model.focusesNameOf = nil
+                    // After the pane has slid in, so the field is there to take focus.
+                    Task {
+                        try? await Task.sleep(for: .milliseconds(350))
+                        nameFocused = true
+                    }
+                }
+            }
+        }
+    }
+
+    private func form(_ agent: AgentEntry) -> some View {
+        Form {
+            Section("Agent") {
+                TextField("Name", text: $name)
+                    .focused($nameFocused)
+                    .onChange(of: name) { _, typed in model.roster.rename(agentID, to: typed) }
+                    .onChange(of: nameFocused) { _, focused in
+                        // A name left empty goes back to the one saved.
+                        if !focused, name.trimmingCharacters(in: .whitespaces).isEmpty {
+                            name = model.roster.agent(agentID)?.name ?? name
+                        }
+                    }
+                TextField("Subtitle", text: $subtitle, prompt: Text("What it is for"))
+                    .onChange(of: subtitle) { _, typed in model.roster.setSubtitle(typed, for: agentID) }
+            }
+            Section("Model") {
+                AgentModelPicker(account: model.account, selection: Binding(
+                    get: { agent.model },
+                    set: { model.roster.setModel($0, for: agentID) }))
+                Picker("Thinking", selection: Binding(
+                    get: { agent.thinking },
+                    set: { model.roster.setThinking($0, for: agentID) }
+                )) {
+                    ForEach(AgentThinking.allCases, id: \.self) { thinking in
+                        Text(thinking.title).tag(thinking)
+                    }
+                }
+            }
+            Section("What \(agent.name) does") {
+                PaneStackLink(id: AgentsPaneStack.instructions) {
+                    AgentDrillRow(title: "Instructions", value: model.instructionsSummary(for: agent))
+                }
+            }
+            Section("Memory") {
+                Toggle(isOn: Binding(
+                    get: { agent.memory },
+                    set: { model.setMemory($0, for: agentID) }
+                )) {
+                    Text("Memory")
+                    Text("Remembers things between conversations")
+                }
+                PaneStackLink(id: AgentsPaneStack.memory) {
+                    AgentDrillRow(title: "Memory", value: agent.memory ? "" : "Not used while off")
+                }
+            }
+            Section {
+                HStack {
+                    Spacer()
+                    Button("Delete Agent…", role: .destructive) { model.requestDelete(agentID) }
+                }
+            }
+        }
+        .formStyle(.grouped)
+    }
+}
+
+/// A row in an agent's pane that opens a level over it: its title, a quiet value, and a ›.
+struct AgentDrillRow: View {
+    let title: String
+    let value: String
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(title)
+            Spacer(minLength: 16)
+            Text(value)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .truncationMode(.tail)
+            PaneChevron()
+        }
+        .padding(.vertical, 2)
+    }
+}
+
+/// An agent's instructions or memory, as a pane over the agent's: the existing section's view
+/// under a title that says whose it is.
+struct AgentDrillPane<Content: View>: View {
+    let agent: AgentEntry
+    let title: String
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            PaneTitle(scope: agent.name, title: Text(title).font(.headline))
+            Divider().opacity(0.6)
+            content
+                .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
+        }
+    }
+}
+
+/// An agent's model: the account's models, then the ones Ollama serves on this Mac, as
+/// Settings, General offers them.
+struct AgentModelPicker: View {
+    let account: ModelAccount
+    @Binding var selection: String
+    /// Read from Ollama when the picker appears.
+    @State private var localModels: [String] = []
+
+    var body: some View {
+        let choices = account.modelChoices(current: selection)
+        let listed = choices.models.map(\.id) + localModels.map(Ollama.modelID)
+        Picker("Model", selection: $selection) {
+            ForEach(choices.models) { model in
+                Text(model.name).tag(model.id)
+            }
+            if !localModels.isEmpty {
+                Section("Ollama") {
+                    ForEach(localModels, id: \.self) { name in
+                        Text(Ollama.displayName(name)).tag(Ollama.modelID(name))
+                    }
+                }
+            }
+            if !listed.contains(selection) {
+                Text(ModelSetting.displayName(id: selection)).tag(selection)
+            }
+        }
+        .task {
+            localModels = await Ollama.installedModels()
+        }
+    }
+}
+
+/// The sheet that asks before an agent is deleted. Cancel is the default button, so Return
+/// keeps the agent.
+@MainActor
+enum AgentDeletionAlert {
+    /// The response for Delete, the second button.
+    static let deleteResponse = NSApplication.ModalResponse.alertSecondButtonReturn
+
+    static func make(_ deletion: AgentDeletion) -> NSAlert {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = deletion.title
+        alert.informativeText = deletion.message
+        // The first button is the default, and sits on the trailing side.
+        alert.addButton(withTitle: "Cancel")
+        let delete = alert.addButton(withTitle: "Delete")
+        delete.hasDestructiveAction = true
+        return alert
+    }
+}
