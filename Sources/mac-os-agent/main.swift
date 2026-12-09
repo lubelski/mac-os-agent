@@ -80,6 +80,26 @@ MainActor.assumeIsolated {
         return
     }
     if let index = arguments.firstIndex(of: "--preview-panel"), index + 1 < arguments.count,
+       let model = NamedAgentsPreview.aboutModel(named: arguments[index + 1])
+    {
+        // An agent's About window with stand-in data, drawn offscreen or shown without taking focus.
+        if let index = arguments.firstIndex(of: "--appearance"), index + 1 < arguments.count {
+            app.appearance = NSAppearance(named: arguments[index + 1] == "light" ? .aqua : .darkAqua)
+        }
+        let about = AgentAboutWindowController(model: model, remembersFrame: false)
+        if PreviewRender.isRendering {
+            PreviewRender.render(about.window)
+        } else {
+            about.window.orderFrontRegardless()
+        }
+        Timer.scheduledTimer(withTimeInterval: 4, repeats: false) { _ in
+            _ = about
+            exit(0)
+        }
+        app.run()
+        return
+    }
+    if let index = arguments.firstIndex(of: "--preview-panel"), index + 1 < arguments.count,
        let session = PanelPreview.session(named: arguments[index + 1])
     {
         // Shows the panel with stand-in data and nothing else: no menu bar item, no hotkey,

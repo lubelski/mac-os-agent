@@ -28,7 +28,10 @@ struct SummonView: View {
                 incognito: session.isIncognito
                     ? .init(canClear: canClear, clear: { session.requestDiscard(.clear) })
                     : nil,
-                modelID: session.modelID)
+                modelID: session.modelID,
+                chat: session.chatTitle.map { title in
+                    .init(name: title.name, subtitle: title.subtitle, showAbout: { session.showAbout?() })
+                })
             PanelDivider()
             HistoryView(session: session, now: now)
             if let discard = session.pendingDiscard {
@@ -67,6 +70,11 @@ struct SummonView: View {
             ImageDrop.attach(providers, to: session)
         }
         .coordinateSpace(.named(Self.panelSpace))
+        // A chat lays its messages out full width, with no names or pictures, whatever the
+        // setting in Appearance. Set inside the theme, so it wins over the setting.
+        .transformEnvironment(\.messageLayout) { layout in
+            if session.isChat { layout = .fullWidth }
+        }
         // A faint tint on the surface, with the label in the top bar, keeps the incognito window
         // apart from the main panel for its whole life.
         .themedPanel(incognito: session.isIncognito)
@@ -164,9 +172,11 @@ struct SummonView: View {
     /// The panel's content, in which the pill's frame is measured for the match card's window.
     static let panelSpace = "panel"
 
-    /// The incognito window says what it is for where the owner types, too.
+    /// The incognito window says what it is for where the owner types, too, and a chat names
+    /// who the message goes to.
     private var placeholder: String {
-        session.isIncognito ? "Open an app or ask a question" : "Tell your Mac what to do"
+        if let chat = session.chatTitle { return "Message \(chat.name)" }
+        return session.isIncognito ? "Open an app or ask a question" : "Tell your Mac what to do"
     }
 }
 

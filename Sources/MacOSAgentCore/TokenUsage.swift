@@ -67,8 +67,9 @@ public struct UsageRecord: Sendable, Equatable, Codable {
     /// when the request before it is a prefix of this one, or when there is none to compare
     /// with, such as the first request after a launch or a model change.
     public var diverged: Int?
-    /// The id of the agent whose request it was. Missing from lines written before there were
-    /// agents, which were all the first agent's, and from the incognito window's. See `agentID`.
+    /// The id of the agent whose request it was, or `AgentDefinition.incognitoUsageID` for the
+    /// incognito window's. Missing from lines written before there were agents, which were all
+    /// the first agent's, and from the incognito window's before it was marked. See `agentID`.
     public var agent: String?
     /// Which Mac and build wrote the line. See `UsageDevice`. Missing from older lines.
     public var device: String?
@@ -92,7 +93,7 @@ public struct UsageRecord: Sendable, Equatable, Codable {
     }
 
     /// The agent whose request it was. A line with no agent id reads as the first agent's,
-    /// since every line before agents was. The incognito window's lines carry none either.
+    /// since every line before agents was.
     public var agentID: String { agent ?? AgentDefinition.firstID }
 
     public var usage: TokenUsage {

@@ -140,6 +140,10 @@ public struct Transcript: Equatable, Sendable {
     /// its own to be found by its call, as Settings, History finds one for its command pane
     /// (`HistoryPanes.call`). An opening then shows nothing.
     public let showsLines: Bool
+    /// False in a chat window of the named agents experiment, which is only a chat: what the
+    /// owner did without a message, an app opened or a quick action run, shows nothing at all,
+    /// not even a line. It is still in the thread. Read only with `showsLines` on.
+    public let showsOwnerActions: Bool
     /// The entry id of a quick action that is running while `showsLines` is on. Its steps get
     /// no rows of their own.
     private var runningActionID: UUID?
@@ -148,10 +152,15 @@ public struct Transcript: Equatable, Sendable {
     ///   not among them shows the tool's name.
     ///   - showsLines: Draws what the owner did without a message as one line each, as the
     ///     panel does.
-    public init(calendar: Calendar = .current, summaries: ToolCallSummaries = .builtIn, showsLines: Bool = false) {
+    ///   - showsOwnerActions: False draws nothing for them, in a chat that is only a chat.
+    public init(
+        calendar: Calendar = .current, summaries: ToolCallSummaries = .builtIn, showsLines: Bool = false,
+        showsOwnerActions: Bool = true
+    ) {
         self.calendar = calendar
         self.summaries = summaries
         self.showsLines = showsLines
+        self.showsOwnerActions = showsOwnerActions
     }
 
     /// Builds the rows for a thread loaded from disk. A command that never got a result, because
@@ -159,9 +168,9 @@ public struct Transcript: Equatable, Sendable {
     /// Each tool call shows the summary its tool gives, as it did while it ran.
     public init(
         entries: some Sequence<ThreadEntry>, calendar: Calendar = .current, summaries: ToolCallSummaries = .builtIn,
-        showsLines: Bool = false
+        showsLines: Bool = false, showsOwnerActions: Bool = true
     ) {
-        self.init(calendar: calendar, summaries: summaries, showsLines: showsLines)
+        self.init(calendar: calendar, summaries: summaries, showsLines: showsLines, showsOwnerActions: showsOwnerActions)
         for entry in entries { apply(entry) }
         for index in rows.indices {
             if case .tool(let command, let status, let output) = rows[index].kind, status != .finished {
@@ -259,7 +268,7 @@ public struct Transcript: Equatable, Sendable {
             if let call = item.hostedToolCall { applyHostedCall(call, item: item, entry: entry) }
         case .appOpened(let opening):
             // Without lines an opening shows nothing.
-            guard showsLines else { break }
+            guard showsLines, showsOwnerActions else { break }
             append(TranscriptRow(id: entry.id.uuidString, kind: .line(.opened(opening, date: entry.date))))
         }
     }
@@ -269,6 +278,7 @@ public struct Transcript: Equatable, Sendable {
     private mutating func applyActionLine(_ action: ThreadItem.QuickActionRun, text: String, entry: ThreadEntry) {
         let id = entry.id.uuidString
         if runningActionID == entry.id { runningActionID = nil }
+        guard showsOwnerActions else { return }
         lastUserDate = entry.date
         let line = TranscriptLine.ran(action, typed: text, date: entry.date)
         if let index = indexByID[id] {
@@ -314,6 +324,7 @@ public struct Transcript: Equatable, Sendable {
         if tracker.lastActivity == nil, pendingSeparator == nil, rows.isEmpty { beginEpisode(at: start.date) }
         if showsLines {
             runningActionID = start.entryID
+            guard showsOwnerActions else { return }
             append(TranscriptRow(id: id, kind: .line(TranscriptLine(
                 verb: TranscriptLine.running, name: start.name, icon: .quickAction, typed: start.text, date: start.date))))
             return

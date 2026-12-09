@@ -50,6 +50,13 @@ public enum Experiment: String, CaseIterable, Sendable, Identifiable {
     /// The menu bar icon still shows the panel. Read at each press of the shortcut, so it takes
     /// effect now. See `LauncherNavigation` and `planning/launcher-with-stacked-panels.md`.
     case launcherWithStackedPanels
+    /// Each agent in the roster gets a chat window of its own, with its name and subtitle in
+    /// the title bar and ⓘ for an About window. Chats are only chats: no instant actions and no
+    /// lines for apps opened or quick actions run, which start in the launcher. So it turns the
+    /// launcher on too: the summon shortcut shows it, and a request typed there goes to the
+    /// default agent's chat. Read at launch, since it decides which windows exist. See
+    /// `planning/named-agents.md`.
+    case namedAgents
 
     public var id: String { rawValue }
 
@@ -57,6 +64,7 @@ public enum Experiment: String, CaseIterable, Sendable, Identifiable {
     public var title: String {
         switch self {
         case .launcherWithStackedPanels: "Launcher with a bar and stacked panels"
+        case .namedAgents: "Named agents"
         }
     }
 
@@ -66,6 +74,7 @@ public enum Experiment: String, CaseIterable, Sendable, Identifiable {
     public var whenAChangeTakesEffect: String {
         switch self {
         case .launcherWithStackedPanels: "Now."
+        case .namedAgents: "At the next launch."
         }
     }
 
@@ -75,7 +84,14 @@ public enum Experiment: String, CaseIterable, Sendable, Identifiable {
     public var key: String {
         switch self {
         case .launcherWithStackedPanels: "ExperimentLauncherWithStackedPanels"
+        case .namedAgents: "ExperimentNamedAgents"
         }
+    }
+
+    /// Whether the summon shortcut shows the launcher: its own switch, or Named agents, which
+    /// reaches agents from the launcher.
+    public static func launcherIsOn(_ defaults: UserDefaults = .standard) -> Bool {
+        launcherWithStackedPanels.isOn(defaults) || namedAgents.isOn(defaults)
     }
 
     public func isOn(_ defaults: UserDefaults = .standard) -> Bool {

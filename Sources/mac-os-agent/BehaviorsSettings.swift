@@ -44,6 +44,7 @@ struct BehaviorsSettingsView: View {
 /// Features being tried, each a switch, off until the owner turns it on. See `Experiment`.
 struct ExperimentsSettingsView: View {
     @AppStorage(Experiment.launcherWithStackedPanels.key) private var launcher = false
+    @AppStorage(Experiment.namedAgents.key) private var namedAgents = false
 
     /// An experiment's key (`Experiment.rawValue`) to scroll to when the section appears, for
     /// `--preview-settings experiments --preview-item <key>`. Used by previews only.
@@ -67,6 +68,11 @@ struct ExperimentsSettingsView: View {
                     Text("The summon shortcut shows a launcher instead of the panel: a bar with the text field, and the apps and quick actions it matches in a panel under it. Right Arrow on an app slides in what you can do with it, and its windows after that, each over the one before. Left Arrow or Escape goes back. A request goes to the agent in the panel. The menu bar icon still shows the panel. Listing another app's windows needs Accessibility access.")
                 }
                 .id(Experiment.launcherWithStackedPanels.rawValue)
+                Toggle(isOn: $namedAgents) {
+                    Text(Experiment.namedAgents.title)
+                    Text("Each agent gets a chat window of its own, with its name and what it is for at the top, and ⓘ for what it is doing, its model, and its tools. A chat is only a chat: apps and quick actions are opened from the launcher, which this turns on too. A request typed there goes to the default agent's chat, and the menu bar icon shows that chat. Takes effect at the next launch.")
+                }
+                .id(Experiment.namedAgents.rawValue)
             } header: {
                 Text("Features being tried. They may change or go.")
                     .font(.body)
