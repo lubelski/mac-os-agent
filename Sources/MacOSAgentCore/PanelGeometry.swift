@@ -127,6 +127,26 @@ public enum PanelGeometry {
         return CGRect(x: x.rounded(), y: y.rounded(), width: width, height: height)
     }
 
+    /// How far each window steps from the one before when windows cascade, as macOS steps
+    /// new document windows.
+    public static let cascadeStep: CGFloat = 28
+
+    /// A window opening for the first time after another: a step right and down from its top
+    /// left, at its own size. It stays inside the screen's margin: past the right or bottom
+    /// it goes back to the margin on that side.
+    public static func cascadedFrame(size: CGSize, after previous: CGRect, in visible: CGRect) -> CGRect {
+        let room = visible.insetBy(dx: screenMargin, dy: screenMargin)
+        let width = min(size.width, room.width)
+        let height = min(size.height, room.height)
+        var x = previous.minX + cascadeStep
+        var top = previous.maxY - cascadeStep
+        if x + width > room.maxX { x = room.minX }
+        if top - height < room.minY { top = room.maxY }
+        x = min(max(x, room.minX), room.maxX - width)
+        top = min(max(top, room.minY + height), room.maxY)
+        return CGRect(x: x.rounded(), y: (top - height).rounded(), width: width, height: height)
+    }
+
     /// Whether enough of the frame is on a screen for the owner to see it and grab it.
     public static func isReachable(_ frame: CGRect, on visibleFrames: [CGRect]) -> Bool {
         visibleFrames.contains { $0.intersection(frame).height >= 60 && $0.intersection(frame).width >= 120 }

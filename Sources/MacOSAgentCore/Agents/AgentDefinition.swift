@@ -25,6 +25,10 @@ public struct AgentDefinition: Identifiable, Equatable, Hashable, Sendable {
     /// folder, which were there before an app could have more than one agent.
     public static let firstID = "first"
 
+    /// What the incognito window's lines in the usage log carry in place of an agent id, so
+    /// per-agent figures leave them out. No agent can take it as its id.
+    public static let incognitoUsageID = "incognito"
+
     /// The agent the app ships with.
     public static let first = AgentDefinition(id: firstID, name: "Mac", subtitle: "Anything on this Mac")
 
@@ -32,9 +36,10 @@ public struct AgentDefinition: Identifiable, Equatable, Hashable, Sendable {
     public var isFirst: Bool { id == Self.firstID }
 
     /// True when `id` can name a folder under `agents/`: 1 to 64 lower-case ASCII letters,
-    /// digits, and hyphens, not starting with a hyphen. So no id can reach outside its folder.
+    /// digits, and hyphens, not starting with a hyphen, so no id can reach outside its folder,
+    /// and not `incognitoUsageID`.
     public static func isValidID(_ id: String) -> Bool {
-        guard (1...64).contains(id.count), id.first != "-" else { return false }
+        guard (1...64).contains(id.count), id.first != "-", id != incognitoUsageID else { return false }
         return id.allSatisfy(idCharacters.contains)
     }
 
