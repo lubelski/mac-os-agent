@@ -1,6 +1,6 @@
 # A launcher with a bar and stacked panels
 
-A launcher on the summon shortcut, apart from the conversation. It opens apps, takes actions on them, and hands a typed request to the agent. Worked out with the owner in Figma over six rounds, 2026-12-07 and 2026-12-08. The owner's verdict on round 6: "didn't expect to like this but I'm pretty into it ... this feels like it's worth trying". The first slice is being built behind a switch in Settings, Experiments, to try in the app.
+A launcher on the summon shortcut, apart from the conversation. It opens apps, takes actions on them, and hands a typed request to the agent. Worked out with the owner in Figma over six rounds, 2026-12-07 and 2026-12-08. The owner's verdict on round 6: "didn't expect to like this but I'm pretty into it ... this feels like it's worth trying". The first slice, for apps, was built behind a switch in Settings, Experiments, and settled on 2026-12-08 with named agents, which reach agents from the launcher (owner: "I say ship it and proceed with whatever else needs to be built"). The summon shortcut shows the launcher, and the switch is gone. What is built is in "The launcher" and "Named agents" in [decided.md](decided.md).
 
 ## Mockups
 
@@ -43,5 +43,9 @@ Not in the first slice: files, folders, people, conversations waiting on an answ
 
 - Whether the results still matter once a level covers them. The owner: "tbd in practice".
 - Where the bar sits on the screen, and what a level does when the bar is near the screen's right edge and there is no room to hang past it.
-- Conversation windows of their own. Rounds 2 and 3 in the same Figma file drew several shapes, and the owner kept a small window with a drawer and the menu bar drop-down. Several windows would depart from "One thread" in [decided.md](decided.md), which says there are no separate chats to pick from. Undecided.
 - What a folder's level shows, its contents or things to do with it. Round 5 found folders the one kind that strains the shape.
+
+## Readings
+
+- A request typed in the launcher goes to an agent's chat: the default agent's when nothing else matches, or the one picked from its row or "Send to…". The conversation windows are each agent's chat, with "Chats open in" a window each or one window with a drawer. See [named-agents.md](named-agents.md).
+- Apps and quick actions taken in the launcher run through the default agent's session, so they are kept in that agent's thread. With no agents an app still opens, and a quick action does nothing.
