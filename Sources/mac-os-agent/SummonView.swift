@@ -30,7 +30,9 @@ struct SummonView: View {
                     : nil,
                 modelID: session.modelID,
                 chat: session.chatTitle.map { title in
-                    .init(name: title.name, subtitle: title.subtitle, showAbout: { session.showAbout?() })
+                    .init(
+                        name: title.name, subtitle: title.subtitle, showAbout: { session.showAbout?() },
+                        drawerIsOpen: session.drawerIsOpen, toggleDrawer: { session.toggleDrawer?() })
                 })
             PanelDivider()
             HistoryView(session: session, now: now)
@@ -251,6 +253,12 @@ struct ConfirmationCard: View {
 
     @ViewBuilder private var requestBody: some View {
         switch request.body {
+        case .command(let command) where session.isChat:
+            // In a chat the card keeps one height for any script, and offers the whole of a
+            // long one in a window of its own.
+            GoAheadScriptCard(command: command) {
+                GoAheadScriptWindow.show(request: request, command: command, session: session)
+            }
         case .command(let command):
             CodeBracket(font: .system(size: 12, design: .monospaced)) {
                 scrollsWhenLong(selectable(command))

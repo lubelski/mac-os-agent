@@ -471,11 +471,27 @@ final class SummonPanel: ActiveAppearancePanel {
 
     /// Gives the panel keyboard focus where it is, with the text field ready.
     func focus() {
+        willPresent?()
         raiseForFocus()
         orderIn(self, true)
         scheduleLayeringUpdate()
         isOrderedIn = true
         session.panelDidAppear()
+        didPresent?()
+    }
+
+    /// Called as the panel is about to show, and once it shows, however it was asked to. The
+    /// chats' drawer uses them to keep one agent's chat in its window and to stay beside it.
+    var willPresent: (() -> Void)?
+    var didPresent: (() -> Void)?
+    /// For a render: more windows drawn with the panel, where they are beside it, such as the
+    /// chats' drawer.
+    var renderAlongside: () -> [NSWindow] = { [] }
+
+    /// Puts the glass at this frame at once, as the owner would by moving and resizing it, as
+    /// when another agent's chat takes this window's place in the drawer.
+    func move(to glass: CGRect) {
+        place(glass)
     }
 
     /// Shows the panel for a screenshot without making it key, so the frontmost app keeps
@@ -504,7 +520,7 @@ final class SummonPanel: ActiveAppearancePanel {
         // The part of the match card below the panel is a window of its own, drawn with it.
         let screenBottom = rendersScreenBottom ? currentScreen()?.visible.minY : nil
         PreviewRender.render(self, screenBottom: screenBottom) { [weak self] in
-            self?.matchCardWindowForRender().map { [$0] } ?? []
+            (self?.matchCardWindowForRender().map { [$0] } ?? []) + (self?.renderAlongside() ?? [])
         }
     }
 
@@ -518,6 +534,8 @@ final class SummonPanel: ActiveAppearancePanel {
     }
 
     private func present(makeKey: Bool) {
+        willPresent?()
+        defer { didPresent?() }
         // A summon brings the panel to the front, over a full screen app too. It is raised
         // before it is ordered in, so its first frame is already in front.
         if makeKey { raiseForFocus() }

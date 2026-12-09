@@ -193,6 +193,7 @@ struct AgentListPane: View {
                     }
                 }
                 .disabled(contents.agents.isEmpty)
+                ChatsOpenInPicker()
             } header: {
                 Text("Up to three agents. Each has its own chat.")
                     .font(.body)
