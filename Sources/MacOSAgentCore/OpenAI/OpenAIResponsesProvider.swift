@@ -42,7 +42,7 @@ public struct OpenAIResponsesProvider: ModelProvider {
 
     private let access: Access
     private let model: @Sendable () -> String
-    private let reasoningEffort: String
+    private let reasoningEffort: @Sendable () -> String
     private let promptCacheKey: String
     private let session: URLSession
     private let timeZone: TimeZone
@@ -65,12 +65,13 @@ public struct OpenAIResponsesProvider: ModelProvider {
 
     /// - Parameters:
     ///   - model: Read at the start of each reply, so a change in settings applies to the next one.
+    ///   - reasoningEffort: Read with the model, at the start of each reply.
     ///   - promptCacheKey: The same for every request in the thread, so OpenAI routes them to the same cache.
     ///   - ollamaBaseURL: Used with `.signIn` access only. Through the gateway, Ollama is behind it.
     public init(
         access: Access,
         model: @escaping @Sendable () -> String,
-        reasoningEffort: String = OpenAIModel.defaultReasoningEffort,
+        reasoningEffort: @escaping @Sendable () -> String = { OpenAIModel.defaultReasoningEffort },
         promptCacheKey: String,
         session: URLSession = .shared,
         timeZone: TimeZone = .current,
@@ -134,7 +135,7 @@ public struct OpenAIResponsesProvider: ModelProvider {
     private func run(_ request: ModelRequest, continuation: AsyncThrowingStream<ModelStreamEvent, Error>.Continuation) async throws {
         let route = route(for: model())
         let body = OpenAIResponses.body(
-            for: request, model: route.model, reasoningEffort: reasoningEffort, promptCacheKey: promptCacheKey,
+            for: request, model: route.model, reasoningEffort: reasoningEffort(), promptCacheKey: promptCacheKey,
             timeZone: timeZone, provider: route.provider)
         continuation.yield(.requestSent(items: RequestDigest.make(tools: body["tools"], input: body["input"]?.arrayValue ?? [])))
         let bytes = try await send(body, to: route, accept: "text/event-stream")
@@ -165,7 +166,7 @@ public struct OpenAIResponsesProvider: ModelProvider {
         let route = route(for: model())
         guard route.provider == Ollama.providerName else { return }
         var body = OpenAIResponses.body(
-            for: request, model: route.model, reasoningEffort: reasoningEffort, promptCacheKey: promptCacheKey,
+            for: request, model: route.model, reasoningEffort: reasoningEffort(), promptCacheKey: promptCacheKey,
             timeZone: timeZone, provider: route.provider)
         let digest = RequestDigest.digest(body)
         guard lastWarmed.claim(digest, at: Date()), case .object(var object) = body else { return }
