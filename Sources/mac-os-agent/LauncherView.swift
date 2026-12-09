@@ -24,7 +24,7 @@ struct LauncherView: View {
                     .zIndex(1)
             }
             ForEach(Array(navigation.levels.enumerated().dropFirst()), id: \.offset) { index, level in
-                let frame = LauncherLayout.levelFrame(index, depth: depth, rows: level.rows.count)
+                let frame = LauncherLayout.levelFrame(index, depth: depth, rows: level.rows.count, hasHeader: level.header != nil)
                 LauncherPanelView(
                     model: model, level: level, isTop: index == depth, isCovered: index < depth,
                     focus: navigation.focus)
@@ -87,7 +87,7 @@ private struct LauncherBar: View {
     var body: some View {
         VStack(spacing: 0) {
             LauncherField(
-                model: model, placeholder: "What would you like to do?", palette: palette,
+                model: model, placeholder: model.navigation.placeholder ?? "What would you like to do?", palette: palette,
                 showsCaret: model.navigation.focus == .field)
             .padding(.horizontal, 22)
             .frame(height: LauncherLayout.fieldRowHeight)
@@ -153,19 +153,20 @@ enum LauncherHints {
                 parts.append("Type an app, a quick action, or a request for the agent")
             }
             if !navigation.top.rows.isEmpty { parts.append("\(Mark.down) or tab moves to the list") }
-            if let verb = row.flatMap(returnVerb) { parts.append("\(Mark.returnKey) \(verb)") }
+            if let verb = row.flatMap({ returnVerb($0, in: navigation) }) { parts.append("\(Mark.returnKey) \(verb)") }
             parts.append(deeper ? "esc goes back" : "esc closes")
         case .list:
             parts.append("\(Mark.up)\(Mark.down) chooses")
             if row?.opens != nil, navigation.depth < LauncherLayout.maximumDepth { parts.append("→ shows more") }
-            if let verb = row.flatMap(returnVerb) { parts.append("\(Mark.returnKey) \(verb)") }
+            if let verb = row.flatMap({ returnVerb($0, in: navigation) }) { parts.append("\(Mark.returnKey) \(verb)") }
             parts.append(deeper ? "← or esc goes back" : "esc closes")
         }
         return parts.joined(separator: "   ")
     }
 
-    static func returnVerb(_ row: LauncherRow) -> String? {
-        switch row.action {
+    static func returnVerb(_ row: LauncherRow, in navigation: LauncherNavigation? = nil) -> String? {
+        let name = { (id: String) in navigation?.agent(id)?.name ?? "the agent" }
+        return switch row.action {
         case .takeInstant(let candidate, _): candidate.target.actionLabel
         case .askAgent: "asks the agent"
         case .open: "opens"
@@ -174,6 +175,14 @@ enum LauncherHints {
         case .showInFinder: "shows in Finder"
         case .raise: "brings it forward"
         case .openAccessibilitySettings: "opens the setting"
+        case .openChat(let id): "opens \(navigation?.agent(id)?.possessive ?? "the agent's") chat"
+        case .sendToAgent(_, let id): "sends to \(name(id))"
+        case .sendClipboard: "sends the clipboard"
+        case .sendFile: "chooses a file"
+        case .showAbout: "shows About"
+        case .openAgentSettings, .addAgent: "opens Settings"
+        case .searchWeb: "searches the web"
+        case .searchWikipedia: "searches Wikipedia"
         case nil: row.opens != nil ? "shows more" : nil
         }
     }
@@ -198,6 +207,17 @@ private struct LauncherPanelView: View {
     }
 
     var body: some View {
+        VStack(spacing: 0) {
+            if let header = level.header {
+                LauncherLevelHeader(header: header)
+            }
+            rows
+        }
+        .modifier(LauncherPiece(isCovered: isCovered))
+        .accessibilityHidden(isCovered)
+    }
+
+    private var rows: some View {
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(spacing: 0) {
@@ -212,15 +232,40 @@ private struct LauncherPanelView: View {
                 }
                 .padding(.vertical, LauncherLayout.panelPadding)
             }
-            .scrollDisabled(level.rows.count <= LauncherLayout.maximumVisibleRows)
+            .scrollDisabled(level.rows.count <= LauncherLayout.maximumVisibleRows - (level.header == nil ? 0 : 2))
             .scrollIndicators(.never)
             .onChange(of: level.selection) { _, selection in
                 guard level.rows.indices.contains(selection) else { return }
                 proxy.scrollTo(level.rows[selection].id)
             }
         }
-        .modifier(LauncherPiece(isCovered: isCovered))
-        .accessibilityHidden(isCovered)
+    }
+}
+
+/// A level's name over its quiet line, such as an agent's subtitle and status, above a hairline.
+private struct LauncherLevelHeader: View {
+    let header: LauncherLevel.Header
+
+    var body: some View {
+        VStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: header.title)
+                    .font(.system(size: 14, weight: .semibold))
+                    .lineLimit(1)
+                    .accessibilityAddTraits(.isHeader)
+                if !header.subtitle.isEmpty {
+                    Text(verbatim: header.subtitle)
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+            }
+            .padding(.horizontal, 16)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            PanelDivider()
+        }
+        .frame(height: LauncherLayout.levelHeaderHeight)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -235,11 +280,20 @@ private struct LauncherRowView: View {
         HStack(spacing: 10) {
             icon
                 .frame(width: 24, height: 24)
-            Text(verbatim: row.title)
-                .font(.system(size: 14))
-                .foregroundStyle(row.isNotice ? .secondary : .primary)
-                .lineLimit(1)
-                .layoutPriority(1)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(verbatim: row.title)
+                    .font(.system(size: 14))
+                    .foregroundStyle(row.isNotice ? .secondary : .primary)
+                    .lineLimit(1)
+                if let subtitle = row.subtitle, !subtitle.isEmpty {
+                    Text(verbatim: subtitle)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
+            }
+            .layoutPriority(1)
             if let detail = row.detail {
                 Text(verbatim: detail)
                     .font(.system(size: 13))
@@ -248,6 +302,9 @@ private struct LauncherRowView: View {
                     .truncationMode(.tail)
             }
             Spacer(minLength: 8)
+            if let badge = row.badge, badge > 0 {
+                LauncherBadge(count: badge)
+            }
             if row.opens != nil {
                 Image(systemName: "chevron.right")
                     .font(.system(size: 11))
@@ -288,6 +345,21 @@ private struct LauncherRowView: View {
                 .font(.system(size: 15))
                 .foregroundStyle(.secondary)
         }
+    }
+}
+
+/// A small count, such as an agent's unread replies, in the accent, before the ›.
+private struct LauncherBadge: View {
+    let count: Int
+
+    var body: some View {
+        Text(verbatim: count > 99 ? "99+" : "\(count)")
+            .font(.system(size: 11, weight: .semibold).monospacedDigit())
+            .foregroundStyle(.white)
+            .padding(.horizontal, 6)
+            .frame(minWidth: 18, minHeight: 18)
+            .background(Color.accentColor, in: .capsule)
+            .accessibilityLabel(count == 1 ? "1 unread reply" : "\(count) unread replies")
     }
 }
 

@@ -54,9 +54,15 @@ public enum LauncherLayout {
         (0...maximumDepth).map(stackRight(depth:)).max() ?? barSize.width
     }
 
-    /// How tall a panel is for a number of rows, up to `maximumVisibleRows`.
-    public static func panelHeight(rows: Int) -> CGFloat {
-        CGFloat(min(max(rows, 1), maximumVisibleRows)) * rowHeight + panelPadding * 2
+    /// The name over a quiet line at the top of a level that has one, such as an agent's.
+    public static let levelHeaderHeight: CGFloat = 52
+
+    /// How tall a panel is for a number of rows, up to `maximumVisibleRows`. A level with a
+    /// header shows two rows fewer before it scrolls, so it is never taller than the tallest
+    /// panel without one and the window keeps its size.
+    public static func panelHeight(rows: Int, hasHeader: Bool = false) -> CGFloat {
+        guard hasHeader else { return CGFloat(min(max(rows, 1), maximumVisibleRows)) * rowHeight + panelPadding * 2 }
+        return CGFloat(min(max(rows, 1), maximumVisibleRows - 2)) * rowHeight + panelPadding * 2 + levelHeaderHeight
     }
 
     public static var barFrame: CGRect { CGRect(origin: .zero, size: barSize) }
@@ -68,10 +74,10 @@ public enum LauncherLayout {
     /// Where a level sits while `depth` levels are open. Level 1 opens from the results, level 2
     /// from level 1. The top level, `level == depth`, is at `newestLevelX(depth:)`, and each one
     /// under it is `minimumPeek` further left. Each sits `levelDrop` lower than the one before it.
-    public static func levelFrame(_ level: Int, depth: Int, rows: Int) -> CGRect {
+    public static func levelFrame(_ level: Int, depth: Int, rows: Int, hasHeader: Bool = false) -> CGRect {
         let x = newestLevelX(depth: depth) - minimumPeek * CGFloat(max(0, depth - level))
         let y = resultsTop + levelDrop * CGFloat(level)
-        return CGRect(x: x, y: y, width: levelWidth, height: panelHeight(rows: rows))
+        return CGRect(x: x, y: y, width: levelWidth, height: panelHeight(rows: rows, hasHeader: hasHeader))
     }
 
     /// The window around the stack: every piece at its tallest and deepest, with `margin` on

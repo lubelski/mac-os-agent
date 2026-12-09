@@ -9,7 +9,8 @@ import MacOSAgentCore
 enum LauncherPreview {
     static let names = [
         "launcher-rest", "launcher-results", "launcher-results-list", "launcher-app", "launcher-app-typing", "launcher-windows",
-        "launcher-windows-no-access",
+        "launcher-windows-no-access", "launcher-agents", "launcher-agents-unread", "launcher-agent-bob", "launcher-unmatched",
+        "launcher-unmatched-no-agents",
     ]
 
     /// The launcher in a state, with its keys pressed as the owner would to get there.
@@ -19,6 +20,11 @@ enum LauncherPreview {
         actions.setActions(InstantActionPreview.actions)
         let applications = StandInApplications(windowsNeedAccess: name == "launcher-windows-no-access")
         let model = LauncherModel(instantActions: actions, applications: applications)
+        if name.hasPrefix("launcher-agent") || name.hasPrefix("launcher-unmatched") {
+            // Named agents on: Mac the default, Bob at work, and Jane with two unread replies.
+            model.agentActions = StandInAgents(agents: name == "launcher-unmatched-no-agents" ? [] : StandInAgents.three)
+            model.clipboard = { StandInClipboard(fileURLs: [URL(filePath: "/Users/owner/Desktop/Screenshot 12.02.png")]) }
+        }
         model.prepareToShow()
         switch name {
         case "launcher-rest":
@@ -31,6 +37,16 @@ enum LauncherPreview {
             model.type("saf")
             model.openSelected()
             if name == "launcher-app-typing" { model.type("qu") }
+        case "launcher-agents":
+            model.type("bo")
+        case "launcher-agents-unread":
+            // Jane has two replies Mac's owner has not seen.
+            model.type("ja")
+        case "launcher-agent-bob":
+            model.type("bo")
+            model.openSelected()
+        case "launcher-unmatched", "launcher-unmatched-no-agents":
+            model.type("flights to lisbon in may")
         case "launcher-windows", "launcher-windows-no-access":
             model.type("saf")
             model.openSelected()
@@ -41,6 +57,34 @@ enum LauncherPreview {
             return nil
         }
         return model
+    }
+
+    /// Stand-in agents for the named agents states. Nothing is shown or sent.
+    final class StandInAgents: LauncherAgentActions {
+        static let three = [
+            LauncherAgent(id: "first", name: "Mac", subtitle: "Anything on this Mac", isDefault: true),
+            LauncherAgent(id: "bob", name: "Bob", subtitle: "Files and folders", isWorking: true),
+            LauncherAgent(id: "jane", name: "Jane", subtitle: "Research and writing", unread: 2),
+        ]
+        let agents: [LauncherAgent]
+
+        init(agents: [LauncherAgent]) {
+            self.agents = agents
+        }
+
+        func launcherAgents() -> [LauncherAgent] { agents }
+        func showChat(agentID: String) -> Bool { true }
+        func send(_ text: String, toAgent agentID: String) -> Bool { true }
+        func send(images: [ImagePaste.Source], text: String, toAgent agentID: String) -> Bool { true }
+        func showAbout(agentID: String) {}
+        func openSettings(agentID: String?) {}
+    }
+
+    /// A clipboard that holds a screenshot, read by name only.
+    struct StandInClipboard: ImagePasteboard {
+        var fileURLs: [URL] = []
+        var imageData: Data?
+        var plainText: String?
     }
 
     /// Safari runs with three windows, one of them minimized. Every other app is not running.

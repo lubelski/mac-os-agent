@@ -25,6 +25,8 @@ final class AgentChats {
     /// Called with each window as it is made, for what the app adds to every one, such as
     /// Check for Updates in its menu.
     var configure: (SummonPanel) -> Void = { _ in }
+    /// Opens Settings, at the agent, or at Agents for nil, as far as Settings can. Set by the app.
+    var openSettingsAt: (String?) -> Void = { _ in }
 
     init(
         roster: AgentRoster, usageLog: UsageLog?,
@@ -90,6 +92,16 @@ final class AgentChats {
         return true
     }
 
+    /// Sends images, with text when there is some, and brings the chat forward. False when
+    /// there is no such agent.
+    @discardableResult
+    func send(images: [ImagePaste.Source], text: String, toAgent agentID: String) -> Bool {
+        guard let panel = panels[agentID] else { return false }
+        if !panel.isPresented { panel.summon() }
+        panel.session.sendFromLauncher(images: images, text: text)
+        return true
+    }
+
     /// Opens the agent's About window, or brings it forward.
     func showAbout(agentID: String) {
         guard let runtime = runtimes[agentID] else { return }
@@ -97,5 +109,23 @@ final class AgentChats {
             model: AgentAboutModel(runtime: runtime, roster: roster, usageLog: usageLog))
         aboutWindows[agentID] = controller
         controller.show()
+    }
+}
+
+extension AgentChats: LauncherAgentActions {
+    /// The agents with a chat, in the roster's order, with what each is doing now.
+    func launcherAgents() -> [LauncherAgent] {
+        let defaultID = roster.defaultAgent?.id
+        return roster.agents.compactMap { entry in
+            guard let runtime = runtimes[entry.id] else { return nil }
+            let session = runtime.session
+            return LauncherAgent(
+                id: entry.id, name: runtime.definition.name, subtitle: runtime.definition.subtitle,
+                isWorking: session.isRunning, unread: session.unreadReplies.count, isDefault: entry.id == defaultID)
+        }
+    }
+
+    func openSettings(agentID: String?) {
+        openSettingsAt(agentID)
     }
 }
