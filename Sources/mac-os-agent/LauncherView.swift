@@ -86,12 +86,9 @@ private struct LauncherBar: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 14) {
-                PromptMark(size: 20)
-                LauncherField(
-                    model: model, placeholder: "What would you like to do?", palette: palette,
-                    showsCaret: model.navigation.focus == .field)
-            }
+            LauncherField(
+                model: model, placeholder: "What would you like to do?", palette: palette,
+                showsCaret: model.navigation.focus == .field)
             .padding(.horizontal, 22)
             .frame(height: LauncherLayout.fieldRowHeight)
             PanelDivider()
