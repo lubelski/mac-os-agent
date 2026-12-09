@@ -1,6 +1,6 @@
 # Named agents
 
-The app ships with one agent and can have up to two more. Each agent has a name and a chat of its own. In the launcher an agent works like a contact: typing its name gives a level for dealing with it, and a request that matches nothing offers to send it to one of them. Designed with the owner in Figma on 2026-12-08, and being built in steps behind the "Named agents" experiment. The roster of agents (`agents.json`) and each agent's own model and thinking are built.
+The app ships with one agent and can have up to two more. Each agent has a name and a chat of its own. In the launcher an agent works like a contact: typing its name gives a level for dealing with it, and a request that matches nothing offers to send it to one of them. Designed with the owner in Figma on 2026-12-08, and being built in steps behind the "Named agents" experiment. The roster of agents (`agents.json`) and each agent's own model and thinking are built, and so is Settings › Agents: adding, changing, and deleting agents, each agent's instructions and memory in its pane, and a memory switch per agent.
 
 Several agents, each with its own chat, departs from "One thread" in [decided.md](decided.md). The owner is directing that change. The thread and its episodes stay how each agent's chat is kept.
 
