@@ -1,6 +1,6 @@
 # Named agents
 
-The app ships with one agent and can have up to two more. Each agent has a name and a chat of its own. In the launcher an agent works like a contact: typing its name gives a level for dealing with it, and a request that matches nothing offers to send it to one of them. Being worked out with the owner in Figma since 2026-12-08. Nothing is built.
+The app ships with one agent and can have up to two more. Each agent has a name and a chat of its own. In the launcher an agent works like a contact: typing its name gives a level for dealing with it, and a request that matches nothing offers to send it to one of them. Designed with the owner in Figma on 2026-12-08, and being built in steps behind the "Named agents" experiment. The roster of agents (`agents.json`) and each agent's own model and thinking are built.
 
 Several agents, each with its own chat, departs from "One thread" in [decided.md](decided.md). The owner is directing that change. The thread and its episodes stay how each agent's chat is kept.
 
@@ -40,6 +40,17 @@ Several agents, each with its own chat, departs from "One thread" in [decided.md
 - **Where the two settings live:** round 5 puts the default agent and how chats open at the top of the Agents section.
 - **Settings:** agents get a section of their own, styled like the rest of Settings and on its stack of sliding panes.
 - **Tools:** how bundles work in detail, such as narrowing a bundle to some of its tools.
+
+## Readings where the design is silent
+
+These are the builder's choices, made so the work could go on. Any of them can be changed.
+
+- Today's memory folder is the first agent's own memory. Shared memory is a separate folder, added later with its switch.
+- Skills, MCP servers, web search and the episode timeout stay app-wide.
+- The incognito window stays as it is, on the default agent's model.
+- The first agent keeps today's files at the top of the data folder; any later agent's files are under `agents/<id>/`. Nothing moves on disk when the app updates.
+- Deleting an agent moves its files to the Trash.
+- Chat windows keep the panel's borderless style.
 
 ## Later, on its own
 
