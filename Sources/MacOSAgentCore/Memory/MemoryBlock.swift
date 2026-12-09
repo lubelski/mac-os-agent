@@ -17,6 +17,37 @@ public enum MemoryBlock {
         here from the next one.
         """
 
+    /// Which memory a block is: the agent's own, or the shared memory every agent can see.
+    public enum Kind: Sendable {
+        case own
+        case shared
+
+        var opening: String { self == .own ? MemoryBlock.opening : MemoryBlock.sharedOpening }
+        var closing: String { self == .own ? MemoryBlock.closing : MemoryBlock.sharedClosing }
+        var introduction: String { self == .own ? MemoryBlock.introduction : MemoryBlock.sharedIntroduction }
+        /// How a tool call names this memory, after the file.
+        var toolArgument: String { self == .own ? "" : " and memory \"shared\"" }
+    }
+
+    public static let sharedOpening = "<shared_memory>"
+    public static let sharedClosing = "</shared_memory>"
+
+    static let sharedIntroduction = """
+        Shared memory: what every agent with shared memory can see and add to, as it was when \
+        this episode began. It is apart from your own memory above, which only you see. Read \
+        and change it with memory "shared" in read_memory and change_memory. Keep what only \
+        you need in your own memory.
+        """
+
+    /// The agent's own block followed by the shared one, as one block for the instructions.
+    /// The counts are the two added together.
+    public static func combining(_ own: Contents, shared: Contents) -> Contents {
+        Contents(
+            text: own.text + "\n\n" + shared.text,
+            coreIncluded: own.coreIncluded + shared.coreIncluded, coreTotal: own.coreTotal + shared.coreTotal,
+            topicsListed: own.topicsListed + shared.topicsListed, topicsTotal: own.topicsTotal + shared.topicsTotal)
+    }
+
     /// One line of the index.
     public struct IndexLine: Sendable, Equatable {
         public var name: String
@@ -41,7 +72,7 @@ public enum MemoryBlock {
     }
 
     /// The block for the memory folder as it is now.
-    public static func contents(_ library: MemoryLibrary, calendar: Calendar = .current) -> Contents {
+    public static func contents(_ library: MemoryLibrary, kind: Kind = .own, calendar: Calendar = .current) -> Contents {
         let index = library.topics().map { file in
             IndexLine(
                 name: file.id,
@@ -50,19 +81,21 @@ public enum MemoryBlock {
         }
         // Most recently changed first, for choosing what fits. Listed by name either way.
         let recency = Dictionary(uniqueKeysWithValues: library.topics().map { ($0.id, $0.modified ?? .distantPast) })
-        return contents(core: library.core().text, index: index, recency: recency)
+        return contents(core: library.core().text, index: index, recency: recency, kind: kind)
     }
 
     /// The block for this core and index. `recency` orders the index for cutting.
-    public static func contents(core: String, index: [IndexLine], recency: [String: Date] = [:], cap: Int = MemoryLayout.blockCap) -> Contents {
+    public static func contents(
+        core: String, index: [IndexLine], recency: [String: Date] = [:], cap: Int = MemoryLayout.blockCap, kind: Kind = .own
+    ) -> Contents {
         let core = core.trimmingCharacters(in: .whitespacesAndNewlines)
         let sorted = index.sorted { $0.name < $1.name }
 
         func render(core shown: String, coreCut: Bool, listed: [IndexLine]) -> String {
-            var lines = [opening, introduction, "", "<core>"]
+            var lines = [kind.opening, kind.introduction, "", "<core>"]
             lines.append(shown.isEmpty && !coreCut ? "core.md is empty." : shown)
             if coreCut {
-                lines.append("[The rest of core.md, \((core.count - shown.count).formatted()) characters, is left out to keep this block under its cap. Read it with \(ReadMemoryTool.name) with file \"core\".]")
+                lines.append("[The rest of core.md, \((core.count - shown.count).formatted()) characters, is left out to keep this block under its cap. Read it with \(ReadMemoryTool.name) with file \"core\"\(kind.toolArgument).]")
             }
             lines.append("</core>")
             lines.append("")
@@ -70,15 +103,15 @@ public enum MemoryBlock {
             if sorted.isEmpty {
                 lines.append("There are no topic files yet.")
             } else {
-                lines.append("Read one with \(ReadMemoryTool.name) when its description matches the request.")
+                lines.append("Read one with \(ReadMemoryTool.name)\(kind == .own ? "" : " with memory \"shared\"") when its description matches the request.")
                 lines += listed.map(\.text)
                 if listed.count < sorted.count {
                     let left = sorted.count - listed.count
-                    lines.append("[\(left) more topic \(left == 1 ? "file is" : "files are") left out to keep this block under its cap. \(ReadMemoryTool.name) with file null lists them all.]")
+                    lines.append("[\(left) more topic \(left == 1 ? "file is" : "files are") left out to keep this block under its cap. \(ReadMemoryTool.name) with file null\(kind.toolArgument) lists them all.]")
                 }
             }
             lines.append("</topic_files>")
-            lines.append(closing)
+            lines.append(kind.closing)
             return lines.joined(separator: "\n")
         }
 

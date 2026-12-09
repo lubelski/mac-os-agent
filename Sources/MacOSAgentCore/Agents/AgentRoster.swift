@@ -34,9 +34,16 @@ public struct AgentEntry: Codable, Equatable, Sendable, Identifiable {
     /// block at the end of its instructions, and the memory tools. True unless the owner turned
     /// it off. A file from before the setting has none, and reads as true.
     public var memory: Bool
+    /// Whether the agent also reads and adds to the memory every agent can see, the shared
+    /// memory folder. Only with its own memory on. Off unless the owner turned it on.
+    public var sharedMemory: Bool
+    /// Its tool bundles: which are on, off, narrowed, or removed. A bundle with no record is on,
+    /// so a file from before bundles gives every agent every tool. See `AgentToolBundles`.
+    public var bundles: AgentToolBundles
 
     public init(
-        id: String, name: String, subtitle: String, model: String, thinking: AgentThinking = .standard, memory: Bool = true
+        id: String, name: String, subtitle: String, model: String, thinking: AgentThinking = .standard, memory: Bool = true,
+        sharedMemory: Bool = false, bundles: AgentToolBundles = AgentToolBundles()
     ) {
         self.id = id
         self.name = name
@@ -44,16 +51,38 @@ public struct AgentEntry: Codable, Equatable, Sendable, Identifiable {
         self.model = model
         self.thinking = thinking
         self.memory = memory
+        self.sharedMemory = sharedMemory
+        self.bundles = bundles
     }
 
-    public init(_ definition: AgentDefinition, model: String, thinking: AgentThinking = .standard, memory: Bool = true) {
+    public init(
+        _ definition: AgentDefinition, model: String, thinking: AgentThinking = .standard, memory: Bool = true,
+        sharedMemory: Bool = false, bundles: AgentToolBundles = AgentToolBundles()
+    ) {
         self.init(
             id: definition.id, name: definition.name, subtitle: definition.subtitle, model: model, thinking: thinking,
-            memory: memory)
+            memory: memory, sharedMemory: sharedMemory, bundles: bundles)
     }
 
+    /// True when the agent reads the shared memory: its switch on, with its own memory on.
+    public var usesSharedMemory: Bool { memory && sharedMemory }
+
     private enum CodingKeys: String, CodingKey {
-        case id, name, subtitle, model, thinking, memory
+        case id, name, subtitle, model, thinking, memory, sharedMemory, bundles
+    }
+
+    /// Writes an entry. Bundles are written only when one differs from on, so a roster with
+    /// every bundle on reads as it did before bundles.
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(name, forKey: .name)
+        try container.encode(subtitle, forKey: .subtitle)
+        try container.encode(model, forKey: .model)
+        try container.encode(thinking, forKey: .thinking)
+        try container.encode(memory, forKey: .memory)
+        try container.encode(sharedMemory, forKey: .sharedMemory)
+        if !bundles.isEveryBundleOn { try container.encode(bundles, forKey: .bundles) }
     }
 
     /// Reads an entry, with memory on when the entry has no setting for it. The roster reads its
@@ -67,6 +96,8 @@ public struct AgentEntry: Codable, Equatable, Sendable, Identifiable {
         model = try container.decode(String.self, forKey: .model)
         thinking = try container.decodeIfPresent(AgentThinking.self, forKey: .thinking) ?? .standard
         memory = try container.decodeIfPresent(Bool.self, forKey: .memory) ?? true
+        sharedMemory = try container.decodeIfPresent(Bool.self, forKey: .sharedMemory) ?? false
+        bundles = try container.decodeIfPresent(AgentToolBundles.self, forKey: .bundles) ?? AgentToolBundles()
     }
 
     public var definition: AgentDefinition {
@@ -302,9 +333,12 @@ public final class AgentRoster: Observable, Sendable {
                 problems.append("\(id) is past the limit of \(limit) agents, so it was left out.")
                 continue
             }
+            let bundles = AgentToolBundles.parse(fields["bundles"], agent: id)
+            problems += bundles.problems
             agents.append(AgentEntry(
                 id: id, name: name, subtitle: fields["subtitle"]?.stringValue ?? "", model: model, thinking: thinking,
-                memory: fields["memory"]?.boolValue ?? true))
+                memory: fields["memory"]?.boolValue ?? true, sharedMemory: fields["sharedMemory"]?.boolValue ?? false,
+                bundles: bundles.bundles))
         }
         var defaultID = object["defaultAgent"]?.stringValue
         if let named = defaultID, !agents.contains(where: { $0.id == named }) {

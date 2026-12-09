@@ -201,6 +201,8 @@ public enum BuiltInTools {
     ///   - actions: The quick actions, which the quick action tools read and write.
     ///   - memories: The memory folder, which the memory tools read and write. Nil for an
     ///     agent with memory off, which has no memory tools.
+    ///   - sharedMemories: The shared memory folder, for an agent with shared memory on. The
+    ///     memory tools then take a `memory` argument that picks it. Nil leaves them as they were.
     ///   - webSearch: `search_web`, when Settings, General had Brave Search chosen at launch.
     ///     It goes at the very end, after the memory tools, so every tool before it keeps its
     ///     place. It is not a step a quick action can take.
@@ -221,6 +223,7 @@ public enum BuiltInTools {
         themePreferences: ThemePreferences = ThemePreferences(),
         actions: QuickActionLibrary = QuickActionLibrary(),
         memories: MemoryLibrary? = MemoryLibrary(),
+        sharedMemories: MemoryLibrary? = nil,
         webSearch: SearchWebTool? = nil,
         taskLinks: SetLinksTool? = nil,
         onDemandGroups: [OnDemandToolGroup] = []
@@ -256,7 +259,7 @@ public enum BuiltInTools {
             ChangeQuickActionTool(library: actions, tools: { stepTools }),
         ]
         if let memories {
-            tools += [ReadMemoryTool(library: memories), ChangeMemoryTool(library: memories)]
+            tools += [ReadMemoryTool(library: memories, shared: sharedMemories), ChangeMemoryTool(library: memories, shared: sharedMemories)]
         }
         if let webSearch { tools.append(webSearch) }
         if let taskLinks { tools.append(taskLinks) }
