@@ -20,6 +20,9 @@ final class AgentAboutModel {
     private(set) var figures: AgentChatFigures?
     /// Opens Settings › Agents at this agent's pane, for "Edit in Settings…". Set by the app.
     @ObservationIgnored var editInSettings: () -> Void = {}
+    /// The agent's own shortcut as menus show it, such as `⌥⇧2`, or nil with none. Read each
+    /// time the window draws.
+    @ObservationIgnored var shortcut: () -> String? = { nil }
     @ObservationIgnored private let readFigures: () async -> AgentChatFigures?
 
     init(
@@ -115,6 +118,9 @@ struct AgentAboutView: View {
             }
             Section("Tools") {
                 LabeledContent("Tool bundles", value: model.tools())
+            }
+            Section("Keyboard") {
+                LabeledContent("Show or hide the chat", value: model.shortcut() ?? "None")
             }
             Section("Memory") {
                 LabeledContent("Memory", value: model.memory())

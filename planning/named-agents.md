@@ -40,6 +40,8 @@ Several agents, each with its own chat, departs from "One thread" in [decided.md
 - **Where the two settings live:** the default agent and "Chats open in" sit at the top of Settings › Agents. As round 5 drew it.
 - **A go-ahead's full details:** the card in a chat keeps one height, with three lines of the script, the fourth fading, and how many are left. An expand mark, or a click on the script, opens the whole script with line numbers in a window of its own, with Allow Once as its default and Deny on Escape, as in the card. Answering in either place answers both. As round 4, column B, drew it.
 
+- **Each agent's own shortcut:** a global shortcut per agent that shows or hides its chat, ⌥⇧1 to ⌥⇧3 by its place in the list unless the owner records another or removes it, set in its pane in Settings › Agents. The menu shows it beside the agent. A default follows the agent's place, so the first agent always has ⌥⇧1.
+
 ## Open
 
 Nothing. Settings › Agents and tool bundles with narrowing are built, as are the readings below.

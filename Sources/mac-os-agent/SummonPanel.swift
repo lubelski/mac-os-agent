@@ -470,7 +470,7 @@ final class SummonPanel: ActiveAppearancePanel {
     /// a slide turns it around.
     func toggle() {
         // The inspector is part of the panel: focus in it counts as focus in the panel.
-        let isKey = isKeyWindow || inspectorWindow.isKeyWindow
+        let isKey = hasFocus(self)
         switch ToggleAction.given(isVisible: isPresented && isOrderedIn, isKey: isKey) {
         case .show: summon()
         case .focus: focus()

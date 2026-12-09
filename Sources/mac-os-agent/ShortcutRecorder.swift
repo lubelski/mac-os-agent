@@ -4,11 +4,12 @@ import MacOSAgentCore
 import Observation
 import SwiftUI
 
-/// The state behind the shortcut recorder in Settings, General.
+/// The state behind a shortcut recorder: the launcher's in Settings, General, and each agent's
+/// in its pane in Settings, Agents.
 ///
 /// Clicking the recorder starts recording. The next chord pressed becomes the shortcut, if it
-/// is allowed. Escape cancels, Delete removes the shortcut. While recording, the hotkey is
-/// suspended, so pressing it records it instead of toggling the panel, and a local event
+/// is allowed. Escape cancels, Delete removes the shortcut. While recording, every hotkey of the
+/// app is suspended, so pressing one records it instead of toggling a window, and a local event
 /// monitor swallows every key, so nothing pressed reaches the menus or the focused view.
 @MainActor
 @Observable
@@ -19,7 +20,7 @@ final class ShortcutRecorderModel {
         var text: String
     }
 
-    let controller: SummonTriggerController
+    let controller: any ShortcutTarget
     private(set) var isRecording = false
     /// The modifiers held while recording, shown before a key is pressed.
     private(set) var heldModifiers: KeyChord.Modifiers = []
@@ -29,7 +30,7 @@ final class ShortcutRecorderModel {
     @ObservationIgnored private var monitor: Any?
     @ObservationIgnored private var resignObserver: (any NSObjectProtocol)?
 
-    init(controller: SummonTriggerController) {
+    init(controller: any ShortcutTarget) {
         self.controller = controller
     }
 
@@ -131,11 +132,11 @@ final class ShortcutRecorderModel {
         }
         if KeyNames.isModifierKey(chord.keyCode) { return }
         // The same shortcut again changes nothing.
-        if case .keyChord(chord)? = controller.trigger, controller.problem == nil {
+        if controller.chord == chord, controller.problem == nil {
             stopRecording()
             return
         }
-        if let reason = KeyChordRules.rejection(for: chord, keys: controller.keys()) {
+        if let reason = controller.rejection(for: chord) {
             // Stays recording, so the owner can try another chord straight away.
             message = Message(kind: .problem, text: reason)
             heldModifiers = []
@@ -156,7 +157,7 @@ final class ShortcutRecorderModel {
         show(controller.restoreDefault())
     }
 
-    private func show(_ outcome: SummonTriggerController.Outcome) {
+    private func show(_ outcome: ShortcutOutcome) {
         switch outcome {
         case .applied(let warning): message = warning.map { Message(kind: .warning, text: $0) }
         case .rejected(let reason), .failed(let reason): message = Message(kind: .problem, text: reason)
@@ -176,7 +177,7 @@ struct ShortcutRecorderView: View {
                 model.toggleRecording(in: window)
             } label: {
                 Text(model.label)
-                    .foregroundStyle(model.isRecording || model.controller.trigger == nil ? .secondary : .primary)
+                    .foregroundStyle(model.isRecording || model.controller.chord == nil ? .secondary : .primary)
                     .frame(minWidth: 120)
                     .contentTransition(.identity)
             }
@@ -188,7 +189,7 @@ struct ShortcutRecorderView: View {
                         .allowsHitTesting(false)
                 }
             }
-            .accessibilityLabel("Summon shortcut")
+            .accessibilityLabel(model.controller.accessibilityName)
             .accessibilityValue(model.isRecording ? "Recording. Press a shortcut, or Escape to cancel." : model.controller.spokenName ?? "None")
             .help(model.isRecording ? "Press a shortcut. Escape cancels and Delete removes it." : "Click and press a new shortcut")
 
@@ -201,8 +202,8 @@ struct ShortcutRecorderView: View {
             .buttonStyle(.borderless)
             .help("Remove the shortcut")
             .accessibilityLabel("Remove the shortcut")
-            .opacity(model.controller.trigger == nil ? 0 : 1)
-            .disabled(model.controller.trigger == nil)
+            .opacity(model.controller.chord == nil ? 0 : 1)
+            .disabled(model.controller.chord == nil)
         }
         .background(WindowReader(window: $window))
         .onDisappear { model.cancel() }

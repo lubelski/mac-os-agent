@@ -181,7 +181,8 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         historySource: (@MainActor () -> ThreadStore?)? = nil, agents: (any AgentsControl)? = nil,
         problems: ProblemLog, signInStatus: @escaping @Sendable () async -> SignInStatus?,
         secretStorage: SecretStorage.Status? = nil,
-        summonTrigger: SummonTriggerController, defaults: UserDefaults = .standard, remembersFrame: Bool = true,
+        summonTrigger: SummonTriggerController, agentShortcuts: AgentShortcutsController? = nil,
+        defaults: UserDefaults = .standard, remembersFrame: Bool = true,
         privacyAccess: any PrivacyAccessGate = EventKitStore.shared,
         quickActions: QuickActionLibrary = QuickActionLibrary(),
         mcp: MCPServerPool = .empty,
@@ -202,7 +203,9 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
                 history: history, images: historyImages, summaries: tools.summaries.showingDisplayNames(savedNames: mcp.settings),
                 source: historySource),
             agents: AgentsSettingsModel(
-                control: agents ?? RosterOnlyAgents(roster: roster, dataFolder: AgentPaths.applicationSupport), account: account),
+                control: agents ?? RosterOnlyAgents(roster: roster, dataFolder: AgentPaths.applicationSupport), account: account,
+                // Without the app's, as in previews and tests, hotkeys that never register.
+                shortcuts: agentShortcuts ?? Self.standInAgentShortcuts(roster: roster, launcher: summonTrigger)),
             debugging: DebuggingSettingsModel(
                 prompt: prompt, usageLog: usageLog, tools: tools, problems: problems,
                 signInStatus: signInStatus, secretStorage: secretStorage, modelAccess: account.access,
@@ -260,6 +263,22 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
             Self.raiseToMinimum(window)
             window.setFrameAutosaveName(Self.frameName)
         }
+    }
+
+    /// Agents' shortcuts for a window with no app around it, as in previews and tests: each
+    /// "registers" with a stand-in that holds nothing, so it never takes the installed app's.
+    static func standInAgentShortcuts(
+        roster: AgentRoster, launcher: SummonTriggerController, taken: Set<KeyChord> = []
+    ) -> AgentShortcutsController {
+        let controller = AgentShortcutsController(
+            roster: roster, launcher: launcher, keys: launcher.keys, systemShortcuts: { [] },
+            makeRegistrar: { _, _ in
+                let hotKey = StandInHotKey()
+                hotKey.taken = taken
+                return hotKey
+            })
+        controller.start()
+        return controller
     }
 
     /// A remembered frame smaller than the minimum, such as one saved before the minimum was
@@ -433,7 +452,12 @@ enum SettingsPreview {
             },
             // A stand-in. A preview decides nothing about the real store and never opens the Keychain.
             secretStorage: SecretStorage.Status(location: .file, reason: .anotherDataFolder, migration: nil),
-            summonTrigger: summonTrigger, defaults: defaults, remembersFrame: false,
+            summonTrigger: summonTrigger,
+            // `taken` makes the open agent's default fail as if another app held it.
+            agentShortcuts: SettingsWindowController.standInAgentShortcuts(
+                roster: roster, launcher: summonTrigger,
+                taken: agentWords.contains("taken") ? Set(AgentShortcuts.defaultChords) : []),
+            defaults: defaults, remembersFrame: false,
             privacyAccess: StandInPrivacyAccess(), mcp: mcp,
             webSearch: webSearch)
         self.controller = controller
@@ -441,7 +465,22 @@ enum SettingsPreview {
             showShortcut(item, in: controller.models.shortcut)
         } else if let item {
             if section == .history { showHistoryPaneStack(item, in: controller) }
-            if section == .agents { controller.models.agents.showInStack(agentWords) }
+            if section == .agents {
+                controller.models.agents.showInStack(agentWords)
+                // `keyboard` scrolls the agent's pane to its shortcut, and `conflict` records
+                // the first agent's chord there, which is refused.
+                if agentWords.contains("keyboard") || agentWords.contains("conflict") || agentWords.contains("taken") {
+                    controller.models.agents.previewScrollTarget = AgentPane.keyboardID
+                }
+                if agentWords.contains("conflict"),
+                   case .agent(let agent)? = AgentsPaneStack.pane(at: 1, of: controller.models.agents.stack.path, agents: roster.agents),
+                   let recorder = controller.models.agents.shortcutRecorder(for: agent.id),
+                   let chord = AgentShortcuts.defaultChord(at: 0)
+                {
+                    recorder.startRecording()
+                    recorder.record(chord)
+                }
+            }
             controller.models.skills.selection = item
             if section == .quickActions { controller.models.quickActions.selection = item }
             if section == .tools { showPaneStack(item, in: controller) }

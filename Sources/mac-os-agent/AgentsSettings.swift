@@ -33,9 +33,27 @@ final class AgentsSettingsModel {
     @ObservationIgnored private var instructionModels: [String: InstructionsSettingsModel] = [:]
     @ObservationIgnored private var memoryModels: [String: MemorySettingsModel] = [:]
 
-    init(control: any AgentsControl, account: ModelAccount) {
+    /// Each agent's own shortcut. Nil leaves the pane without its Keyboard section.
+    @ObservationIgnored let shortcuts: AgentShortcutsController?
+    /// A part of an agent's pane to scroll to when it shows, such as its Keyboard section. For
+    /// previews.
+    @ObservationIgnored var previewScrollTarget: String?
+    /// Each agent's recorder, made the first time its pane asks.
+    @ObservationIgnored private var recorders: [String: ShortcutRecorderModel] = [:]
+
+    init(control: any AgentsControl, account: ModelAccount, shortcuts: AgentShortcutsController? = nil) {
         self.control = control
         self.account = account
+        self.shortcuts = shortcuts
+    }
+
+    /// The recorder for an agent's own shortcut, which shows or hides its chat.
+    func shortcutRecorder(for id: String) -> ShortcutRecorderModel? {
+        guard let shortcuts else { return nil }
+        if let recorder = recorders[id] { return recorder }
+        let recorder = ShortcutRecorderModel(controller: shortcuts.target(for: id))
+        recorders[id] = recorder
+        return recorder
     }
 
     var roster: AgentRoster { control.roster }
@@ -315,6 +333,9 @@ struct AgentRow: View {
 /// One agent's pane: its name and subtitle, its model and thinking, its instructions, its
 /// memory, and Delete Agent….
 struct AgentPane: View {
+    /// The Keyboard section's id, for scrolling to it.
+    static let keyboardID = "keyboard"
+
     let agentID: String
     let model: AgentsSettingsModel
     @State private var name = ""
@@ -328,7 +349,14 @@ struct AgentPane: View {
                     title: Text(agent.name).font(.title3.weight(.semibold)),
                     subtitle: agent.subtitle.isEmpty ? nil : agent.subtitle)
                 Divider().opacity(0.6)
-                form(agent)
+                ScrollViewReader { proxy in
+                    form(agent)
+                        .task {
+                            guard let target = model.previewScrollTarget else { return }
+                            try? await Task.sleep(for: .milliseconds(100))
+                            proxy.scrollTo(target, anchor: .top)
+                        }
+                }
             }
             .onAppear {
                 name = agent.name
@@ -401,6 +429,10 @@ struct AgentPane: View {
                 PaneStackLink(id: AgentsPaneStack.memory) {
                     AgentDrillRow(title: "Memory", value: agent.memory ? "" : "Not used while off")
                 }
+            }
+            if let recorder = model.shortcutRecorder(for: agentID) {
+                AgentShortcutSection(agentName: agent.name, recorder: recorder)
+                    .id(Self.keyboardID)
             }
             Section {
                 HStack {
@@ -742,5 +774,37 @@ enum AddBundleSheetWindow {
         window.styleMask = [.titled]
         window.setContentSize(AddBundleSheet.size)
         return window
+    }
+}
+
+/// An agent's own shortcut, as General has the launcher's: the recorder, ⊗ to remove it, and
+/// Restore Default, with what is wrong with it under them.
+struct AgentShortcutSection: View {
+    let agentName: String
+    @Bindable var recorder: ShortcutRecorderModel
+
+    var body: some View {
+        Section {
+            LabeledContent("Show or hide \(agentName)'s chat") {
+                HStack {
+                    ShortcutRecorderView(model: recorder)
+                    Button("Restore Default") { recorder.restoreDefault() }
+                        .disabled(recorder.controller.isDefault && recorder.controller.problem == nil)
+                }
+            }
+        } header: {
+            Text("Keyboard")
+        } footer: {
+            VStack(alignment: .leading, spacing: 6) {
+                if let status = recorder.status {
+                    Text(status.text)
+                        .foregroundStyle(status.kind == .problem ? AnyShapeStyle(.red) : AnyShapeStyle(.primary))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Text("Works from any app. Its default follows \(agentName)'s place in the list: ⌥⇧1 for the first agent, ⌥⇧2 for the second, ⌥⇧3 for the third.")
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
     }
 }

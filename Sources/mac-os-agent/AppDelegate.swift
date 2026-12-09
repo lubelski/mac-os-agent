@@ -28,6 +28,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var chatsOpenInObserver: (any NSObjectProtocol)?
     private var incognito: IncognitoWindowController!
     private var summonTrigger: SummonTriggerController!
+    /// Each agent's own shortcut, which shows or hides its chat from any app.
+    private var agentShortcuts: AgentShortcutsController!
     /// The launcher the summon shortcut shows. Made the first time it is needed.
     private var launcher: LauncherPanel?
     private var settings: SettingsWindowController!
@@ -226,6 +228,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if let problem = summonTrigger.start() {
             problems.record("Shortcut", problem)
         }
+        // Each agent's shortcut shows or hides its chat: brought forward with its field ready,
+        // back from the Dock, or into the drawer's window, and hidden when already in front.
+        agentShortcuts = AgentShortcutsController(roster: roster, launcher: summonTrigger)
+        agentShortcuts.pressed = { [weak self] id in self?.chats.toggleChat(agentID: id) }
+        for problem in agentShortcuts.start() {
+            problems.record("Shortcut", problem)
+        }
+        chats.shortcutName = { [weak self] id in self?.agentShortcuts.displayName(for: id) }
         updateStatusIcon()
         if quickActionsMove == .moved { log.notice("Renamed the actions folder to quick-actions") }
         if let problem = quickActionsMove.problem {
@@ -263,7 +273,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             historySource: { [weak agents] in agents?.defaultThread }, agents: agents, problems: problems,
             signInStatus: { await authenticator?.status() },
             secretStorage: secretStorage.status,
-            summonTrigger: summonTrigger, mcp: mcp, webSearch: webSearch, updater: updater)
+            summonTrigger: summonTrigger, agentShortcuts: agentShortcuts, mcp: mcp, webSearch: webSearch, updater: updater)
         log.notice("Hotkey \(self.summonTrigger.displayName ?? "none", privacy: .public) registered: \(self.summonTrigger.isRegistered, privacy: .public). Status item button: \(self.statusItem.button != nil, privacy: .public)")
 
         Task { await account.start() }
@@ -296,6 +306,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         summonTrigger?.stop()
+        agentShortcuts?.stop()
         // Waits up to a second for the servers to exit, then kills what is left, so none
         // outlives the app.
         MCPServerProcess.stopAll()
@@ -458,14 +469,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         menu.addItem(.separator())
         menu.addItem(.sectionHeader(title: "Agents"))
-        let agents = AppMenuAgentItem.items(chats.launcherAgents())
+        let agents = AppMenuAgentItem.items(chats.launcherAgents(), shortcuts: agentShortcuts.chords)
         for agent in agents {
             let entry = item(agent.title, #selector(showAgentChat(_:)))
             entry.subtitle = agent.subtitle.isEmpty ? nil : agent.subtitle
             entry.representedObject = agent.id
-            if let key = agent.keyEquivalent {
-                entry.keyEquivalent = key
-                entry.keyEquivalentModifierMask = .command
+            // Its own shortcut, which works from any app, not only while the menu is open.
+            if let chord = agent.shortcut {
+                entry.keyEquivalent = chord.menuKeyEquivalent(keys: agentShortcuts.keys())
+                entry.keyEquivalentModifierMask = chord.eventModifierFlags
             }
             switch agent.mark {
             case .unread(let count): entry.badge = NSMenuItemBadge(count: count)

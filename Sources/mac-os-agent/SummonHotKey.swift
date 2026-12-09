@@ -17,20 +17,28 @@ protocol HotKeyRegistrar: AnyObject {
 /// It registers with `kEventHotKeyExclusive`, so a chord another app holds exclusively fails
 /// with `eventHotKeyExistsErr` instead of going to both apps. Carbon does not report a chord
 /// that one of macOS's own shortcuts uses. `SummonTriggerController` checks for that.
+///
+/// The app holds several, the launcher's and one per agent, each with an id of its own. Every
+/// press reaches every handler, so each acts only on a press of its own id.
 @MainActor
 final class CarbonHotKey: HotKeyRegistrar {
     private var hotKey: EventHotKeyRef?
     private var handler: EventHandlerRef?
+    private let id: UInt32
     private let action: @MainActor () -> Void
 
-    init(action: @escaping @MainActor () -> Void) {
+    /// The launcher's id. Agents' are above it.
+    static let launcherID: UInt32 = 1
+
+    init(id: UInt32 = launcherID, action: @escaping @MainActor () -> Void) {
+        self.id = id
         self.action = action
     }
 
     func register(_ chord: KeyChord) -> OSStatus {
         unregister()
         installHandlerIfNeeded()
-        let id = EventHotKeyID(signature: OSType(0x6D_6F_61_67), id: 1) // "moag"
+        let id = EventHotKeyID(signature: Self.signature, id: id)
         var reference: EventHotKeyRef?
         let status = RegisterEventHotKey(
             UInt32(chord.keyCode), chord.modifiers.carbonFlags, id, GetApplicationEventTarget(),
@@ -44,16 +52,31 @@ final class CarbonHotKey: HotKeyRegistrar {
         hotKey = nil
     }
 
+    private static let signature = OSType(0x6D_6F_61_67) // "moag"
+
     private func installHandlerIfNeeded() {
         guard handler == nil else { return }
         var eventType = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
         let context = Unmanaged.passUnretained(self).toOpaque()
-        InstallEventHandler(GetApplicationEventTarget(), { _, _, context in
-            guard let context else { return noErr }
+        InstallEventHandler(GetApplicationEventTarget(), { _, event, context in
+            guard let context, let event else { return OSStatus(eventNotHandledErr) }
+            var pressed = EventHotKeyID()
+            let status = GetEventParameter(
+                event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID), nil,
+                Swift.MemoryLayout<EventHotKeyID>.size, nil, &pressed)
             let hotKey = Unmanaged<CarbonHotKey>.fromOpaque(context).takeUnretainedValue()
+            // Another of the app's hotkeys: left for its own handler.
+            guard status == noErr, pressed.signature == CarbonHotKey.signature, MainActor.assumeIsolated({ pressed.id == hotKey.id }) else {
+                return OSStatus(eventNotHandledErr)
+            }
             MainActor.assumeIsolated { hotKey.action() }
             return noErr
         }, 1, &eventType, context, &handler)
+    }
+
+    isolated deinit {
+        unregister()
+        if let handler { RemoveEventHandler(handler) }
     }
 }
 
