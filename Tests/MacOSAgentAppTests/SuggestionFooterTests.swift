@@ -273,7 +273,7 @@ struct InputFooterContentTests {
         let provider = GateProvider(open: true)
         let session = AgentSession(
             loop: AgentLoop(provider: provider, thread: InMemoryThreadStore(), tools: [], episodeTimeout: { 1800 }),
-            authenticator: nil, episodeTimeout: { 1800 }, signedIn: true)
+            account: ModelAccount(signedIn: true), episodeTimeout: { 1800 })
         StandInMatches.configure(session)
         var opened: [String] = []
         session.instantActions.openApplication = { opened.append($0.name) }
@@ -384,7 +384,7 @@ struct InputFooterContentTests {
         let provider = GateProvider(open: true)
         let session = AgentSession(
             loop: AgentLoop(provider: provider, thread: InMemoryThreadStore(), tools: [], episodeTimeout: { 1800 }),
-            authenticator: nil, episodeTimeout: { 1800 }, signedIn: true)
+            account: ModelAccount(signedIn: true), episodeTimeout: { 1800 })
         StandInMatches.configure(session)
         session.instantActions.setApplications(StandInMatches.applications + [
             InstalledApplication(name: "iMovie", bundleIdentifier: "com.apple.iMovieApp",

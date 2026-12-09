@@ -97,7 +97,8 @@ final class SettingsNavigation {
 /// What the Settings window shows, one model per section that keeps state.
 @MainActor
 struct SettingsModels {
-    let session: AgentSession
+    /// The app's sign-in and the account's models, for General.
+    let account: ModelAccount
     let shortcut: ShortcutRecorderModel
     let navigation: SettingsNavigation
     let instructions: InstructionsSettingsModel
@@ -122,7 +123,7 @@ struct SettingsSectionContent: View {
         switch section {
         case .general:
             GeneralSettingsView(
-                session: models.session, shortcut: models.shortcut, webSearch: models.webSearch, updater: models.updater)
+                account: models.account, shortcut: models.shortcut, webSearch: models.webSearch, updater: models.updater)
         case .appearance:
             AppearanceSettingsView(model: ThemeModel.shared)
         case .instructions:
@@ -167,9 +168,9 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
 
     /// - Parameter remembersFrame: False for previews, so they never write the owner's saved frame.
     init(
-        session: AgentSession, prompt: AgentPrompt, usageLog: UsageLog, tools: ToolRegistry,
+        account: ModelAccount, prompt: AgentPrompt, usageLog: UsageLog, tools: ToolRegistry,
         history: ThreadStore?, historyImages: any ImageStorage = ImageFolder(), problems: ProblemLog, signInStatus: @escaping @Sendable () async -> SignInStatus?,
-        secretStorage: SecretStorage.Status? = nil, modelAccess: ModelAccess = .signIn,
+        secretStorage: SecretStorage.Status? = nil,
         summonTrigger: SummonTriggerController, defaults: UserDefaults = .standard, remembersFrame: Bool = true,
         privacyAccess: any PrivacyAccessGate = EventKitStore.shared,
         quickActions: QuickActionLibrary = QuickActionLibrary(),
@@ -178,7 +179,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         updater: AppUpdater = .unavailable()
     ) {
         models = SettingsModels(
-            session: session,
+            account: account,
             shortcut: ShortcutRecorderModel(controller: summonTrigger),
             navigation: SettingsNavigation(defaults: defaults),
             instructions: InstructionsSettingsModel(prompt: prompt),
@@ -190,7 +191,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
             history: HistorySettingsModel(history: history, images: historyImages, summaries: tools.summaries.showingDisplayNames(savedNames: mcp.settings)),
             debugging: DebuggingSettingsModel(
                 prompt: prompt, usageLog: usageLog, tools: tools, problems: problems,
-                signInStatus: signInStatus, secretStorage: secretStorage, modelAccess: modelAccess,
+                signInStatus: signInStatus, secretStorage: secretStorage, modelAccess: account.access,
                 webSearch: webSearch, defaults: defaults),
             webSearch: WebSearchSettingsModel(context: webSearch),
             updater: updater)
@@ -334,11 +335,10 @@ enum SettingsPreview {
     private static var controller: SettingsWindowController?
 
     static func show(_ section: SettingsSection, item: String?) {
-        let session = AgentSession(previewEntries: [])
         // `--preview-item gateway` in General or Debugging shows a development build, which
         // reaches its models through inference-gateway and has no sign-in.
         let modelAccess: ModelAccess = item == "gateway" && [.general, .debugging].contains(section) ? .gateway : .signIn
-        session.modelAccess = modelAccess
+        let account = ModelAccount(access: modelAccess, signedIn: true)
         // Preferences of their own, so the model picker never reads or writes the real setting.
         let defaults = UserDefaults(suiteName: "dev.lubelski.mac-os-agent.preview") ?? .standard
         // Skills shows stand-in skill folders in a temporary folder, never the real ones, beside
@@ -362,7 +362,7 @@ enum SettingsPreview {
         let showsMCP = section == .mcpServers || (section == .tools && item?.contains(MCPToolNaming.separator) == true)
         let mcp = showsMCP ? standInMCPServers() : .empty
         let controller = SettingsWindowController(
-            session: session, prompt: prompt, usageLog: UsageLog(),
+            account: account, prompt: prompt, usageLog: UsageLog(),
             tools: ToolRegistry(
                 builtIn: BuiltInTools.make(
                     skills: prompt.skills, history: history,
@@ -381,7 +381,6 @@ enum SettingsPreview {
             },
             // A stand-in. A preview decides nothing about the real store and never opens the Keychain.
             secretStorage: SecretStorage.Status(location: .file, reason: .anotherDataFolder, migration: nil),
-            modelAccess: modelAccess,
             summonTrigger: summonTrigger, defaults: defaults, remembersFrame: false,
             privacyAccess: StandInPrivacyAccess(), mcp: mcp,
             webSearch: webSearch)

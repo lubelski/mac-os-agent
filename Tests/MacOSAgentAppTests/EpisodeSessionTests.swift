@@ -42,7 +42,7 @@ final class EchoProvider: ModelProvider, @unchecked Sendable {
         let thread = try ThreadStore(fileURL: folder.appending(path: "thread.jsonl"), searchIndexURL: folder.appending(path: "history-index.sqlite"))
         let provider = provider
         let loop = AgentLoop(provider: provider, thread: thread, tools: [], episodeTimeout: { timeout })
-        let session = AgentSession(loop: loop, authenticator: nil, episodeTimeout: { timeout }, signedIn: true)
+        let session = AgentSession(loop: loop, account: ModelAccount(signedIn: true), episodeTimeout: { timeout })
         return (session, thread)
     }
 

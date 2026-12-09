@@ -284,7 +284,7 @@ private func entries(_ messages: [String]) -> [ThreadEntry] {
         let provider = GateProvider(open: true)
         let session = AgentSession(
             loop: AgentLoop(provider: provider, thread: thread, tools: [], episodeTimeout: { 1800 }),
-            authenticator: nil, episodeTimeout: { 1800 }, signedIn: true)
+            account: ModelAccount(signedIn: true), episodeTimeout: { 1800 })
         session.preferences = preferences.defaults
         await session.start()
         #expect(session.recallHistory == ["rename the photos", "earlier episode"])
@@ -309,12 +309,12 @@ private func entries(_ messages: [String]) -> [ThreadEntry] {
         }
         let main = AgentSession(
             loop: AgentLoop(provider: GateProvider(open: true), thread: thread, tools: [], episodeTimeout: { 1800 }),
-            authenticator: nil, episodeTimeout: { 1800 }, signedIn: true)
+            account: ModelAccount(signedIn: true), episodeTimeout: { 1800 })
         main.preferences = preferences.defaults
         await main.start()
         let incognito = AgentSession(
             incognito: { AgentLoop(provider: GateProvider(open: true), thread: InMemoryThreadStore(), tools: []) },
-            signedIn: true)
+            account: ModelAccount(signedIn: true))
         incognito.preferences = preferences.defaults
         #expect(!incognito.recallMessage(by: -1), "nothing to recall yet")
         incognito.draft = "open maps"
@@ -337,7 +337,7 @@ private func entries(_ messages: [String]) -> [ThreadEntry] {
         let preferences = StandInPreferences(controlC: on)
         let session = AgentSession(
             loop: AgentLoop(provider: provider, thread: InMemoryThreadStore(), tools: [], episodeTimeout: { 1800 }),
-            authenticator: nil, episodeTimeout: { 1800 }, signedIn: true)
+            account: ModelAccount(signedIn: true), episodeTimeout: { 1800 })
         session.preferences = preferences.defaults
         return (try PanelHarness(session: session), preferences)
     }
@@ -414,7 +414,7 @@ private func entries(_ messages: [String]) -> [ThreadEntry] {
         let preferences = StandInPreferences()
         let session = AgentSession(
             loop: AgentLoop(provider: provider, thread: InMemoryThreadStore(), tools: [], episodeTimeout: { 1800 }),
-            authenticator: nil, episodeTimeout: { 1800 }, signedIn: true)
+            account: ModelAccount(signedIn: true), episodeTimeout: { 1800 })
         session.preferences = preferences.defaults
         return (session, preferences)
     }
@@ -551,7 +551,7 @@ private func entries(_ messages: [String]) -> [ThreadEntry] {
         defer { preferences.forget() }
         let incognitoProvider = GateProvider()
         let incognito = AgentSession(
-            incognito: { AgentLoop(provider: incognitoProvider, thread: InMemoryThreadStore(), tools: []) }, signedIn: true)
+            incognito: { AgentLoop(provider: incognitoProvider, thread: InMemoryThreadStore(), tools: []) }, account: ModelAccount(signedIn: true))
         incognito.preferences = preferences.defaults
         send("main one", in: main)
         send("main two", in: main)

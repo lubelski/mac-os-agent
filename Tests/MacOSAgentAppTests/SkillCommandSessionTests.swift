@@ -75,7 +75,7 @@ private final class SkillWritingProvider: ModelProvider, @unchecked Sendable {
     private func makeSession(provider: any ModelProvider = EchoProvider(), tools: [any AgentTool] = []) throws -> (AgentSession, ThreadStore) {
         let thread = try ThreadStore(fileURL: root.appending(path: "thread.jsonl"))
         let loop = AgentLoop(provider: provider, thread: thread, tools: tools)
-        let session = AgentSession(loop: loop, authenticator: nil, signedIn: true)
+        let session = AgentSession(loop: loop, account: ModelAccount(signedIn: true))
         session.skillCommands = SkillCommandsModel(library: library)
         return (session, thread)
     }

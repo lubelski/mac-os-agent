@@ -42,7 +42,7 @@ struct SettingsWindowHarness {
         let history = try ThreadStore(fileURL: folder.appending(path: "thread.jsonl"))
         let summonTrigger = SummonTriggerController(registrar: StandInHotKey(), defaults: defaults, systemShortcuts: { [] })
         controller = SettingsWindowController(
-            session: AgentSession(previewEntries: []), prompt: prompt,
+            account: ModelAccount(signedIn: true), prompt: prompt,
             usageLog: UsageLog(fileURL: folder.appending(path: "usage.jsonl")),
             tools: ToolRegistry(builtIn: BuiltInTools.make(skills: prompt.skills, history: history), additional: additionalTools),
             history: history, problems: ProblemLog(), signInStatus: { nil },

@@ -26,7 +26,7 @@ struct StandInPasteboard: ImagePasteboard {
         let images = ImageFolder(folder: folder.appending(path: "images"))
         let loop = AgentLoop(
             provider: provider, thread: thread, tools: [], instructionsForEpisode: { _ in "x" }, images: images)
-        let session = AgentSession(loop: loop, authenticator: nil, episodeTimeout: { 1800 }, signedIn: true)
+        let session = AgentSession(loop: loop, account: ModelAccount(signedIn: true), episodeTimeout: { 1800 })
         session.instantActions = InstantActions(applications: InstantActionPreview.applications, learns: false)
         if let preferences { session.preferences = preferences.defaults }
         return (session, thread, images)

@@ -131,7 +131,7 @@ import Testing
         let thread = try ThreadStore(fileURL: folder.appending(path: "thread.jsonl"))
         let session = AgentSession(
             loop: AgentLoop(provider: provider, thread: thread, tools: [], episodeTimeout: { 1800 }),
-            authenticator: nil, episodeTimeout: { 1800 }, signedIn: true)
+            account: ModelAccount(signedIn: true), episodeTimeout: { 1800 })
         let (panel, _) = try makePanel(session: session)
         panel.summon()
         session.draft = "tidy the desktop"
@@ -153,7 +153,7 @@ import Testing
             makeSession: {
                 AgentSession(
                     incognito: { AgentLoop(provider: provider, thread: InMemoryThreadStore(), tools: [], episodeTimeout: { .infinity }) },
-                    signedIn: true)
+                    account: ModelAccount(signedIn: true))
             },
             makePanel: { session in
                 let panel = SummonPanel(

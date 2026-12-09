@@ -2,12 +2,13 @@ import AppKit
 import MacOSAgentCore
 import Observation
 
-/// The state of one conversation window while it works: its history, the running task, and
-/// the sign-in. The task belongs to this object, not to the window, so hiding the main panel
-/// never stops it.
+/// The state of one conversation window while it works: its history and the running task. The
+/// task belongs to this object, not to the window, so hiding the main panel never stops it.
+/// The sign-in is the app's, in the `ModelAccount` every session reads.
 ///
 /// There are two kinds, one per window:
-/// - The main panel's session runs on the kept thread. It keeps track of episodes: when the
+/// - An agent's session runs on that agent's kept thread. The main panel shows the first
+///   agent's. It keeps track of episodes: when the
 ///   panel comes up after the current episode has timed out, or after `/new`, it starts a
 ///   fresh page, and the owner's next message starts a new episode.
 /// - The incognito window's session runs on a loop of its own over a store held only in
@@ -17,14 +18,8 @@ import Observation
 @MainActor
 @Observable
 final class AgentSession {
-    enum SignInState: Equatable {
-        case signedOut
-        case signingIn
-        case signedIn
-    }
-
     enum Kind: Equatable {
-        /// The main panel, on the kept thread.
+        /// An agent's chat, on its kept thread. The main panel shows the first agent's.
         case kept
         /// The incognito window, held in memory only.
         case incognito
@@ -44,13 +39,10 @@ final class AgentSession {
     private(set) var streamingText = ""
     private(set) var isRunning = false
     private(set) var pendingConfirmation: ConfirmationRequest?
-    private(set) var signInState: SignInState = .signedOut
-    /// True when this Mac keeps a registration with OpenAI, signed in or not, so a sign-in
-    /// reuses it. Settings then offers to register a different account instead.
-    private(set) var hasRegistration = false
-    /// The signed-in account's own model list, or nil until it has been read, when signed out,
-    /// and when reading it failed. The pickers fall back to `OpenAIModel.all`.
-    private(set) var accountModels: [OpenAIModel]?
+    /// The app's sign-in, shared with every other session.
+    @ObservationIgnored let account: ModelAccount
+    /// Whether a message can go to the model, read from the shared account.
+    var signInState: ModelAccount.SignInState { account.signInState }
     /// Changes every time the window is shown, so the text field takes focus again.
     private(set) var focusRequest = 0
     /// Changes each time an incognito conversation is discarded and started over, so the
@@ -133,15 +125,6 @@ final class AgentSession {
     @ObservationIgnored private var loop: AgentLoop?
     /// Makes the loop for a new incognito conversation, over a fresh `InMemoryThreadStore`.
     @ObservationIgnored private let makeLoop: (() -> AgentLoop)?
-    @ObservationIgnored private let authenticator: ChatGPTAuthenticator?
-    /// Reads the account's model list. Nil without an authenticator, as in a development build,
-    /// which then offers `OpenAIModel.all`.
-    @ObservationIgnored private let modelCatalog: OpenAIModelCatalog?
-    /// Goes up at every sign-in and sign-out, so a model list read for an earlier account is dropped.
-    @ObservationIgnored private var account = 0
-    /// `.gateway` in a development build, which reaches its models through inference-gateway.
-    /// It starts signed in and shows no sign-in controls.
-    @ObservationIgnored var modelAccess: ModelAccess = .signIn
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var confirmation: CheckedContinuation<ConfirmationAnswer, Never>?
     @ObservationIgnored private let episodeTimeout: () -> TimeInterval
@@ -198,21 +181,18 @@ final class AgentSession {
         ToolCallSummaries(tools, showsDisplayNames: true, savedNames: savedNames)
     }
 
-    /// The main panel's session, on the kept thread.
-    /// - Parameter signedIn: For tests, which run without an authenticator.
+    /// An agent's session, on its kept thread.
     init(
-        loop: AgentLoop?, authenticator: ChatGPTAuthenticator?,
+        loop: AgentLoop?, account: ModelAccount,
         episodeTimeout: @escaping () -> TimeInterval = { EpisodeTimeoutSetting.current() },
-        signedIn: Bool = false, problems: ProblemLog = ProblemLog()
+        problems: ProblemLog = ProblemLog()
     ) {
         kind = .kept
         self.problems = problems
         self.loop = loop
         makeLoop = nil
-        self.authenticator = authenticator
-        modelCatalog = authenticator.map { OpenAIModelCatalog(authenticator: $0) }
+        self.account = account
         self.episodeTimeout = episodeTimeout
-        if signedIn { signInState = .signedIn }
         // A rename in Settings, MCP Servers, reaches the rows already drawn.
         namesObserver = NotificationCenter.default.addObserver(
             forName: MCPSettingsStore.namesDidChange, object: nil, queue: .main
@@ -235,15 +215,13 @@ final class AgentSession {
     /// - Parameters:
     ///   - makeLoop: Makes the loop for each conversation, over a fresh `InMemoryThreadStore`,
     ///     with the incognito tools and instructions. Called again on `/new` and Clear.
-    ///   - signedIn: Whether the main panel's session is signed in. The app keeps it in step.
-    init(incognito makeLoop: @escaping () -> AgentLoop, signedIn: Bool) {
+    ///   - account: The app's sign-in, the same one the agents' sessions read.
+    init(incognito makeLoop: @escaping () -> AgentLoop, account: ModelAccount) {
         kind = .incognito
         problems = ProblemLog()
         self.makeLoop = makeLoop
-        authenticator = nil
-        modelCatalog = nil
+        self.account = account
         episodeTimeout = { .infinity }
-        if signedIn { signInState = .signedIn }
         startConversation()
     }
 
@@ -257,8 +235,7 @@ final class AgentSession {
         problems = ProblemLog()
         loop = nil
         makeLoop = nil
-        authenticator = nil
-        modelCatalog = nil
+        account = ModelAccount(signedIn: true)
         episodeTimeout = { EpisodeTimeoutSetting.current() }
         if incognito {
             transcript.beginEpisode(at: previewEntries.first?.date ?? Date())
@@ -274,7 +251,6 @@ final class AgentSession {
         self.streamingText = streamingText
         self.pendingConfirmation = pendingConfirmation
         self.isRunning = isRunning
-        signInState = .signedIn
         preferences = SummonPanel.previewPreferences
     }
 
@@ -298,19 +274,12 @@ final class AgentSession {
         pendingDiscard = discard
     }
 
-    /// Loads the whole thread as history and checks for a stored sign-in.
+    /// Loads the whole thread as history. The account checks for a stored sign-in on its own.
     func start() async {
         if let loop, kind == .kept {
             transcript = Transcript(
                 entries: await loop.thread.entries, summaries: Self.rowSummaries(loop.tools, savedNames: mcpSettings), showsLines: true)
             reloadTaskLinks()
-        }
-        if let authenticator {
-            hasRegistration = await authenticator.registration() != nil
-            if await authenticator.isSignedIn() {
-                signInState = .signedIn
-                refreshModels()
-            }
         }
         onStatusChange?()
     }
@@ -1180,105 +1149,5 @@ final class AgentSession {
         let message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
         update(conversation) { $0.appendError(message) }
         problems.record("Request", message)
-    }
-
-    /// Keeps the incognito session's sign-in in step with the main panel's.
-    func followSignIn(_ state: SignInState) {
-        guard kind == .incognito, signInState != state else { return }
-        signInState = state
-    }
-
-    // MARK: - Sign-in
-
-    /// What the model pickers offer: the account's list when it has been read, the fallback
-    /// otherwise, and the saved model after them when the list leaves it out. A local model is
-    /// offered in its own list, from Ollama, so it is never added here as an OpenAI model.
-    func modelChoices(current: String) -> (models: [OpenAIModel], currentIsUnlisted: Bool) {
-        if Ollama.modelName(fromID: current) != nil { return (accountModels ?? OpenAIModel.all, false) }
-        return OpenAIModel.choices(listed: accountModels, current: current)
-    }
-
-    /// Reads the signed-in account's model list in the background. Nothing waits on it: the
-    /// pickers show the fallback until it arrives, and keep it when reading fails.
-    private func refreshModels() {
-        guard let modelCatalog else { return }
-        let account = account
-        Task {
-            do {
-                let models = try await modelCatalog.fetch()
-                guard account == self.account, signInState == .signedIn else { return }
-                accountModels = models
-            } catch {
-                guard account == self.account else { return }
-                accountModels = nil
-                problems.record("Models", (error as? LocalizedError)?.errorDescription ?? error.localizedDescription)
-            }
-            onStatusChange?()
-        }
-    }
-
-    /// - Parameter differentAccount: Register anew for another ChatGPT account, instead of
-    ///   reusing the kept registration.
-    func signIn(differentAccount: Bool = false) {
-        guard let authenticator, signInState != .signingIn else { return }
-        signInState = .signingIn
-        onStatusChange?()
-        Task {
-            do {
-                try await authenticator.signIn(differentAccount: differentAccount) { url in
-                    await MainActor.run { _ = NSWorkspace.shared.open(url) }
-                }
-                signInState = .signedIn
-                // A sign-in may be a different account, so its list is read again.
-                account += 1
-                accountModels = nil
-                refreshModels()
-            } catch ChatGPTSignIn.SignInError.cancelled {
-                signInState = await authenticator.isSignedIn() ? .signedIn : .signedOut
-            } catch {
-                signInState = await authenticator.isSignedIn() ? .signedIn : .signedOut
-                problems.record("Sign-in", (error as? LocalizedError)?.errorDescription ?? error.localizedDescription)
-                Self.showAlert("Sign-in did not finish", error)
-            }
-            hasRegistration = await authenticator.registration() != nil
-            onStatusChange?()
-        }
-    }
-
-    func cancelSignIn() {
-        guard let authenticator else { return }
-        Task { await authenticator.cancelSignIn() }
-    }
-
-    /// Signs out at once on this Mac, then waits for OpenAI to confirm the revocation. When it
-    /// does not, the owner is told in the same way as a sign-in that did not finish.
-    func signOut() {
-        guard let authenticator else { return }
-        signInState = .signedOut
-        account += 1
-        accountModels = nil
-        onStatusChange?()
-        Task {
-            let result = await authenticator.signOut()
-            hasRegistration = await authenticator.registration() != nil
-            onStatusChange?()
-            if result == .notConfirmed {
-                let message = "You are signed out on this Mac, but OpenAI did not confirm that it ended the session. To be sure, disconnect mac-os-agent in ChatGPT Settings."
-                problems.record("Sign-out", message)
-                Self.showAlert("Signed out on this Mac only", message: message)
-            }
-        }
-    }
-
-    private static func showAlert(_ title: String, _ error: Error) {
-        showAlert(title, message: (error as? LocalizedError)?.errorDescription ?? error.localizedDescription)
-    }
-
-    private static func showAlert(_ title: String, message: String) {
-        let alert = NSAlert()
-        alert.messageText = title
-        alert.informativeText = message
-        NSApp.activate()
-        alert.runModal()
     }
 }

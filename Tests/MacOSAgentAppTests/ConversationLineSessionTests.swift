@@ -42,7 +42,7 @@ private final class FixedStepTool: AgentTool, @unchecked Sendable {
         let thread = try ThreadStore(fileURL: root.appending(path: "thread.jsonl"))
         let tools: [any AgentTool] = [FixedStepTool(result: stepResult)]
         let loop = AgentLoop(provider: provider, thread: thread, tools: tools, episodeTimeout: { 1800 })
-        let session = AgentSession(loop: loop, authenticator: nil, episodeTimeout: { 1800 }, signedIn: true)
+        let session = AgentSession(loop: loop, account: ModelAccount(signedIn: true), episodeTimeout: { 1800 })
         await session.start()
         let recorder = Recorder()
         let library = QuickActionLibrary(folder: root.appending(path: "quick-actions", directoryHint: .isDirectory))
@@ -122,7 +122,7 @@ private final class FixedStepTool: AgentTool, @unchecked Sendable {
         let provider = EchoProvider()
         final class Opened { var names: [String] = [] }
         let opened = Opened()
-        let session = AgentSession(incognito: { AgentLoop(provider: provider, thread: store, tools: []) }, signedIn: true)
+        let session = AgentSession(incognito: { AgentLoop(provider: provider, thread: store, tools: []) }, account: ModelAccount(signedIn: true))
         session.instantActions = InstantActions(
             applications: InstantActionPreview.applications, open: { opened.names.append($0.name) }, learns: false)
         session.draft = "xcode"

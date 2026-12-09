@@ -74,7 +74,7 @@ private struct NoPrivacyAccess: PrivacyAccessGate {
         let tool = AskingTool()
         let thread = try ThreadStore(fileURL: folder.appending(path: "thread.jsonl"))
         let loop = AgentLoop(provider: OneCallProvider(), thread: thread, tools: [tool], episodeTimeout: { 1800 })
-        let session = AgentSession(loop: loop, authenticator: nil, episodeTimeout: { 1800 }, signedIn: true)
+        let session = AgentSession(loop: loop, account: ModelAccount(signedIn: true), episodeTimeout: { 1800 })
         session.draft = "add a task"
         session.submit()
         #expect(await eventually { session.pendingConfirmation != nil })

@@ -15,7 +15,7 @@ import Testing
     private func makeSession() throws -> (AgentSession, ThreadStore) {
         let thread = try ThreadStore(fileURL: folder.appending(path: "thread.jsonl"), searchIndexURL: folder.appending(path: "history-index.sqlite"))
         let loop = AgentLoop(provider: EchoProvider(), thread: thread, tools: [])
-        let session = AgentSession(loop: loop, authenticator: nil, signedIn: true)
+        let session = AgentSession(loop: loop, account: ModelAccount(signedIn: true))
         session.taskLinkStore = store
         return (session, thread)
     }

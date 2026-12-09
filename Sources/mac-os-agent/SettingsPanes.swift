@@ -6,7 +6,7 @@ import SwiftUI
 // MARK: - General
 
 struct GeneralSettingsView: View {
-    let session: AgentSession
+    let account: ModelAccount
     @Bindable var shortcut: ShortcutRecorderModel
     let webSearch: WebSearchSettingsModel
     let updater: AppUpdater
@@ -18,7 +18,7 @@ struct GeneralSettingsView: View {
     @AppStorage(EpisodeTimeoutSetting.key) private var episodeTimeout = EpisodeTimeoutSetting.defaultMinutes
 
     private var modelChoices: (models: [OpenAIModel], currentIsUnlisted: Bool) {
-        session.modelChoices(current: model)
+        account.modelChoices(current: model)
     }
 
     private var listedModels: [String] {
@@ -28,29 +28,29 @@ struct GeneralSettingsView: View {
     var body: some View {
         Form {
             Section {
-                if session.modelAccess == .gateway {
+                if account.access == .gateway {
                     LabeledContent("Account", value: "Through inference-gateway")
                 } else {
                     LabeledContent("Account") {
-                        switch session.signInState {
+                        switch account.signInState {
                         case .signedIn:
                             HStack {
                                 Text("Signed in")
-                                Button("Sign Out") { session.signOut() }
+                                Button("Sign Out") { account.signOut() }
                             }
                         case .signingIn:
                             HStack {
                                 ProgressView().controlSize(.small)
                                 Text("Waiting for the browser…")
-                                Button("Cancel") { session.cancelSignIn() }
+                                Button("Cancel") { account.cancelSignIn() }
                             }
                         case .signedOut:
                             HStack {
-                                Button("Sign in with ChatGPT…") { session.signIn() }
+                                Button("Sign in with ChatGPT…") { account.signIn() }
                                 // A sign-in reuses this Mac's registration, which belongs to one
                                 // account. Another account needs a registration of its own.
-                                if session.hasRegistration {
-                                    Button("Use a Different Account…") { session.signIn(differentAccount: true) }
+                                if account.hasRegistration {
+                                    Button("Use a Different Account…") { account.signIn(differentAccount: true) }
                                 }
                             }
                         }
@@ -76,9 +76,9 @@ struct GeneralSettingsView: View {
                     if modelChoices.currentIsUnlisted {
                         Text("\(model) is not in your ChatGPT account's model list. It stays selected until you choose another, and requests may fail with it.")
                     }
-                    Text((session.accountModels == nil ? "" : "These are the models your ChatGPT account lists. ")
+                    Text((account.accountModels == nil ? "" : "These are the models your ChatGPT account lists. ")
                         + "A new model applies from the next reply. The model is also in the menu bar menu. Models marked Ollama run on this Mac, through Ollama at localhost:11434, and need no sign-in.\(localModels.isEmpty ? " Ollama has no models, or is not running." : "")"
-                        + (session.modelAccess == .gateway
+                        + (account.access == .gateway
                             ? " This development build has no sign-in of its own. It sends every model request through inference-gateway at \(InferenceGateway.address())."
                             : ""))
                 }

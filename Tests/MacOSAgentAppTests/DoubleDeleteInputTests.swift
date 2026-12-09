@@ -27,7 +27,7 @@ import Testing
         let provider = GateProvider(open: true)
         let session = AgentSession(
             loop: AgentLoop(provider: provider, thread: InMemoryThreadStore(), tools: [], episodeTimeout: { 1800 }),
-            authenticator: nil, episodeTimeout: { 1800 }, signedIn: true)
+            account: ModelAccount(signedIn: true), episodeTimeout: { 1800 })
         session.preferences = preferences.defaults
         session.draft = "first"
         session.submit()
@@ -181,7 +181,7 @@ import Testing
         let provider = GateProvider()
         let session = AgentSession(
             loop: AgentLoop(provider: provider, thread: InMemoryThreadStore(), tools: [], episodeTimeout: { 1800 }),
-            authenticator: nil, episodeTimeout: { 1800 }, signedIn: true)
+            account: ModelAccount(signedIn: true), episodeTimeout: { 1800 })
         session.preferences = setup.preferences.defaults
         let harness = try PanelHarness(session: session)
         harness.editor.doubleDeleteInterval = { Self.interval }
@@ -219,7 +219,7 @@ import Testing
         let preferences = StandInPreferences()
         let session = AgentSession(
             incognito: { AgentLoop(provider: provider, thread: InMemoryThreadStore(), tools: [], episodeTimeout: { .infinity }) },
-            signedIn: true)
+            account: ModelAccount(signedIn: true))
         session.preferences = preferences.defaults
         let harness = try PanelHarness(session: session)
         harness.editor.doubleDeleteInterval = { Self.interval }
