@@ -403,16 +403,15 @@ enum PanelPreview {
                 ]),
                 reason: "adds a program MOA starts, whose tools the agent can call")
         case "confirmation-settings-experiment":
-            thread.user("turn on the launcher experiment", minutesAgo: 1)
+            // No feature is being tried now, so the card is shown for a stand-in one.
+            thread.user("turn on the quiet mode experiment", minutesAgo: 1)
             let arguments: JSONValue = ["group": "settings", "name": "change_settings", "arguments": [
-                "area": "experiments", "change": ["experiment": "launcherWithStackedPanels", "on": true],
+                "area": "experiments", "change": ["experiment": "quietMode", "on": true],
             ]]
             thread.call(callID, name: UseToolTool.name, arguments: arguments, output: nil, details: nil)
             request = ConfirmationRequest(
                 callID: callID, kind: .settingsChange,
-                body: .setting(change: "Turn on the experiment “\(Experiment.launcherWithStackedPanels.title)”", notes: [
-                    "Takes effect: \(Experiment.launcherWithStackedPanels.whenAChangeTakesEffect)",
-                ]),
+                body: .setting(change: "Turn on the experiment “Quiet mode”", notes: ["Takes effect: Now."]),
                 reason: "changes how MOA works")
         default:
             thread.user("delete the night swim theme", minutesAgo: 1)

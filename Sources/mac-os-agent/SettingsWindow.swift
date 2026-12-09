@@ -7,15 +7,11 @@ import SwiftUI
 /// The sections of the Settings window, in the order the section list shows them.
 ///
 /// Debugging is always last. A new section goes above it, with its view in
-/// `SettingsSectionContent`. Agents shows only with the "Named agents" experiment on, and then
-/// Instructions and Memory are left out, since each agent's pane has its own. See
-/// `SettingsNavigation.sections`.
+/// `SettingsSectionContent`. Each agent's instructions and memory are in its pane in Agents.
 enum SettingsSection: String, CaseIterable, Identifiable {
     case general
     case appearance
     case agents
-    case instructions
-    case memory
     case skills
     // The raw value stays "actions": it is the section kept in the preferences, and the
     // name `--preview-settings` takes, from before quick actions were renamed.
@@ -34,8 +30,6 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .general: "General"
         case .appearance: "Appearance"
         case .agents: "Agents"
-        case .instructions: "Instructions"
-        case .memory: "Memory"
         case .skills: "Skills"
         case .quickActions: "Quick Actions"
         case .tools: "Tools"
@@ -52,8 +46,6 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .general: "gearshape"
         case .appearance: "paintpalette"
         case .agents: "person.2"
-        case .instructions: "text.quote"
-        case .memory: "brain"
         case .skills: "puzzlepiece.extension"
         case .quickActions: "bolt"
         case .tools: "wrench.and.screwdriver"
@@ -87,40 +79,22 @@ final class SettingsNavigation {
     /// Called after the section changes, so the window can title itself with it.
     @ObservationIgnored var didChange: ((SettingsSection) -> Void)?
 
-    /// Whether the "Named agents" experiment was on when the window was made, at launch, which
-    /// decides the sections. Read once, like the rest of the experiment: the main panel and the
-    /// launcher are bound at launch to the session they had then, so Settings › Agents must not
-    /// appear under them, or go, until the next launch.
-    let namedAgents: Bool
-
     @ObservationIgnored private let defaults: UserDefaults
 
     init(defaults: UserDefaults) {
         self.defaults = defaults
-        let namedAgents = Experiment.namedAgents.isOn(defaults)
-        self.namedAgents = namedAgents
-        // An unknown remembered section falls back to General, and one the experiment hides
-        // to where it went.
-        let remembered = defaults.string(forKey: Self.key).flatMap(SettingsSection.init(rawValue:)) ?? .general
-        section = Self.sections(namedAgents: namedAgents).contains(remembered)
-            ? remembered : Self.replacement(for: remembered, namedAgents: namedAgents)
+        section = Self.section(remembered: defaults.string(forKey: Self.key))
         stack.path = SettingsPaneStack.path(section: section.rawValue)
     }
 
     /// The sections the list shows, in order.
-    var sections: [SettingsSection] { Self.sections(namedAgents: namedAgents) }
+    var sections: [SettingsSection] { SettingsSection.allCases }
 
-    /// With the "Named agents" experiment on, Agents, and no Instructions or Memory, since
-    /// each agent's pane has its own. With it off, every section but Agents.
-    static func sections(namedAgents: Bool) -> [SettingsSection] {
-        let hidden: Set<SettingsSection> = namedAgents ? [.instructions, .memory] : [.agents]
-        return SettingsSection.allCases.filter { !hidden.contains($0) }
-    }
-
-    /// Where a section the experiment hides goes: Instructions and Memory to Agents, and
-    /// Agents to General.
-    static func replacement(for section: SettingsSection, namedAgents: Bool) -> SettingsSection {
-        namedAgents && [.instructions, .memory].contains(section) ? .agents : .general
+    /// The section a remembered name opens at: Instructions and Memory, which became part of
+    /// each agent's pane, at Agents, and any other name the list does not have at General.
+    static func section(remembered name: String?) -> SettingsSection {
+        if let name, let section = SettingsSection(rawValue: name) { return section }
+        return ["instructions", "memory"].contains(name) ? .agents : .general
     }
 }
 
@@ -133,8 +107,8 @@ struct SettingsModels {
     let roster: AgentRoster
     let shortcut: ShortcutRecorderModel
     let navigation: SettingsNavigation
+    /// The default agent's instructions as Debugging shows them.
     let instructions: InstructionsSettingsModel
-    let memory: MemorySettingsModel
     let skills: SkillsSettingsModel
     let quickActions: QuickActionsSettingsModel
     let tools: ToolsSettingsModel
@@ -157,13 +131,9 @@ struct SettingsSectionContent: View {
         switch section {
         case .general:
             GeneralSettingsView(
-                account: models.account, roster: models.roster, shortcut: models.shortcut, webSearch: models.webSearch, updater: models.updater)
+                account: models.account, shortcut: models.shortcut, webSearch: models.webSearch, updater: models.updater)
         case .appearance:
             AppearanceSettingsView(model: ThemeModel.shared)
-        case .instructions:
-            InstructionsSettingsView(model: models.instructions)
-        case .memory:
-            MemorySettingsView(model: models.memory)
         case .skills:
             SkillsSettingsView(model: models.skills)
         case .quickActions:
@@ -224,7 +194,6 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
             shortcut: ShortcutRecorderModel(controller: summonTrigger),
             navigation: SettingsNavigation(defaults: defaults),
             instructions: InstructionsSettingsModel(prompt: prompt),
-            memory: MemorySettingsModel(prompt: prompt),
             skills: SkillsSettingsModel(library: prompt.skills),
             quickActions: QuickActionsSettingsModel(library: quickActions, tools: tools.definitions, summaries: tools.summaries),
             tools: ToolsSettingsModel(registry: tools, access: privacyAccess, mcpSettings: mcp.settings),
@@ -341,7 +310,6 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         models.skills.reload()
         models.quickActions.reload()
         models.instructions.reloadIfUnchanged()
-        models.memory.reload()
         models.debugging.reload()
         models.history.reload()
         models.agents.reload()
@@ -410,15 +378,15 @@ enum SettingsPreview {
         let account = ModelAccount(access: modelAccess, signedIn: true)
         // Preferences of their own, so the model picker never reads or writes the real setting.
         let defaults = UserDefaults(suiteName: "dev.lubelski.mac-os-agent.preview") ?? .standard
-        // The experiments a preview shows on: the ones `--preview-experiment` names, and Named
-        // agents for Agents. The rest are off, whatever an earlier preview left.
+        // The experiments a preview shows on: the ones `--preview-experiment` names. The rest
+        // are off, whatever an earlier preview left.
         let agentWords = section == .agents ? paneStackWords(item ?? "") : []
         for experiment in Experiment.allCases {
-            experiment.set(previewExperiments.contains(experiment) || (experiment == .namedAgents && section == .agents), defaults)
+            experiment.set(previewExperiments.contains(experiment), defaults)
         }
-        // With Named agents on, Mac, Bob, and Jane, or only Mac for `one`. Otherwise the first
-        // agent on the preview preferences' model. Held in memory only.
-        let roster = Experiment.namedAgents.isOn(defaults)
+        // For Agents, Mac, Bob, and Jane, or only Mac for `one`. Otherwise the first agent on
+        // the preview preferences' model. Held in memory only.
+        let roster = section == .agents
             ? standInAgents(only: agentWords.contains("one"), defaults: defaults)
             : AgentRoster.inMemory([AgentEntry(.first, model: ModelSetting.current(defaults))])
         let agentsFolder = FileManager.default.temporaryDirectory

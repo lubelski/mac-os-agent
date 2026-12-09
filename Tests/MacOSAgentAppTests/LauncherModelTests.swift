@@ -13,6 +13,7 @@ import Testing
     final class Recorder {
         var taken: [(String, String)] = []
         var asked: [String] = []
+        var opened: [URL] = []
         var closes = 0
     }
 
@@ -24,6 +25,8 @@ import Testing
         model.takeInstant = { candidate, typed in recorder.taken.append((candidate.title, typed)) }
         model.askAgent = { recorder.asked.append($0) }
         model.close = { recorder.closes += 1 }
+        // A search opens a browser, so here it is only recorded.
+        model.openURL = { recorder.opened.append($0) }
         model.prepareToShow()
         return (model, recorder, actions)
     }
@@ -46,11 +49,14 @@ import Testing
         #expect(recorder.taken.map(\.1) == ["cal"])
     }
 
-    @Test func theLastResultHandsTheTextToTheAgent() {
+    /// With no agents, a request that matches nothing is searched. Sending to an agent is in
+    /// `LauncherAgentsAppTests`.
+    @Test func withNoAgentsARequestIsSearched() throws {
         let (model, recorder, _) = makeModel()
         model.type("what is on my calendar today")
         model.submit()
-        #expect(recorder.asked == ["what is on my calendar today"])
+        #expect(recorder.opened == [try #require(LauncherSearch.webSearch("what is on my calendar today"))])
+        #expect(recorder.asked.isEmpty)
         #expect(recorder.closes == 1)
     }
 

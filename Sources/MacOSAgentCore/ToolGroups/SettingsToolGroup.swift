@@ -337,6 +337,10 @@ public struct ChangeSettingsTool: AgentTool {
     // MARK: Experiments
 
     func changeExperiment(_ fields: [String: JSONValue], context: ToolRunContext) async -> String {
+        // With no feature being tried, there is nothing to turn on or off.
+        if Experiment.allCases.isEmpty {
+            return "Error: no feature is being tried now, so there is no experiment to turn on or off."
+        }
         let keys = Experiment.allCases.map(\.rawValue).joined(separator: ", ")
         guard let key = fields["experiment"]?.stringValue, let on = fields["on"]?.boolValue else {
             return "Error: the change should be \(SettingsArea.experiments.accepts[0]). The keys are: \(keys)."

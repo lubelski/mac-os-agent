@@ -138,15 +138,14 @@ public protocol LauncherSource: AnyObject {
     func matches(for text: String) -> [InstantActionCandidate]
     func state(of application: InstalledApplication) -> LauncherApplicationState
     func windows(of application: InstalledApplication) -> LauncherWindowList
-    /// The agents, in order, with named agents on, and possibly none. Nil without named
-    /// agents, which leaves the launcher as it was, with Ask the Agent.
-    func agents() -> [LauncherAgent]?
+    /// The agents, in the roster's order, and possibly none.
+    func agents() -> [LauncherAgent]
     /// What "Send the Clipboard" says it would send, or nil to leave the row out.
     func clipboardSummary() -> String?
 }
 
 extension LauncherSource {
-    public func agents() -> [LauncherAgent]? { nil }
+    public func agents() -> [LauncherAgent] { [] }
     public func clipboardSummary() -> String? { nil }
 }
 
@@ -271,8 +270,8 @@ public struct LauncherNavigation {
     /// owner.
     public private(set) weak var source: (any LauncherSource)?
 
-    /// The agents as last read, with named agents on. Nil without.
-    public private(set) var agents: [LauncherAgent]?
+    /// The agents as last read.
+    public private(set) var agents: [LauncherAgent] = []
 
     public init(source: any LauncherSource) {
         self.source = source
@@ -280,7 +279,7 @@ public struct LauncherNavigation {
     }
 
     public func agent(_ id: String) -> LauncherAgent? {
-        agents?.first { $0.id == id }
+        agents.first { $0.id == id }
     }
 
     /// The field's placeholder at the top level, or nil for the launcher's own.
@@ -327,18 +326,8 @@ public struct LauncherNavigation {
         switch level.kind {
         case .results:
             let matches = (source?.matches(for: level.query) ?? []).map { Self.row(for: $0, typed: level.query) }
-            agents = source?.agents()
-            if let agents {
-                levels[index].setRows(Self.results(matches: matches, agents: agents, query: query))
-                break
-            }
-            var rows = matches
-            if !query.isEmpty {
-                rows.append(LauncherRow(
-                    id: "ask", title: "Ask the Agent", detail: Self.quoted(query), icon: .agent,
-                    action: .askAgent(query), isPinned: true))
-            }
-            levels[index].setRows(rows)
+            agents = source?.agents() ?? []
+            levels[index].setRows(Self.results(matches: matches, agents: agents, query: query))
         case .agent(let id):
             let rows = level.items.filter { LauncherFilter.matches($0.title, query: query) }
             if rows.isEmpty, !query.isEmpty, let agent = agent(id) {
@@ -442,7 +431,7 @@ public struct LauncherNavigation {
             level.header = LauncherLevel.Header(title: agent.name, subtitle: agent.status)
         case .sendTo(let text):
             level = LauncherLevel(kind: kind, title: "Send to…")
-            level.items = (agents ?? []).filter { !$0.isDefault }.map { agent in
+            level.items = agents.filter { !$0.isDefault }.map { agent in
                 LauncherRow(
                     id: "send-to:\(agent.id)", title: agent.name, subtitle: agent.status, icon: .agent,
                     action: .sendToAgent(text, agentID: agent.id))
@@ -568,7 +557,7 @@ public struct LauncherNavigation {
     ///   agent's chat, and → its level.
     /// - Then the apps and quick actions it matches.
     /// - When anything matched, a last row sends the text to the default agent, pinned as
-    ///   "Ask the Agent" was. With no agents it searches the web instead.
+    ///   a request always has been. With no agents it searches the web instead.
     /// - When nothing matched, the default agent's row comes first, so Return sends to it, then
     ///   "Send to…" with the other agents, then a web search. With no agents, the text can only
     ///   be searched: the web first, then Wikipedia, then a quiet way to add an agent.

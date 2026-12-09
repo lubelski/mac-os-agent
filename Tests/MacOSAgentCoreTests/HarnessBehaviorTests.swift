@@ -97,7 +97,6 @@ import Testing
         #expect(HarnessBehavior.recallEarlierMessages.isOn(defaults))
         #expect(HarnessBehavior.doubleDeleteStartsNewEpisode.isOn(defaults))
         #expect(!HarnessBehavior.controlCStopsOrClears.isOn(defaults))
-        #expect(!Experiment.launcherWithStackedPanels.isOn(defaults))
     }
 
     @Test func aSwitchKeepsItsValue() throws {
@@ -106,11 +105,9 @@ import Testing
         HarnessBehavior.recallEarlierMessages.set(false, defaults)
         HarnessBehavior.controlCStopsOrClears.set(true, defaults)
         HarnessBehavior.doubleDeleteStartsNewEpisode.set(false, defaults)
-        Experiment.launcherWithStackedPanels.set(true, defaults)
         #expect(!HarnessBehavior.doubleDeleteStartsNewEpisode.isOn(defaults))
         #expect(!HarnessBehavior.recallEarlierMessages.isOn(defaults))
         #expect(HarnessBehavior.controlCStopsOrClears.isOn(defaults))
-        #expect(Experiment.launcherWithStackedPanels.isOn(defaults))
     }
 
     /// Every experiment is off on a fresh install, and each has its own key and a title for
@@ -124,7 +121,6 @@ import Testing
             #expect(!experiment.title.isEmpty)
         }
         #expect(Set(Experiment.allCases.map(\.key)).count == Experiment.allCases.count)
-        #expect(Experiment.launcherWithStackedPanels.key == "ExperimentLauncherWithStackedPanels")
     }
 }
 

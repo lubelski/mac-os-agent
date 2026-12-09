@@ -2,30 +2,6 @@ import Foundation
 import Testing
 @testable import MacOSAgentCore
 
-@Suite struct NamedAgentsExperimentTests {
-    let suiteName = "mac-os-agent-named-agents-\(UUID().uuidString)"
-
-    @Test func itIsOffUntilTurnedOnAndTurnsTheLauncherOn() throws {
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
-        defer { defaults.removePersistentDomain(forName: suiteName) }
-        #expect(!Experiment.namedAgents.isOn(defaults))
-        #expect(!Experiment.launcherIsOn(defaults))
-        Experiment.namedAgents.set(true, defaults)
-        #expect(Experiment.launcherIsOn(defaults))
-        // The launcher's own switch stays as the owner left it.
-        #expect(!Experiment.launcherWithStackedPanels.isOn(defaults))
-        Experiment.namedAgents.set(false, defaults)
-        Experiment.launcherWithStackedPanels.set(true, defaults)
-        #expect(Experiment.launcherIsOn(defaults))
-    }
-
-    @Test func itsSwitchIsNamedAndReadAtLaunch() {
-        #expect(Experiment.namedAgents.title == "Named agents")
-        #expect(Experiment.namedAgents.key == "ExperimentNamedAgents")
-        #expect(Experiment.namedAgents.whenAChangeTakesEffect == "At the next launch.")
-    }
-}
-
 @Suite struct ChatTranscriptTests {
     let now = Date(timeIntervalSince1970: 1_800_000_000)
 

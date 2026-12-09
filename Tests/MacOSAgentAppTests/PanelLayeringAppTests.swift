@@ -266,8 +266,8 @@ final class StandInFocus {
         panel.updateLayering()
         #expect(panel.level == .normal)
 
-        // The menu bar menu hides it, which slides it out behind the other windows.
-        panel.toggleFromMenu()
+        // Hiding it slides it out behind the other windows.
+        panel.dismiss()
         #expect(panel.slide?.target == .hidden)
         panel.advanceSlide(by: 1)
         #expect(recorder.orderedAway == 1)

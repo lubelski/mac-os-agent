@@ -7,34 +7,12 @@ import SwiftUI
 
 struct GeneralSettingsView: View {
     let account: ModelAccount
-    /// The model here is the default agent's.
-    let roster: AgentRoster
     @Bindable var shortcut: ShortcutRecorderModel
     let webSearch: WebSearchSettingsModel
     let updater: AppUpdater
     /// Read from Sparkle when the section appears. Sparkle keeps it in its own preferences.
     @State private var updatesAutomatically = false
-    /// The default agent's model, or with no agents the default model, shown and not chosen.
-    private var model: String { roster.defaultAgent?.model ?? OpenAIModel.defaultID }
-    private var modelSelection: Binding<String> {
-        Binding(
-            get: { model },
-            set: { id in
-                guard let agent = roster.defaultAgent else { return }
-                roster.setModel(id, for: agent.id)
-            })
-    }
-    /// Read from Ollama when the section appears.
-    @State private var localModels: [String] = []
     @AppStorage(EpisodeTimeoutSetting.key) private var episodeTimeout = EpisodeTimeoutSetting.defaultMinutes
-
-    private var modelChoices: (models: [OpenAIModel], currentIsUnlisted: Bool) {
-        account.modelChoices(current: model)
-    }
-
-    private var listedModels: [String] {
-        modelChoices.models.map(\.id) + localModels.map(Ollama.modelID)
-    }
 
     var body: some View {
         Form {
@@ -67,38 +45,15 @@ struct GeneralSettingsView: View {
                         }
                     }
                 }
-                Picker("Model", selection: modelSelection) {
-                    ForEach(modelChoices.models) { model in
-                        Text(model.name).tag(model.id)
-                    }
-                    Section("Ollama") {
-                        ForEach(localModels, id: \.self) { name in
-                            Text(Ollama.displayName(name)).tag(Ollama.modelID(name))
-                        }
-                    }
-                    if !listedModels.contains(model) {
-                        Text(ModelSetting.displayName(id: model)).tag(model)
-                    }
-                }
-                // With no agents there is no model to choose.
-                .disabled(roster.defaultAgent == nil)
             } header: {
                 Text("ChatGPT")
             } footer: {
-                VStack(alignment: .leading, spacing: 4) {
-                    if modelChoices.currentIsUnlisted {
-                        Text("\(model) is not in your ChatGPT account's model list. It stays selected until you choose another, and requests may fail with it.")
-                    }
-                    Text((account.accountModels == nil ? "" : "These are the models your ChatGPT account lists. ")
-                        + "A new model applies from the next reply. The model is also in the menu bar menu. Models marked Ollama run on this Mac, through Ollama at localhost:11434, and need no sign-in.\(localModels.isEmpty ? " Ollama has no models, or is not running." : "")"
-                        + (account.access == .gateway
-                            ? " This development build has no sign-in of its own. It sends every model request through inference-gateway at \(InferenceGateway.address())."
-                            : ""))
-                }
-                .foregroundStyle(.secondary)
-            }
-            .task {
-                localModels = await Ollama.installedModels()
+                // Each agent picks its own model, in Settings › Agents.
+                Text("Each agent has its own model and thinking, chosen in its pane in Agents."
+                    + (account.access == .gateway
+                        ? " This development build has no sign-in of its own. It sends every model request through inference-gateway at \(InferenceGateway.address())."
+                        : ""))
+                    .foregroundStyle(.secondary)
             }
             WebSearchSettingsSection(model: webSearch)
             Section {
@@ -113,11 +68,11 @@ struct GeneralSettingsView: View {
             } header: {
                 Text("Episodes")
             } footer: {
-                Text("A message sent after this long without activity starts a new episode, and the panel opens on a fresh page. The agent sees only the current episode and searches earlier ones when it needs them. Type /new to start one sooner. Type /incognito to open an incognito window beside the panel. It keeps nothing, only opens apps and answers questions, and has no timeout. It lasts until you clear it or close it.")
+                Text("A message sent after this long without activity starts a new episode, and the agent's chat opens on a fresh page. The agent sees only the current episode and searches earlier ones when it needs them. Type /new to start one sooner. Type /incognito to open an incognito window beside the chat. It keeps nothing, only opens apps and answers questions, and has no timeout. It lasts until you clear it or close it.")
                     .foregroundStyle(.secondary)
             }
             Section {
-                LabeledContent("Show or hide the panel") {
+                LabeledContent("Show or hide the launcher") {
                     HStack {
                         ShortcutRecorderView(model: shortcut)
                         Button("Restore Default") { shortcut.restoreDefault() }
@@ -133,7 +88,7 @@ struct GeneralSettingsView: View {
                             .foregroundStyle(status.kind == .problem ? AnyShapeStyle(.red) : AnyShapeStyle(.primary))
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    Text("Click the shortcut and press a new one. Escape cancels and Delete removes it. Clicking the menu bar icon also shows or hides the panel.")
+                    Text("Click the shortcut and press a new one. Escape cancels and Delete removes it. Clicking the menu bar icon shows or hides the default agent's chat.")
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }

@@ -17,26 +17,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var agents: AgentsController!
     /// Every agent while the app runs, in the roster's order.
     private var runtimes: [AgentRuntime] { agents?.runtimes ?? [] }
-    /// The runtime the main panel and the launcher show: the default agent's. Nil only when
-    /// the roster has no agents.
-    private var mainRuntime: AgentRuntime?
-    /// The session the main panel and the launcher show: the main runtime's, or with no agents
-    /// one with no loop, which still opens apps and runs quick actions, and says why a message
-    /// goes nowhere.
-    private var mainSession: AgentSession!
-    /// The main panel, or with the named agents experiment on, the default agent's chat window.
-    /// Nil only with the experiment on and no agents.
+    /// The default agent's chat window, which the menu bar icon shows and the incognito window
+    /// opens beside. Nil with no agents.
     private var panel: SummonPanel?
-    /// The named agents experiment, read once at launch, since it decides which windows exist.
-    private var namedAgents = false
-    /// Each agent's chat window, with the named agents experiment on.
-    private var chats: AgentChats?
+    /// Each agent's chat window, a window each or one window with a drawer.
+    private var chats: AgentChats!
+    /// What Return does without the model, which the launcher matches against. One for the app.
+    private var instantActions: InstantActions!
     /// Follows "Chats open in" in Settings › Agents.
     private var chatsOpenInObserver: (any NSObjectProtocol)?
     private var incognito: IncognitoWindowController!
     private var summonTrigger: SummonTriggerController!
-    /// The launcher the summon shortcut shows with its experiment on. Made the first time it is
-    /// needed, so with the switch off nothing of it exists.
+    /// The launcher the summon shortcut shows. Made the first time it is needed.
     private var launcher: LauncherPanel?
     private var settings: SettingsWindowController!
     /// Errors since launch, for Settings > Debugging. Shared by every agent and the account.
@@ -115,33 +107,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             AgentRuntime(agent, factory: factory, roster: roster, account: account, problems: problems, mcpSettings: mcp.settings, shared: shared)
         }
         self.agents = agents
-        let mainRuntime = runtimes.first { $0.definition.id == roster.defaultAgent?.id } ?? runtimes.first
-        self.mainRuntime = mainRuntime
-        // The default agent's model, for what follows it: the menu, Settings, and the incognito
-        // window. With no agents, the model the app last ran on.
+        self.instantActions = shared.instantActions
+        // The default agent's model, for what follows it: the incognito window, and an image
+        // check before any agent is wired. With no agents, the model the app last ran on.
         let launchedModel = roster.defaultAgent?.model ?? ModelSetting.current()
         let defaultModel: @Sendable () -> String = { roster.defaultAgent?.model ?? launchedModel }
-        let mainSession = mainRuntime?.session ?? {
-            let session = AgentSession(loop: nil, account: account, problems: problems)
-            session.mcpSettings = mcp.settings
-            session.use(shared)
-            session.currentModel = defaultModel
-            session.noAgentMessage = AgentsController.noAgentsMessage
-            return session
-        }()
-        self.mainSession = mainSession
-        // The instructions and tools Settings shows, and the incognito window's instructions:
-        // the main agent's, or with no agents the first agent's files, with no thread.
-        let mainPrompt = mainRuntime?.prompt ?? factory.prompt(for: .first)
         // The incognito window has a provider of its own with its own cache key, so its
         // requests, with their own instructions and tools, are a separate cached prefix. It
-        // runs on the default agent's model.
+        // runs on the default agent's model, with the default agent's edited instructions, read
+        // as each conversation starts. With no agents, the first agent's files.
         let incognitoProvider = OpenAIResponsesProvider(
             access: providerAccess,
             model: defaultModel,
             promptCacheKey: "mac-os-agent-incognito-\(installationID.uuidString.lowercased())")
-        let makeIncognitoLoop = { [usageLog = self.usageLog] in
-            IncognitoWindowController.makeLoop(provider: incognitoProvider, prompt: mainPrompt, usageLog: usageLog)
+        let makeIncognitoLoop = { [usageLog = self.usageLog, weak agents] in
+            IncognitoWindowController.makeLoop(
+                provider: incognitoProvider, prompt: agents?.defaultRuntime?.prompt ?? factory.prompt(for: .first),
+                usageLog: usageLog)
         }
 
         // Read at each send: the session's model, and what Ollama last said about a local model.
@@ -156,30 +138,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             session.onStatusChange = { [weak self] in self?.updateStatusIcon() }
             session.openIncognito = { [weak self] in self?.incognito.open() }
         }
-        for session in runtimes.map(\.session) + (mainRuntime == nil ? [mainSession] : []) {
+        for session in runtimes.map(\.session) {
             wire(session)
         }
-        namedAgents = Experiment.namedAgents.isOn()
-        if namedAgents {
-            // Each agent has a chat window of its own, made before its session starts, and the
-            // default agent's stands in for the main panel. With no agents there is none, and
-            // the launcher still opens apps and runs quick actions.
-            let chats = AgentChats(roster: roster, usageLog: usageLog)
-            // A window each, or one window with a drawer. A change in Settings applies at once.
-            chats.mode = ChatsOpenIn.current()
-            chatsOpenInObserver = NotificationCenter.default.addObserver(
-                forName: UserDefaults.didChangeNotification, object: UserDefaults.standard, queue: .main
-            ) { [weak chats] _ in
-                MainActor.assumeIsolated { chats?.mode = ChatsOpenIn.current() }
-            }
-            self.chats = chats
-            // Settings for an agent, from the launcher, About, and the menu.
-            chats.openSettingsAt = { [weak self] id in self?.showAgentsSettings(agentID: id) }
-            for runtime in runtimes { chats.add(runtime) }
-            panel = mainRuntime.flatMap { chats.panel(for: $0.definition.id) }
-        } else {
-            panel = SummonPanel(session: mainSession)
+        // Each agent has a chat window of its own, made before its session starts, and the
+        // default agent's is the one the menu bar icon shows. With no agents there is none,
+        // and the launcher still opens apps and runs quick actions.
+        let chats = AgentChats(roster: roster, usageLog: usageLog)
+        // A window each, or one window with a drawer. A change in Settings applies at once.
+        chats.mode = ChatsOpenIn.current()
+        chatsOpenInObserver = NotificationCenter.default.addObserver(
+            forName: UserDefaults.didChangeNotification, object: UserDefaults.standard, queue: .main
+        ) { [weak chats] _ in
+            MainActor.assumeIsolated { chats?.mode = ChatsOpenIn.current() }
         }
+        self.chats = chats
+        // Settings for an agent, from the launcher, About, and the menu.
+        chats.openSettingsAt = { [weak self] id in self?.showAgentsSettings(agentID: id) }
+        for runtime in runtimes { chats.add(runtime) }
+        followDefaultChat()
         // A change made while the app was not running, or while it runs, is journaled as made
         // outside the app, so the history has no holes.
         for runtime in runtimes {
@@ -190,19 +167,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             wire(runtime.session)
             runtime.watchMemory()
             // Its chat window, before its session starts, as at launch.
-            self?.chats?.add(runtime)
+            self?.chats.add(runtime)
             Task { await runtime.session.start() }
             self?.followDefaultChat()
             self?.updateStatusIcon()
         }
-        agents.willRemove = { [weak self] runtime in self?.chats?.remove(agentID: runtime.definition.id) }
+        agents.willRemove = { [weak self] runtime in self?.chats.remove(agentID: runtime.definition.id) }
         agents.didRemove = { [weak self] in
             self?.followDefaultChat()
             self?.updateStatusIcon()
         }
         // A chat's title bar follows a rename in Settings, and the menu bar icon the default.
         agents.namesChanged = { [weak self] in
-            guard let self, chats != nil else { return }
+            guard let self else { return }
             for runtime in runtimes {
                 guard let entry = roster.agent(runtime.definition.id) else { continue }
                 runtime.session.chatTitle = AgentSession.ChatTitle(name: entry.name, subtitle: entry.subtitle)
@@ -210,7 +187,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             followDefaultChat()
             // The launcher's agent rows and where a request goes follow too, and the drawer.
             launcher?.model.refresh()
-            chats?.refreshDrawer()
+            chats.refreshDrawer()
         }
 
         incognito = IncognitoWindowController(makeSession: {
@@ -230,9 +207,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         statusItem.button?.target = self
         statusItem.button?.action = #selector(statusItemPressed(_:))
         statusItem.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
-        statusItem.button?.setAccessibilityHelp("Shows or hides the panel. Opens the menu with a right click or Control-click.")
+        statusItem.button?.setAccessibilityHelp("Shows or hides the default agent's chat. Opens the menu with a right click or Control-click.")
         statusItem.button?.setAccessibilityCustomActions([
-            NSAccessibilityCustomAction(name: "Show or Hide the Panel") { [weak self] in
+            NSAccessibilityCustomAction(name: "Show or Hide the Chat") { [weak self] in
                 self?.statusItemToggle()
                 return true
             },
@@ -277,12 +254,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 check: { [weak self] in self?.checkForUpdates() })
             panel?.placement.updateCheck = updateCheck
             // Every chat window's menu has it, including one made later.
-            for chat in chats?.panels.values.map({ $0 }) ?? [] { chat.placement.updateCheck = updateCheck }
-            chats?.configure = { $0.placement.updateCheck = updateCheck }
+            for chat in chats.panels.values { chat.placement.updateCheck = updateCheck }
+            chats.configure = { $0.placement.updateCheck = updateCheck }
         }
         settings = SettingsWindowController(
-            account: account, roster: roster, prompt: mainPrompt, usageLog: usageLog,
-            tools: mainRuntime?.tools ?? sharedTools, history: mainRuntime?.thread,
+            account: account, roster: roster, prompt: agents.defaultRuntime?.prompt ?? factory.prompt(for: .first),
+            usageLog: usageLog, tools: agents.defaultRuntime?.tools ?? sharedTools, history: agents.defaultRuntime?.thread,
             historySource: { [weak agents] in agents?.defaultThread }, agents: agents, problems: problems,
             signInStatus: { await authenticator?.status() },
             secretStorage: secretStorage.status,
@@ -292,9 +269,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         Task { await account.start() }
         for runtime in runtimes {
             Task { await runtime.session.start() }
-        }
-        if mainRuntime == nil {
-            Task { await mainSession.start() }
         }
         Task { await mcp.start() }
 
@@ -314,10 +288,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    /// With chat windows, the default agent's stands in for the panel, so it follows the
-    /// default as Settings adds, deletes, or picks agents. With no agents there is none.
+    /// The default agent's chat, which the menu bar icon shows, follows the default as Settings
+    /// adds, deletes, or picks agents. With no agents there is none.
     private func followDefaultChat() {
-        guard let chats else { return }
         panel = roster.defaultAgent.flatMap { chats.panel(for: $0.id) }
     }
 
@@ -328,23 +301,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         MCPServerProcess.stopAll()
     }
 
-    /// The summon shortcut: the panel, or with the launcher experiment on, the launcher. The
-    /// switch is read at each press, so turning it on or off takes effect at the next one. With
-    /// named agents on, always the launcher, since agents are reached from it.
+    /// The summon shortcut shows the launcher, where apps, quick actions, and agents are.
     private func summonShortcutPressed() {
-        guard namedAgents || Experiment.launcherWithStackedPanels.isOn() else {
-            launcher?.hide()
-            panel?.toggle()
-            return
-        }
         launcherPanel().toggle()
     }
 
-    /// A click on the menu bar icon: the panel, or with named agents on, the default agent's
-    /// chat. With named agents on and no agents, there is no chat, so it shows the launcher.
+    /// A click on the menu bar icon: the default agent's chat. With no agents there is no chat,
+    /// so it shows the launcher.
     private func statusItemToggle() {
         // With the drawer, the icon shows or hides whichever agent's chat the window has.
-        if let chats, chats.mode == .drawer, let id = chats.shownID, let shown = chats.panel(for: id) {
+        if chats.mode == .drawer, let id = chats.shownID, let shown = chats.panel(for: id) {
             shown.toggle()
             return
         }
@@ -358,36 +324,54 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // MARK: - Reaching an agent
 
     /// Brings an agent's chat window forward. For the launcher's agent rows and the menu's
-    /// agents. False without named agents on, or with no such agent.
+    /// agents. False with no such agent.
     @discardableResult
     func showChat(agentID: String) -> Bool {
-        chats?.showChat(agentID: agentID) ?? false
+        chats.showChat(agentID: agentID)
     }
 
     /// Sends text to an agent and brings its chat forward, since sending always does. False
-    /// without named agents on, or with no such agent.
+    /// with no such agent.
     @discardableResult
     func send(_ text: String, toAgent agentID: String) -> Bool {
-        chats?.send(text, toAgent: agentID) ?? false
+        chats.send(text, toAgent: agentID)
     }
 
-    /// The launcher's Ask the Agent: the default agent's chat with named agents on, and the
-    /// main panel otherwise.
+    /// A question about an app from its level in the launcher: to the default agent's chat.
+    /// With no agents there is no such row to choose.
     private func askFromLauncher(_ text: String) {
-        if namedAgents, let id = roster.defaultAgent?.id, send(text, toAgent: id) { return }
-        mainSession.sendFromLauncher(text)
+        guard let id = roster.defaultAgent?.id else { return }
+        send(text, toAgent: id)
+    }
+
+    /// An app or quick action taken in the launcher. It runs through the default agent's
+    /// session, which keeps it in that agent's thread, so the agent knows what the owner did.
+    /// With no agents an app still opens, and a quick action, which needs an agent's loop to
+    /// run, does nothing, as before.
+    private func performFromLauncher(_ candidate: InstantActionCandidate, typed: String) {
+        if let session = agents.defaultRuntime?.session {
+            session.performFromLauncher(candidate, typed: typed)
+        } else if case .application = candidate.target {
+            let instantActions = instantActions
+            Task {
+                do {
+                    try await instantActions?.perform(candidate)
+                } catch {
+                    let message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+                    problems.record("Instant action", "Could not open \(candidate.title): \(message)")
+                }
+            }
+        }
     }
 
     private func launcherPanel() -> LauncherPanel {
         if let launcher { return launcher }
-        let model = LauncherModel(instantActions: mainSession.instantActions, applications: SystemLauncherApplications())
-        model.takeInstant = { [weak self] candidate, typed in self?.mainSession.performFromLauncher(candidate, typed: typed) }
+        let model = LauncherModel(instantActions: instantActions, applications: SystemLauncherApplications())
+        model.takeInstant = { [weak self] candidate, typed in self?.performFromLauncher(candidate, typed: typed) }
         model.askAgent = { [weak self] text in self?.askFromLauncher(text) }
-        // With named agents on, the agents are contacts in the launcher: their rows, their
-        // levels, and where a request that matches nothing goes.
-        if namedAgents, let chats {
-            model.agentActions = chats
-        }
+        // The agents are contacts in the launcher: their rows, their levels, and where a
+        // request that matches nothing goes.
+        model.agentActions = chats
         let launcher = LauncherPanel(model: model)
         self.launcher = launcher
         return launcher
@@ -399,11 +383,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         settings.models.agents.showInStack(agentID.map { [$0] } ?? [])
     }
 
-    /// Every session there is now: each agent's, the main panel's when it has no agent, then
-    /// the incognito window's when it is open.
+    /// Every session there is now: each agent's, then the incognito window's when it is open.
     private var allSessions: [AgentSession] {
         var sessions = runtimes.map(\.session)
-        if mainRuntime == nil, let mainSession { sessions.append(mainSession) }
         if let incognitoSession = incognito?.session { sessions.append(incognitoSession) }
         return sessions
     }
@@ -424,11 +406,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             symbol = "sparkle"
             description = name
         }
-        // With named agents on, a dot while any agent has replies the owner has not seen.
-        let unread = namedAgents && runtimes.contains { $0.session.unreadReplies.count > 0 }
+        // A dot while any agent has replies the owner has not seen.
+        let unread = runtimes.contains { $0.session.unreadReplies.count > 0 }
         statusItem.button?.image = StatusIcon.image(symbol: symbol, description: description, unread: unread)
         // The tooltip names the shortcut, read when the pointer rests on the icon.
-        statusItem.button?.toolTip = summonTrigger?.displayName.map { "\(description)\n\($0) shows or hides the panel" } ?? description
+        statusItem.button?.toolTip = summonTrigger?.displayName.map { "\(description)\n\($0) shows the launcher" } ?? description
         // A task ending, a go-ahead answered, or the incognito window closing can be what an
         // update that is ready was waiting for.
         updater?.installPendingUpdate()
@@ -457,78 +439,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // For the next time it opens. The menu draws with the list as last read.
         Task { [localModels] in await localModels.refresh() }
         menu.removeAllItems()
-        if namedAgents, let chats {
-            buildNamedAgentsMenu(menu, chats: chats)
-            return
-        }
-
-        // The panel's presented state, not whether its window is on screen, so during a slide
-        // out the item already says Show and brings it back.
-        let open = NSMenuItem(
-            title: panel == nil ? "Show Launcher" : panel?.menuItemHides == true ? "Hide \(AppName.display())" : "Show \(AppName.display())",
-            action: #selector(togglePanel), keyEquivalent: "")
-        if let chord = summonTrigger.trigger?.keyChord {
-            open.keyEquivalent = chord.menuKeyEquivalent(keys: summonTrigger.keys())
-            open.keyEquivalentModifierMask = chord.eventModifierFlags
-        }
-        open.target = self
-        menu.addItem(open)
-        if let name = summonTrigger.displayName, !summonTrigger.isRegistered {
-            menu.addItem(disabledItem("\(name) is taken by another app"))
-        }
-        for runtime in runtimes where runtime.session.isRunning {
-            // With one agent the item reads as it always has. With more, it names the agent.
-            let stop = item(
-                runtimes.count == 1 ? "Stop the Current Task" : "Stop \(roster.agent(runtime.definition.id)?.name ?? runtime.definition.name)'s Task",
-                #selector(stopTask(_:)))
-            stop.representedObject = runtime.definition.id
-            menu.addItem(stop)
-        }
-        if incognito.session?.isRunning == true {
-            menu.addItem(item("Stop the Incognito Task", #selector(stopIncognitoTask)))
-        }
-        menu.addItem(item(incognito.isOpen ? "Show Incognito Window" : "Open Incognito Window", #selector(openIncognito)))
-        menu.addItem(.separator())
-
-        switch account.access == .gateway ? nil : account.signInState {
-        case nil:
-            menu.addItem(disabledItem("Models through inference-gateway"))
-        case .signedIn:
-            menu.addItem(disabledItem("Signed in with ChatGPT"))
-            menu.addItem(item("Sign Out", #selector(signOut)))
-        case .signingIn:
-            menu.addItem(disabledItem("Waiting for the browser…"))
-            menu.addItem(item("Cancel Sign-in", #selector(cancelSignIn)))
-        case .signedOut:
-            menu.addItem(item("Sign in with ChatGPT…", #selector(signIn)))
-        }
-
-        // The default agent's model. With no agents there is none to choose, so the item is
-        // left out.
-        if let current = roster.defaultAgent?.model {
-            menu.addItem(modelMenuItem(current: current))
-        }
-
-        menu.addItem(.separator())
-        let settingsItem = item("Settings…", #selector(openSettings(_:)))
-        settingsItem.keyEquivalent = ","
-        menu.addItem(settingsItem)
-        menu.addItem(item("Show Thread in Finder", #selector(showThread)))
-        // Only a release build has a feed. A development build never updates itself, so it
-        // has no item.
-        if updater.isAvailable {
-            menu.addItem(updater.canCheck
-                ? item(AppUpdater.checkTitle, #selector(checkForUpdates))
-                : disabledItem(AppUpdater.checkTitle))
-        }
-        menu.addItem(NSMenuItem(title: "Quit \(AppName.display())", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
+        buildMenu(menu)
     }
 
-    /// The menu with named agents on: the launcher first, then the agents, then the app's own
-    /// items. Built each time it opens, so the agents' unread counts and working dots are
-    /// current. The Model submenu and Show Thread in Finder are left out, since each agent has
-    /// its own model and thread, set and seen in Settings › Agents.
-    private func buildNamedAgentsMenu(_ menu: NSMenu, chats: AgentChats) {
+    /// The menu: the launcher first, then the agents, then the app's own items. Built each time
+    /// it opens, so the agents' unread counts and working dots are current. Each agent's model
+    /// and thread are its own, set and seen in Settings › Agents.
+    private func buildMenu(_ menu: NSMenu) {
         let launcherItem = item("Show Launcher", #selector(showLauncher))
         if let chord = summonTrigger.trigger?.keyChord {
             launcherItem.keyEquivalent = chord.menuKeyEquivalent(keys: summonTrigger.keys())
@@ -610,43 +527,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func addAgentFromMenu() { showAgentsSettings(agentID: nil) }
 
-    /// The Model submenu, over the default agent's model: the account's models, then Ollama's.
-    private func modelMenuItem(current: String) -> NSMenuItem {
-        let modelItem = NSMenuItem(title: "Model", action: nil, keyEquivalent: "")
-        let models = NSMenu()
-        let choices = account.modelChoices(current: current)
-        for model in choices.models where model.id != current || !choices.currentIsUnlisted {
-            let entry = item(model.name, #selector(chooseModel(_:)))
-            entry.representedObject = model.id
-            entry.state = model.id == current ? .on : .off
-            models.addItem(entry)
-        }
-        if choices.currentIsUnlisted {
-            let custom = disabledItem("\(choices.models.last?.name ?? current), not in your account's list")
-            custom.state = .on
-            models.addItem(custom)
-        }
-        var listed = choices.models.map(\.id)
-        models.addItem(.separator())
-        let local = localModels.models
-        if local.isEmpty { models.addItem(disabledItem("No models in Ollama")) }
-        for name in local {
-            let id = Ollama.modelID(name)
-            let entry = item(Ollama.displayName(name), #selector(chooseModel(_:)))
-            entry.representedObject = id
-            entry.state = id == current ? .on : .off
-            models.addItem(entry)
-            listed.append(id)
-        }
-        if !listed.contains(current) {
-            let custom = disabledItem(current)
-            custom.state = .on
-            models.addItem(custom)
-        }
-        modelItem.submenu = models
-        return modelItem
-    }
-
     private func item(_ title: String, _ action: Selector) -> NSMenuItem {
         let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
         item.target = self
@@ -659,15 +539,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return item
     }
 
-    /// From the menu, which takes keyboard focus while it is open, so the panel is never key
-    /// here: a presented panel hides and a hidden one, or one sliding out, shows.
-    @objc private func togglePanel() {
-        if let panel {
-            panel.toggleFromMenu()
-        } else {
-            launcherPanel().toggle()
-        }
-    }
     @objc func openSettings(_ sender: Any?) { settings.show() }
     @objc private func stopTask(_ sender: NSMenuItem) {
         guard let id = sender.representedObject as? String else { return }
@@ -676,8 +547,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func stopIncognitoTask() { incognito.session?.stop() }
 
-    /// Opens the incognito window beside the main panel, or brings it forward. The main panel
-    /// stays as it is.
+    /// Opens the incognito window beside the default agent's chat, or brings it forward. The
+    /// chat stays as it is.
     @objc private func openIncognito() {
         incognito.open()
     }
@@ -685,19 +556,4 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func signIn() { account.signIn() }
     @objc private func cancelSignIn() { account.cancelSignIn() }
     @objc private func signOut() { account.signOut() }
-
-    @objc private func chooseModel(_ sender: NSMenuItem) {
-        guard let id = sender.representedObject as? String else { return }
-        guard let agent = roster.defaultAgent else { return }
-        roster.setModel(id, for: agent.id)
-    }
-
-    @objc private func showThread() {
-        let file = (agents.defaultRuntime?.folder ?? AgentFolder.first).threadFile
-        if FileManager.default.fileExists(atPath: file.path) {
-            NSWorkspace.shared.activateFileViewerSelecting([file])
-        } else {
-            NSWorkspace.shared.open(AgentPaths.applicationSupport)
-        }
-    }
 }

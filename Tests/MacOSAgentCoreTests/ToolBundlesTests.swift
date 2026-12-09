@@ -164,7 +164,7 @@ private func context() -> ToolRunContext {
 @Suite struct AgentFactoryBundleTests {
     let data = temporaryFolder()
 
-    private func factory(applies: Bool = true, hosted: Bool = false, mcp: [any AgentTool] = []) -> AgentFactory {
+    private func factory(hosted: Bool = false, mcp: [any AgentTool] = []) -> AgentFactory {
         AgentFactory(
             providerAccess: .gateway(URL(string: "http://127.0.0.1:9")!),
             installationID: UUID(),
@@ -176,8 +176,7 @@ private func context() -> ToolRunContext {
             hostedWebSearch: hosted,
             onDemandGroups: [SettingsToolGroup.make(access: .summariesOnly)],
             additionalTools: mcp,
-            runScriptHelper: nil,
-            appliesAgentSettings: applies)
+            runScriptHelper: nil)
     }
 
     private func names(_ parts: AgentParts) -> [String] { parts.tools.tools.map(\.definition.name) }
@@ -188,7 +187,7 @@ private func context() -> ToolRunContext {
         let mcp = mcpTools("linear", ["list_issues", "create_issue"])
         let roster = AgentRoster.inMemory([AgentEntry(.first, model: "m")])
         let on = factory(mcp: mcp).make(try #require(roster.defaultAgent), roster: roster)
-        let before = factory(applies: false, mcp: mcp).make(.first, model: { "m" })
+        let before = factory(mcp: mcp).make(.first, model: { "m" })
         #expect(names(on) == names(before))
         #expect(names(on) == BuiltInTools.names(webSearch: true, taskLinks: true, onDemand: true)
             + ["linear__create_issue", "linear__list_issues", RunScriptTool.name])
@@ -243,17 +242,6 @@ private func context() -> ToolRunContext {
         bundles[ToolBundleCatalog.webSearchID] = .off
         #expect(!factory(hosted: true).offersHostedWebSearch(bundles))
     }
-
-    /// With the experiment off the roster's bundles and shared memory are not read.
-    @Test func withTheExperimentOffEveryAgentHasEveryTool() throws {
-        defer { try? FileManager.default.removeItem(at: data) }
-        var bundles = AgentToolBundles()
-        bundles["app:reminders"] = .off
-        let roster = AgentRoster.inMemory([AgentEntry(.first, model: "m", sharedMemory: true, bundles: bundles)])
-        let parts = factory(applies: false).make(try #require(roster.defaultAgent), roster: roster)
-        #expect(names(parts).contains(ReadRemindersTool.name))
-        #expect(parts.prompt.sharedMemories == nil)
-    }
 }
 
 @Suite struct SharedMemoryTests {
@@ -263,7 +251,7 @@ private func context() -> ToolRunContext {
         AgentFactory(
             providerAccess: .gateway(URL(string: "http://127.0.0.1:9")!), installationID: UUID(), dataFolder: data,
             skills: SkillLibrary(folder: data.appending(path: "skills"), settingsFile: data.appending(path: "skill-settings.json")),
-            usageLog: nil, runScriptHelper: nil, appliesAgentSettings: true)
+            usageLog: nil, runScriptHelper: nil)
     }
 
     @Test func anAgentWithSharedMemorySeesBothBlocksLabelled() throws {

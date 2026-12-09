@@ -3,8 +3,8 @@ import MacOSAgentCore
 import Testing
 @testable import mac_os_agent
 
-/// The section list follows the "Named agents" experiment: Agents with it on, in place of
-/// Instructions and Memory, and the list as before with it off.
+/// The section list: Agents after Appearance, and no top-level Instructions or Memory, since
+/// each agent's pane has its own.
 @MainActor
 @Suite struct AgentsSectionListTests {
     private func defaults() throws -> (UserDefaults, String) {
@@ -12,54 +12,31 @@ import Testing
         return (try #require(UserDefaults(suiteName: suite)), suite)
     }
 
-    @Test func withTheSwitchOffTheListIsAsBefore() throws {
+    @Test func agentsFollowsAppearanceAndDebuggingIsLast() throws {
         let (defaults, suite) = try defaults()
         defer { defaults.removePersistentDomain(forName: suite) }
-        let navigation = SettingsNavigation(defaults: defaults)
-        #expect(!navigation.sections.contains(.agents))
-        #expect(navigation.sections.contains(.instructions))
-        #expect(navigation.sections.contains(.memory))
-        #expect(navigation.sections.last == .debugging)
-    }
-
-    @Test func withTheSwitchOnAgentsFollowsAppearanceAndInstructionsAndMemoryGo() throws {
-        let (defaults, suite) = try defaults()
-        defer { defaults.removePersistentDomain(forName: suite) }
-        Experiment.namedAgents.set(true, defaults)
         let sections = SettingsNavigation(defaults: defaults).sections
         let appearance = try #require(sections.firstIndex(of: .appearance))
         #expect(sections[appearance + 1] == .agents)
-        #expect(!sections.contains(.instructions))
-        #expect(!sections.contains(.memory))
+        #expect(!sections.map(\.rawValue).contains("instructions"))
+        #expect(!sections.map(\.rawValue).contains("memory"))
         #expect(sections.contains(.history))
         #expect(sections.last == .debugging)
     }
 
-    /// A remembered section the switch hides opens where it went.
-    @Test func aHiddenRememberedSectionOpensWhereItWent() throws {
+    /// A section remembered from before, Instructions or Memory, opens at Agents, where each
+    /// agent's now are. Any other name the list does not have opens at General.
+    @Test func aRememberedSectionThatWentOpensAtAgents() throws {
         let (defaults, suite) = try defaults()
         defer { defaults.removePersistentDomain(forName: suite) }
-        defaults.set(SettingsSection.memory.rawValue, forKey: SettingsNavigation.key)
-        Experiment.namedAgents.set(true, defaults)
+        defaults.set("memory", forKey: SettingsNavigation.key)
         #expect(SettingsNavigation(defaults: defaults).section == .agents)
-        defaults.set(SettingsSection.agents.rawValue, forKey: SettingsNavigation.key)
-        Experiment.namedAgents.set(false, defaults)
+        defaults.set("instructions", forKey: SettingsNavigation.key)
+        #expect(SettingsNavigation(defaults: defaults).section == .agents)
+        defaults.set("nonsense", forKey: SettingsNavigation.key)
         #expect(SettingsNavigation(defaults: defaults).section == .general)
-    }
-
-    /// The switch is read when the window is made, at launch. Flipping it later changes
-    /// nothing until the next launch, since the main panel and the launcher are bound to the
-    /// session they had at launch.
-    @Test func theSectionsFollowTheSwitchAsItWasAtLaunch() throws {
-        let (defaults, suite) = try defaults()
-        defer { defaults.removePersistentDomain(forName: suite) }
-        let navigation = SettingsNavigation(defaults: defaults)
-        Experiment.namedAgents.set(true, defaults)
-        #expect(!navigation.namedAgents)
-        #expect(!navigation.sections.contains(.agents))
-        #expect(navigation.sections.contains(.instructions))
-        // The next launch reads it.
-        #expect(SettingsNavigation(defaults: defaults).sections.contains(.agents))
+        defaults.set(SettingsSection.tools.rawValue, forKey: SettingsNavigation.key)
+        #expect(SettingsNavigation(defaults: defaults).section == .tools)
     }
 }
 
@@ -80,8 +57,7 @@ import Testing
             skills: SkillLibrary(folder: data.appending(path: "skills"), settingsFile: data.appending(path: "skill-settings.json")),
             usageLog: nil,
             images: ImageFolder(folder: data.appending(path: "images", directoryHint: .isDirectory)),
-            runScriptHelper: nil,
-            appliesAgentSettings: true)
+            runScriptHelper: nil)
     }
 
     private let shared = AgentSession.Shared(

@@ -5,7 +5,7 @@ import AppKit
 /// A left click toggles the panel, the same as the hotkey. A right click or a Control-click
 /// opens the menu. Anything that is not a mouse click, such as VoiceOver's press or Return
 /// after Control-F8 moves the keyboard into the menu bar, opens the menu too, so the menu is
-/// always reachable without a mouse. Its first item shows or hides the panel.
+/// always reachable without a mouse. Its first item shows the launcher.
 enum StatusItemClick: Equatable {
     case togglePanel
     case showMenu

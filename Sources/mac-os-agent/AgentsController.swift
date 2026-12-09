@@ -42,7 +42,7 @@ protocol AgentsControl: AnyObject {
 @MainActor
 final class AgentsController: AgentsControl {
     /// What the main panel says when a message is sent and there are no agents.
-    static let noAgentsMessage = "There is no agent to send this to. With no agents, the panel opens apps and runs quick actions only."
+    static let noAgentsMessage = "There is no agent to send this to. With no agents, the launcher opens apps, runs quick actions, and searches."
 
     let roster: AgentRoster
     let factory: AgentFactory

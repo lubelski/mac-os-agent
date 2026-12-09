@@ -42,57 +42,47 @@ public enum HarnessBehavior: String, CaseIterable, Sendable, Identifiable {
 
 /// A feature being tried, behind a switch in Settings, Experiments. Every experiment is off
 /// until the owner turns it on, and may change or go. Kept in the app's preferences.
-public enum Experiment: String, CaseIterable, Sendable, Identifiable {
-    /// The summon shortcut shows a launcher instead of the panel: a fixed bar with the text
-    /// field, the instant matches in a panel under it, and each deeper level, such as an app's
-    /// actions and then its windows, a panel that slides in from the right over the one before.
-    /// A request typed in it goes to the agent in the panel, which holds the one conversation.
-    /// The menu bar icon still shows the panel. Read at each press of the shortcut, so it takes
-    /// effect now. See `LauncherNavigation` and `planning/launcher-with-stacked-panels.md`.
-    case launcherWithStackedPanels
-    /// Each agent in the roster gets a chat window of its own, with its name and subtitle in
-    /// the title bar and ⓘ for an About window. Chats are only chats: no instant actions and no
-    /// lines for apps opened or quick actions run, which start in the launcher. So it turns the
-    /// launcher on too: the summon shortcut shows it, and a request typed there goes to the
-    /// default agent's chat. Read at launch, since it decides which windows exist. So is
-    /// Settings' Agents section, in place of the top-level Instructions and Memory sections,
-    /// which move into each agent's pane. See `planning/named-agents.md`.
-    case namedAgents
+public enum Experiment: CaseIterable, Hashable, Sendable, Identifiable {
+    // No feature is being tried now. A new one is a case here, with its title, when a change
+    // takes effect, and its key below, and the raw value its key's name, as
+    // `launcherWithStackedPanels` and `namedAgents` were before they graduated (2026-12-08).
+    // Their keys, `ExperimentLauncherWithStackedPanels` and `ExperimentNamedAgents`, are left in
+    // the owner's preferences and never read.
+
+    /// The name the agent's settings tools and previews know the experiment by.
+    public var rawValue: String {
+        switch self {}
+    }
+
+    public init?(rawValue: String) {
+        guard let match = Self.named(rawValue) else { return nil }
+        self = match
+    }
+
+    /// The experiment with this key's name, among every case there is.
+    private static func named(_ rawValue: String) -> Experiment? {
+        allCases.first { $0.rawValue == rawValue }
+    }
 
     public var id: String { rawValue }
 
     /// The switch's title in Settings, Experiments.
     public var title: String {
-        switch self {
-        case .launcherWithStackedPanels: "Launcher with a bar and stacked panels"
-        case .namedAgents: "Named agents"
-        }
+        switch self {}
     }
 
     /// When a change to the switch takes effect, in a sentence. An experiment that changes the
     /// tool list or the instructions would be read at launch, since both stay fixed for a run,
     /// and would say so here.
     public var whenAChangeTakesEffect: String {
-        switch self {
-        case .launcherWithStackedPanels: "Now."
-        case .namedAgents: "At the next launch."
-        }
+        switch self {}
     }
 
     /// Every experiment is off until the owner turns it on.
     public var defaultValue: Bool { false }
 
     public var key: String {
-        switch self {
-        case .launcherWithStackedPanels: "ExperimentLauncherWithStackedPanels"
-        case .namedAgents: "ExperimentNamedAgents"
-        }
-    }
-
-    /// Whether the summon shortcut shows the launcher: its own switch, or Named agents, which
-    /// reaches agents from the launcher.
-    public static func launcherIsOn(_ defaults: UserDefaults = .standard) -> Bool {
-        launcherWithStackedPanels.isOn(defaults) || namedAgents.isOn(defaults)
+        switch self {}
     }
 
     public func isOn(_ defaults: UserDefaults = .standard) -> Bool {

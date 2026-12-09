@@ -14,10 +14,10 @@ import Testing
     static let jane = LauncherAgent(id: "jane", name: "Jane", subtitle: "Research and writing", unread: 2)
 
     final class Source: LauncherSource {
-        var agentList: [LauncherAgent]?
+        var agentList: [LauncherAgent]
         var clipboard: String?
 
-        init(agents: [LauncherAgent]?, clipboard: String? = nil) {
+        init(agents: [LauncherAgent], clipboard: String? = nil) {
             agentList = agents
             self.clipboard = clipboard
         }
@@ -29,24 +29,16 @@ import Testing
 
         func state(of application: InstalledApplication) -> LauncherApplicationState { .notRunning }
         func windows(of application: InstalledApplication) -> LauncherWindowList { .notRunning }
-        func agents() -> [LauncherAgent]? { agentList }
+        func agents() -> [LauncherAgent] { agentList }
         func clipboardSummary() -> String? { clipboard }
     }
 
-    private func navigation(_ agents: [LauncherAgent]?, clipboard: String? = nil) -> (LauncherNavigation, Source) {
+    private func navigation(_ agents: [LauncherAgent], clipboard: String? = nil) -> (LauncherNavigation, Source) {
         let source = Source(agents: agents, clipboard: clipboard)
         return (LauncherNavigation(source: source), source)
     }
 
     // MARK: - The results
-
-    @Test func withoutNamedAgentsTheLauncherIsAsItWas() {
-        var (navigation, source) = navigation(nil)
-        navigation.type("flights")
-        #expect(navigation.top.rows.map(\.title) == ["Ask the Agent"])
-        #expect(navigation.agents == nil)
-        _ = source
-    }
 
     @Test func typingAnAgentsNameListsItAsAContact() {
         var (navigation, source) = navigation([Self.mac, Self.bob, Self.jane])

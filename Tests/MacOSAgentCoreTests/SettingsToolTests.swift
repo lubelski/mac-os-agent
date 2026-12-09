@@ -283,16 +283,14 @@ private let sampleServers = """
         #expect(added["servers"]?.arrayValue?.first?["status"]?.stringValue?.contains("added after launch") == true)
     }
 
-    @Test func experimentsListEveryKeyWithItsSwitchAndWhenAChangeTakesEffect() async throws {
+    /// Every experiment, by its key. No feature is being tried now, so the list is empty.
+    @Test func experimentsListEveryKey() async throws {
         let setup = try Setup()
-        Experiment.launcherWithStackedPanels.set(true, setup.defaults)
         let tool = ReadSettingsTool(access: setup.access(pool: .empty))
         let result = try #require(JSONValue.parse(await tool.run(arguments: ["area": "experiments"], context: context())))
         let experiments = try #require(result["experiments"]?.arrayValue)
         #expect(experiments.compactMap { $0["key"]?.stringValue } == Experiment.allCases.map(\.rawValue))
-        let launcher = try #require(experiments.first { $0["key"] == "launcherWithStackedPanels" })
-        #expect(launcher["on"] == true)
-        #expect(launcher["takes_effect"] == "Now.")
+        #expect(experiments.isEmpty)
     }
 
     @Test func anUnknownAreaIsAnError() async throws {
@@ -401,9 +399,6 @@ private let sampleServers = """
         }
         #expect(setup.serversText == before)
         #expect(pool.settings.isEnabled("weather"))
-        let experiment = await tool.run(arguments: ["area": "experiments", "change": ["experiment": "launcherWithStackedPanels", "on": true]], context: context(approve: false))
-        #expect(experiment == ChangeSettingsTool.declinedOutput)
-        #expect(!Experiment.launcherWithStackedPanels.isOn(setup.defaults))
     }
 
     @Test func removingAServerKeepsTheOthers() async throws {
@@ -438,34 +433,29 @@ private let sampleServers = """
         #expect(unknown.hasPrefix("Error:"))
     }
 
-    @Test func anExperimentIsTurnedOnAndOffByItsKey() async throws {
+    /// With no feature being tried, a change to an experiment is an error and asks nothing.
+    @Test func withNoExperimentsAChangeIsAnErrorAndAsksNothing() async throws {
         let setup = try Setup()
         let asked = Asked()
         let tool = ChangeSettingsTool(access: setup.access(pool: .empty))
-        let on = await tool.run(arguments: ["area": "experiments", "change": ["experiment": "launcherWithStackedPanels", "on": true]], context: context(asked: asked))
-        #expect(Experiment.launcherWithStackedPanels.isOn(setup.defaults))
-        #expect(on.contains("Takes effect: Now."))
-        #expect(asked.requests.first?.text.contains("Turn on the experiment “Launcher with a bar and stacked panels”") == true)
-        let again = await tool.run(arguments: ["area": "experiments", "change": ["experiment": "launcherWithStackedPanels", "on": true]], context: context(asked: asked))
-        #expect(again.contains("already on"))
-        #expect(asked.requests.count == 1)
-        let off = await tool.run(arguments: ["area": "experiments", "change": ["experiment": "launcherWithStackedPanels", "on": false]], context: context())
-        #expect(off.contains("Turned off"))
-        #expect(!Experiment.launcherWithStackedPanels.isOn(setup.defaults))
-        let unknown = await tool.run(arguments: ["area": "experiments", "change": ["experiment": "darkMode", "on": true]], context: context())
-        #expect(unknown.hasPrefix("Error:") && unknown.contains("launcherWithStackedPanels"))
+        let output = await tool.run(arguments: ["area": "experiments", "change": ["experiment": "namedAgents", "on": true]], context: context(asked: asked))
+        #expect(output.hasPrefix("Error:") && output.contains("no feature is being tried"))
+        #expect(asked.requests.isEmpty)
+        #expect(setup.defaults.object(forKey: "ExperimentNamedAgents") == nil)
     }
 
     @Test func throughUseToolTheCardIsOnTheUseToolRowAndItsRowReadsAsTheChange() async throws {
         let setup = try Setup()
-        let group = SettingsToolGroup.make(access: setup.access(pool: .empty))
+        try setup.writeServers(sampleServers)
+        let pool = setup.pool()
+        let group = SettingsToolGroup.make(access: setup.access(pool: pool))
         let use = UseToolTool(groups: [group])
-        let arguments: JSONValue = ["group": "settings", "name": "change_settings", "arguments": ["area": "experiments", "change": ["experiment": "launcherWithStackedPanels", "on": true]]]
-        #expect(use.summary(arguments: arguments) == "Settings turn on the experiment Launcher with a bar and stacked panels")
+        let arguments: JSONValue = ["group": "settings", "name": "change_settings", "arguments": ["area": "mcp_servers", "change": ["turn_off": "weather"]]]
+        #expect(use.summary(arguments: arguments) == "Settings turn off the MCP server weather")
         let asked = Asked()
         _ = await use.run(arguments: arguments, context: context(asked: asked, callID: "call_use"))
         #expect(asked.requests.map(\.callID) == ["call_use"])
-        #expect(Experiment.launcherWithStackedPanels.isOn(setup.defaults))
+        #expect(!pool.settings.isEnabled("weather"))
         #expect(ChangeSettingsTool(access: setup.access(pool: .empty)).goAhead == .always)
     }
 }
