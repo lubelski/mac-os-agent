@@ -228,7 +228,7 @@ import Testing
         return session
     }
 
-    @Test func anInstantLaunchNeverReachesTheModelOrTheThread() async throws {
+    @Test func anInstantLaunchNeverReachesTheModelAndIsOnlyLogged() async throws {
         defer { try? FileManager.default.removeItem(at: folder) }
         let provider = CountingProvider()
         let store = InstantActionHistoryStore(fileURL: folder.appending(path: "instant-actions.json"))
@@ -244,10 +244,21 @@ import Testing
         session.draft = "open safari"
         session.submit()
         await session.waitUntilIdle()
-        try await Task.sleep(for: .milliseconds(20))
+        // The opening is logged after the app opens, as one `app_opened` entry: a record the
+        // model reads with the next request, never a request of its own. See "An app opened
+        // from the instant row" in planning/decided.md, and ConversationLineSessionTests.
+        let file = folder.appending(path: "thread.jsonl")
+        for _ in 0..<200 where try Data(contentsOf: file) == threadAfterMessage {
+            try await Task.sleep(for: .milliseconds(5))
+        }
         #expect(opened == ["Safari"])
         #expect(provider.requests == 1, "no model request")
-        #expect(try Data(contentsOf: folder.appending(path: "thread.jsonl")) == threadAfterMessage, "nothing written to the thread")
+        let threadAfterOpening = try Data(contentsOf: file)
+        #expect(threadAfterOpening.starts(with: threadAfterMessage), "what was there stays as it was")
+        let added = String(decoding: threadAfterOpening.dropFirst(threadAfterMessage.count), as: UTF8.self)
+            .split(separator: "\n")
+        #expect(added.count == 1, "only the opening is written to the thread")
+        #expect(added.first?.contains(#""type":"app_opened""#) == true)
 
         // Command-Return's path sends the same text to the agent.
         session.draft = "open safari"
