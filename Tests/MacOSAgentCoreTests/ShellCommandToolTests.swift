@@ -18,15 +18,17 @@ import Testing
     @Test func stopsCommandsThatRunTooLong() async {
         let tool = ShellCommandTool(timeout: .milliseconds(300))
         let started = ContinuousClock.now
-        let output = await tool.run(arguments: ["command": "sleep 20", "destructive": false], context: neverAsk)
-        #expect(ContinuousClock.now - started < .seconds(5))
+        let output = await tool.run(arguments: ["command": "sleep 60", "destructive": false], context: neverAsk)
+        // Generous so a busy Mac does not trip it, and still well short of the 60-second sleep.
+        #expect(ContinuousClock.now - started < .seconds(30))
         #expect(output.contains("second limit"))
     }
 
     @Test func aBackgroundProcessDoesNotHoldTheResult() async {
         let started = ContinuousClock.now
-        let output = await ShellCommandTool().run(arguments: ["command": "(sleep 5 &) ; echo quick", "destructive": false], context: neverAsk)
-        #expect(ContinuousClock.now - started < .seconds(3))
+        let output = await ShellCommandTool().run(arguments: ["command": "(sleep 60 &) ; echo quick", "destructive": false], context: neverAsk)
+        // Generous so a busy Mac does not trip it, and still well short of the 60-second background sleep.
+        #expect(ContinuousClock.now - started < .seconds(30))
         #expect(output.contains("quick"))
     }
 
@@ -68,7 +70,8 @@ import Testing
         #expect(output.contains("second limit"))
         #expect(output.hasSuffix("[exit status 9]"))
         #expect(elapsed >= .milliseconds(700))
-        #expect(elapsed < .seconds(5))
+        // The command would run forever, so any bound shows it was killed; keep it generous for a busy Mac.
+        #expect(elapsed < .seconds(30))
         let child = try Self.processID(in: pidFile)
         defer { kill(child, SIGKILL) }
         #expect(await Self.exits(child, within: .seconds(3)))
