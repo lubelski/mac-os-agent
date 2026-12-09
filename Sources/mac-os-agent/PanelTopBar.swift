@@ -104,8 +104,10 @@ struct PanelTopBar: View {
     static let titleGap: CGFloat = 8
     /// Set for the incognito window.
     var incognito: Incognito?
+    /// The model the window's next reply goes to: its agent's, or for the incognito window the
+    /// default agent's.
+    var modelID: String = OpenAIModel.defaultID
     @Environment(PanelPlacement.self) private var placement: PanelPlacement?
-    @AppStorage(ModelSetting.key) private var modelID = OpenAIModel.defaultID
 
     /// The title in the middle of the bar.
     static let appTitle = "MacOS Agent"
@@ -181,7 +183,7 @@ struct PanelTopBar: View {
     }
 
     /// The model's name in the titled bar: a label, not a control, so dragging it moves the
-    /// panel. It is set in the menu bar menu and in Settings, General.
+    /// panel. The default agent's is set in the menu bar menu and in Settings, General.
     private var modelName: some View {
         Text(InputFooterContent.modelName(id: modelID))
             .font(Self.titledFont)

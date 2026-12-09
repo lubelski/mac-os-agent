@@ -7,12 +7,23 @@ import SwiftUI
 
 struct GeneralSettingsView: View {
     let account: ModelAccount
+    /// The model here is the default agent's.
+    let roster: AgentRoster
     @Bindable var shortcut: ShortcutRecorderModel
     let webSearch: WebSearchSettingsModel
     let updater: AppUpdater
     /// Read from Sparkle when the section appears. Sparkle keeps it in its own preferences.
     @State private var updatesAutomatically = false
-    @AppStorage(ModelSetting.key) private var model = OpenAIModel.defaultID
+    /// The default agent's model, or with no agents the default model, shown and not chosen.
+    private var model: String { roster.defaultAgent?.model ?? OpenAIModel.defaultID }
+    private var modelSelection: Binding<String> {
+        Binding(
+            get: { model },
+            set: { id in
+                guard let agent = roster.defaultAgent else { return }
+                roster.setModel(id, for: agent.id)
+            })
+    }
     /// Read from Ollama when the section appears.
     @State private var localModels: [String] = []
     @AppStorage(EpisodeTimeoutSetting.key) private var episodeTimeout = EpisodeTimeoutSetting.defaultMinutes
@@ -56,7 +67,7 @@ struct GeneralSettingsView: View {
                         }
                     }
                 }
-                Picker("Model", selection: $model) {
+                Picker("Model", selection: modelSelection) {
                     ForEach(modelChoices.models) { model in
                         Text(model.name).tag(model.id)
                     }
@@ -69,6 +80,8 @@ struct GeneralSettingsView: View {
                         Text(ModelSetting.displayName(id: model)).tag(model)
                     }
                 }
+                // With no agents there is no model to choose.
+                .disabled(roster.defaultAgent == nil)
             } header: {
                 Text("ChatGPT")
             } footer: {

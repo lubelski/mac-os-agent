@@ -68,6 +68,12 @@ public enum AgentPaths {
     /// What the quick actions folder was called before. See `QuickActionLibrary.moveFolderFromOldName`.
     public static let oldActionsFolderName = "actions"
 
+    /// The agents, in order, with each one's model and thinking, and which is the default. See
+    /// `AgentRoster`.
+    public static var agentsFile: URL {
+        applicationSupport.appending(path: "agents.json")
+    }
+
     /// Token counts for each model request, one JSON line per request. No message content.
     public static var usageLogFile: URL {
         applicationSupport.appending(path: "usage.jsonl")

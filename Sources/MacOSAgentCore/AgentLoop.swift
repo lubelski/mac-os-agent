@@ -68,6 +68,9 @@ public final class AgentLoop: Sendable {
     /// thread, memory for an incognito conversation, which is the default so nothing is
     /// written unless asked.
     public let images: any ImageStorage
+    /// The agent whose loop this is, stamped on each line of the usage log. Nil writes none, as
+    /// for the incognito window.
+    public let agentID: String?
     /// The bytes each request sends for the episode's images, read once per image.
     private let sentImages = SentImages()
 
@@ -100,8 +103,10 @@ public final class AgentLoop: Sendable {
         episodeTimeout: @escaping @Sendable () -> TimeInterval = { TimeInterval(EpisodeTimeoutSetting.defaultMinutes * 60) },
         webSearch: Bool = false,
         instructionsForNewEpisode: (@Sendable () async -> String)? = nil,
-        images: any ImageStorage = InMemoryImageStore()
+        images: any ImageStorage = InMemoryImageStore(),
+        agentID: String? = nil
     ) {
+        self.agentID = agentID
         self.instructionsForNewEpisode = instructionsForNewEpisode
         self.images = images
         self.provider = provider
@@ -254,6 +259,7 @@ public final class AgentLoop: Sendable {
                     var record = UsageRecord(
                         date: Date(), provider: providerName, model: model, usage: usage,
                         seconds: (seconds * 10).rounded() / 10, prompt: fingerprint)
+                    record.agent = agentID
                     if let sentItems {
                         record.items = sentItems
                         record.diverged = lastSent.withLock { last in

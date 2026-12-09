@@ -27,7 +27,8 @@ struct SummonView: View {
             PanelTopBar(
                 incognito: session.isIncognito
                     ? .init(canClear: canClear, clear: { session.requestDiscard(.clear) })
-                    : nil)
+                    : nil,
+                modelID: session.modelID)
             PanelDivider()
             HistoryView(session: session, now: now)
             if let discard = session.pendingDiscard {

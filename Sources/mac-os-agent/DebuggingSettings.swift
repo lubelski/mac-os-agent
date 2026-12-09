@@ -22,6 +22,8 @@ final class DebuggingSettingsModel {
     /// is set is shown, never the key.
     @ObservationIgnored let webSearch: WebSearchContext
     @ObservationIgnored let defaults: UserDefaults
+    /// The default agent's model.
+    @ObservationIgnored let model: @MainActor () -> String
     @ObservationIgnored private var loading: Task<Void, Never>?
     /// A part to scroll to when the section appears, such as "sign-in". Used by previews.
     @ObservationIgnored var scrollTarget: String?
@@ -29,8 +31,10 @@ final class DebuggingSettingsModel {
     init(
         prompt: AgentPrompt, usageLog: UsageLog, tools: ToolRegistry, problems: ProblemLog,
         signInStatus: @escaping @Sendable () async -> SignInStatus?, secretStorage: SecretStorage.Status?,
-        modelAccess: ModelAccess = .signIn, webSearch: WebSearchContext, defaults: UserDefaults
+        modelAccess: ModelAccess = .signIn, model: @escaping @MainActor () -> String, webSearch: WebSearchContext,
+        defaults: UserDefaults
     ) {
+        self.model = model
         self.prompt = prompt
         self.usageLog = usageLog
         self.tools = tools
@@ -44,13 +48,14 @@ final class DebuggingSettingsModel {
 
     func reload() {
         loading?.cancel()
+        let model = model()
         loading = Task {
             let signIn = await signInStatus()
             guard !Task.isCancelled else { return }
             report = DiagnosticsReport(
                 build: BuildInfo.current(),
                 dataFolder: AgentPaths.applicationSupport,
-                model: ModelSetting.current(defaults),
+                model: model,
                 signIn: signIn,
                 instructions: prompt.currentAsNextSent(),
                 tools: tools.definitions,

@@ -99,6 +99,8 @@ final class SettingsNavigation {
 struct SettingsModels {
     /// The app's sign-in and the account's models, for General.
     let account: ModelAccount
+    /// The agents. General's model is the default agent's.
+    let roster: AgentRoster
     let shortcut: ShortcutRecorderModel
     let navigation: SettingsNavigation
     let instructions: InstructionsSettingsModel
@@ -123,7 +125,7 @@ struct SettingsSectionContent: View {
         switch section {
         case .general:
             GeneralSettingsView(
-                account: models.account, shortcut: models.shortcut, webSearch: models.webSearch, updater: models.updater)
+                account: models.account, roster: models.roster, shortcut: models.shortcut, webSearch: models.webSearch, updater: models.updater)
         case .appearance:
             AppearanceSettingsView(model: ThemeModel.shared)
         case .instructions:
@@ -168,7 +170,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
 
     /// - Parameter remembersFrame: False for previews, so they never write the owner's saved frame.
     init(
-        account: ModelAccount, prompt: AgentPrompt, usageLog: UsageLog, tools: ToolRegistry,
+        account: ModelAccount, roster: AgentRoster, prompt: AgentPrompt, usageLog: UsageLog, tools: ToolRegistry,
         history: ThreadStore?, historyImages: any ImageStorage = ImageFolder(), problems: ProblemLog, signInStatus: @escaping @Sendable () async -> SignInStatus?,
         secretStorage: SecretStorage.Status? = nil,
         summonTrigger: SummonTriggerController, defaults: UserDefaults = .standard, remembersFrame: Bool = true,
@@ -180,6 +182,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     ) {
         models = SettingsModels(
             account: account,
+            roster: roster,
             shortcut: ShortcutRecorderModel(controller: summonTrigger),
             navigation: SettingsNavigation(defaults: defaults),
             instructions: InstructionsSettingsModel(prompt: prompt),
@@ -192,6 +195,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
             debugging: DebuggingSettingsModel(
                 prompt: prompt, usageLog: usageLog, tools: tools, problems: problems,
                 signInStatus: signInStatus, secretStorage: secretStorage, modelAccess: account.access,
+                model: { roster.defaultAgent?.model ?? "none" },
                 webSearch: webSearch, defaults: defaults),
             webSearch: WebSearchSettingsModel(context: webSearch),
             updater: updater)
@@ -341,6 +345,8 @@ enum SettingsPreview {
         let account = ModelAccount(access: modelAccess, signedIn: true)
         // Preferences of their own, so the model picker never reads or writes the real setting.
         let defaults = UserDefaults(suiteName: "dev.lubelski.mac-os-agent.preview") ?? .standard
+        // The first agent on the preview preferences' model, held in memory only.
+        let roster = AgentRoster.inMemory([AgentEntry(.first, model: ModelSetting.current(defaults))])
         // Skills shows stand-in skill folders in a temporary folder, never the real ones, beside
         // the skills that are part of the app.
         let prompt = section == .skills
@@ -362,7 +368,7 @@ enum SettingsPreview {
         let showsMCP = section == .mcpServers || (section == .tools && item?.contains(MCPToolNaming.separator) == true)
         let mcp = showsMCP ? standInMCPServers() : .empty
         let controller = SettingsWindowController(
-            account: account, prompt: prompt, usageLog: UsageLog(),
+            account: account, roster: roster, prompt: prompt, usageLog: UsageLog(),
             tools: ToolRegistry(
                 builtIn: BuiltInTools.make(
                     skills: prompt.skills, history: history,

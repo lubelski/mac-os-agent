@@ -35,8 +35,6 @@ public struct AgentFactory: Sendable {
     public var providerAccess: OpenAIResponsesProvider.Access
     /// Part of each agent's prompt cache key. See `AgentDefinition.promptCacheKey`.
     public var installationID: UUID
-    /// Read at the start of each reply. The same model for every agent, for now.
-    public var model: @Sendable () -> String
     /// The data folder that agents' folders are in.
     public var dataFolder: URL
     /// The skills every agent can load and invoke.
@@ -56,11 +54,12 @@ public struct AgentFactory: Sendable {
     public var additionalTools: [any AgentTool]
     /// The `run_script` helper. Nil leaves `run_script` unable to run, as in tests.
     public var runScriptHelper: URL?
+    /// Where providers send their requests. Tests stand in one that answers them.
+    public var urlSession: URLSession
 
     public init(
         providerAccess: OpenAIResponsesProvider.Access,
         installationID: UUID,
-        model: @escaping @Sendable () -> String = { ModelSetting.current() },
         dataFolder: URL = AgentPaths.applicationSupport,
         skills: SkillLibrary = SkillLibrary(),
         usageLog: UsageLog?,
@@ -70,11 +69,11 @@ public struct AgentFactory: Sendable {
         hostedWebSearch: Bool = false,
         onDemandGroups: [OnDemandToolGroup] = [],
         additionalTools: [any AgentTool] = [],
-        runScriptHelper: URL? = ScriptRunner.bundledHelper
+        runScriptHelper: URL? = ScriptRunner.bundledHelper,
+        urlSession: URLSession = .shared
     ) {
         self.providerAccess = providerAccess
         self.installationID = installationID
-        self.model = model
         self.dataFolder = dataFolder
         self.skills = skills
         self.usageLog = usageLog
@@ -85,6 +84,7 @@ public struct AgentFactory: Sendable {
         self.onDemandGroups = onDemandGroups
         self.additionalTools = additionalTools
         self.runScriptHelper = runScriptHelper
+        self.urlSession = urlSession
     }
 
     /// The folder this factory keeps an agent's files in.
@@ -92,20 +92,32 @@ public struct AgentFactory: Sendable {
         AgentFolder(agent, dataFolder: dataFolder)
     }
 
+    /// Builds the agent's parts with its model and thinking read from the roster at each
+    /// request, so a change there applies from the agent's next reply.
+    public func make(_ agent: AgentEntry, roster: AgentRoster) -> AgentParts {
+        let id = agent.id
+        let launchedModel = agent.model
+        return make(
+            agent.definition,
+            model: { roster.model(for: id, fallback: launchedModel) },
+            reasoningEffort: { roster.thinking(for: id).rawValue })
+    }
+
     /// Builds the agent's prompt, thread, tools, provider, and loop. Opens the thread, which
     /// is the one step that can fail. Nothing is written until the agent's first message.
-    public func make(_ agent: AgentDefinition) -> AgentParts {
+    ///
+    /// - Parameters:
+    ///   - model: The agent's model, read at the start of each reply.
+    ///   - reasoningEffort: How hard it thinks, read with the model.
+    public func make(
+        _ agent: AgentDefinition,
+        model: @escaping @Sendable () -> String,
+        reasoningEffort: @escaping @Sendable () -> String = { OpenAIModel.defaultReasoningEffort }
+    ) -> AgentParts {
         let folder = folder(for: agent)
-        let memories = MemoryLibrary(folder: folder.memoryFolder)
+        let prompt = prompt(for: agent)
+        let memories = prompt.memories ?? MemoryLibrary(folder: folder.memoryFolder)
         let taskLinks = TaskLinkStore(fileURL: folder.taskLinksFile)
-        // The tool list has `set_links`, so the instructions say what the links row is for, and
-        // the groups are behind `find_tools` and `use_tool`, so the instructions list them.
-        let prompt = AgentPrompt(
-            instructions: InstructionsStore(fileURL: folder.instructionsFile),
-            skills: skills,
-            memories: memories,
-            taskLinks: true,
-            toolGroups: onDemandGroups.map { AgentInstructions.ToolGroupSummary(name: $0.name, summary: $0.summary) })
         var thread: ThreadStore?
         var threadError: (any Error)?
         do {
@@ -114,18 +126,13 @@ public struct AgentFactory: Sendable {
             threadError = error
         }
         // Built once, so the tool list stays the same for the whole run.
-        let tools = ToolRegistry(
-            builtIn: BuiltInTools.make(
-                skills: skills, history: thread, memories: memories,
-                webSearch: searchWeb,
-                taskLinks: SetLinksTool(store: taskLinks),
-                onDemandGroups: onDemandGroups),
-            additional: additionalTools
-        ).addingRunScript(helper: runScriptHelper)
+        let tools = tools(history: thread, memories: memories, taskLinks: taskLinks)
         let promptCacheKey = agent.promptCacheKey(installationID: installationID)
         var loop: AgentLoop?
         if let thread {
-            let provider = OpenAIResponsesProvider(access: providerAccess, model: model, promptCacheKey: promptCacheKey)
+            let provider = OpenAIResponsesProvider(
+                access: providerAccess, model: model, reasoningEffort: reasoningEffort, promptCacheKey: promptCacheKey,
+                session: urlSession)
             loop = AgentLoop(
                 provider: provider, thread: thread,
                 tools: tools.tools,
@@ -134,10 +141,48 @@ public struct AgentFactory: Sendable {
                 episodeTimeout: episodeTimeout,
                 webSearch: hostedWebSearch,
                 instructionsForNewEpisode: { prompt.forNewEpisode() },
-                images: images)
+                images: images,
+                agentID: agent.id)
         }
         return AgentParts(
             definition: agent, folder: folder, prompt: prompt, thread: thread, threadError: threadError,
             taskLinks: taskLinks, tools: tools, promptCacheKey: promptCacheKey, loop: loop)
+    }
+
+    /// The agent's instructions, from its own instructions file and memory, with the shared
+    /// skills. The tool list has `set_links`, so the instructions say what the links row is
+    /// for, and the groups are behind `find_tools` and `use_tool`, so the instructions list them.
+    public func prompt(for agent: AgentDefinition) -> AgentPrompt {
+        let folder = folder(for: agent)
+        return AgentPrompt(
+            instructions: InstructionsStore(fileURL: folder.instructionsFile),
+            skills: skills,
+            memories: MemoryLibrary(folder: folder.memoryFolder),
+            taskLinks: true,
+            toolGroups: onDemandGroups.map { AgentInstructions.ToolGroupSummary(name: $0.name, summary: $0.summary) })
+    }
+
+    /// An agent's tool list: the built-in tools over its thread, memory, and task links, then
+    /// the shared ones. Every agent's list has the same tools in the same order.
+    private func tools(history: ThreadStore?, memories: MemoryLibrary, taskLinks: TaskLinkStore) -> ToolRegistry {
+        ToolRegistry(
+            builtIn: BuiltInTools.make(
+                skills: skills, history: history, memories: memories,
+                webSearch: searchWeb,
+                taskLinks: SetLinksTool(store: taskLinks),
+                onDemandGroups: onDemandGroups),
+            additional: additionalTools
+        ).addingRunScript(helper: runScriptHelper)
+    }
+
+    /// The tool list every agent has, with no thread behind it, for what reads only the tools'
+    /// names, sources, and summaries: the instant actions, the rows, and Settings when there are
+    /// no agents. Its memory and task link tools point at the first agent's files, and nothing
+    /// runs them.
+    public func sharedTools() -> ToolRegistry {
+        let first = AgentFolder(.first, dataFolder: dataFolder)
+        return tools(
+            history: nil, memories: MemoryLibrary(folder: first.memoryFolder),
+            taskLinks: TaskLinkStore(fileURL: first.taskLinksFile))
     }
 }
