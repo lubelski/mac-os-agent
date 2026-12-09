@@ -21,7 +21,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// one with no loop, which still opens apps and runs quick actions, and says why a message
     /// goes nowhere.
     private var mainSession: AgentSession!
-    private var panel: SummonPanel!
+    /// The main panel, or with the named agents experiment on, the default agent's chat window.
+    /// Nil only with the experiment on and no agents.
+    private var panel: SummonPanel?
+    /// The named agents experiment, read once at launch, since it decides which windows exist.
+    private var namedAgents = false
+    /// Each agent's chat window, with the named agents experiment on.
+    private var chats: AgentChats?
     private var incognito: IncognitoWindowController!
     private var summonTrigger: SummonTriggerController!
     /// The launcher the summon shortcut shows with its experiment on. Made the first time it is
@@ -146,7 +152,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             session.onStatusChange = { [weak self] in self?.updateStatusIcon() }
             session.openIncognito = { [weak self] in self?.incognito.open() }
         }
-        panel = SummonPanel(session: mainSession)
+        namedAgents = Experiment.namedAgents.isOn()
+        if namedAgents {
+            // Each agent has a chat window of its own, made before its session starts, and the
+            // default agent's stands in for the main panel. With no agents there is none, and
+            // the launcher still opens apps and runs quick actions.
+            let chats = AgentChats(roster: roster, usageLog: usageLog)
+            self.chats = chats
+            for runtime in runtimes { chats.add(runtime) }
+            panel = mainRuntime.flatMap { chats.panel(for: $0.definition.id) }
+        } else {
+            panel = SummonPanel(session: mainSession)
+        }
         // A change made while the app was not running, or while it runs, is journaled as made
         // outside the app, so the history has no holes.
         for runtime in runtimes {
@@ -163,7 +180,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             incognito.imageInputSupported = imageInputSupported(incognito)
             return incognito
         })
-        incognito.mainPanelFrame = { [weak self] in self?.panel.placedFrame }
+        incognito.mainPanelFrame = { [weak self] in self?.panel?.placedFrame }
         incognito.onChange = { [weak self] in self?.updateStatusIcon() }
 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
@@ -175,7 +192,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         statusItem.button?.setAccessibilityHelp("Shows or hides the panel. Opens the menu with a right click or Control-click.")
         statusItem.button?.setAccessibilityCustomActions([
             NSAccessibilityCustomAction(name: "Show or Hide the Panel") { [weak self] in
-                self?.panel.toggle()
+                self?.statusItemToggle()
                 return true
             },
             NSAccessibilityCustomAction(name: "Show Menu") { [weak self] in
@@ -214,9 +231,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // The panel menu's Check for Updates runs the same check as the menu bar menu's, and
         // like it is there only in a build with a feed. The incognito window's menu has none.
         if updater.isAvailable {
-            panel.placement.updateCheck = PanelPlacement.UpdateCheck(
+            let updateCheck = PanelPlacement.UpdateCheck(
                 canCheck: { updater.canCheck },
                 check: { [weak self] in self?.checkForUpdates() })
+            panel?.placement.updateCheck = updateCheck
+            // Every chat window's menu has it, including one made later.
+            for chat in chats?.panels.values.map({ $0 }) ?? [] { chat.placement.updateCheck = updateCheck }
+            chats?.configure = { $0.placement.updateCheck = updateCheck }
         }
         settings = SettingsWindowController(
             account: account, roster: roster, prompt: mainPrompt, usageLog: usageLog,
@@ -237,7 +258,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         // For checking the panel without pressing the hotkey, such as from a script.
         if CommandLine.arguments.contains("--summon-at-launch") {
-            panel.summon()
+            panel?.summon()
         }
 
         for (runtime, error) in unopenedThreads {
@@ -259,21 +280,55 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     /// The summon shortcut: the panel, or with the launcher experiment on, the launcher. The
-    /// switch is read at each press, so turning it on or off takes effect at the next one.
+    /// switch is read at each press, so turning it on or off takes effect at the next one. With
+    /// named agents on, always the launcher, since agents are reached from it.
     private func summonShortcutPressed() {
-        guard Experiment.launcherWithStackedPanels.isOn() else {
+        guard namedAgents || Experiment.launcherWithStackedPanels.isOn() else {
             launcher?.hide()
-            panel.toggle()
+            panel?.toggle()
             return
         }
         launcherPanel().toggle()
+    }
+
+    /// A click on the menu bar icon: the panel, or with named agents on, the default agent's
+    /// chat. With named agents on and no agents, there is no chat, so it shows the launcher.
+    private func statusItemToggle() {
+        if let panel {
+            panel.toggle()
+        } else {
+            launcherPanel().toggle()
+        }
+    }
+
+    // MARK: - Reaching an agent
+
+    /// Brings an agent's chat window forward. For the launcher's agent rows and the menu's
+    /// agents. False without named agents on, or with no such agent.
+    @discardableResult
+    func showChat(agentID: String) -> Bool {
+        chats?.showChat(agentID: agentID) ?? false
+    }
+
+    /// Sends text to an agent and brings its chat forward, since sending always does. False
+    /// without named agents on, or with no such agent.
+    @discardableResult
+    func send(_ text: String, toAgent agentID: String) -> Bool {
+        chats?.send(text, toAgent: agentID) ?? false
+    }
+
+    /// The launcher's Ask the Agent: the default agent's chat with named agents on, and the
+    /// main panel otherwise.
+    private func askFromLauncher(_ text: String) {
+        if namedAgents, let id = mainRuntime?.definition.id, send(text, toAgent: id) { return }
+        mainSession.sendFromLauncher(text)
     }
 
     private func launcherPanel() -> LauncherPanel {
         if let launcher { return launcher }
         let model = LauncherModel(instantActions: mainSession.instantActions, applications: SystemLauncherApplications())
         model.takeInstant = { [weak self] candidate, typed in self?.mainSession.performFromLauncher(candidate, typed: typed) }
-        model.askAgent = { [weak self] text in self?.mainSession.sendFromLauncher(text) }
+        model.askAgent = { [weak self] text in self?.askFromLauncher(text) }
         let launcher = LauncherPanel(model: model)
         self.launcher = launcher
         return launcher
@@ -327,7 +382,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func statusItemPressed(_ sender: Any?) {
         switch StatusItemClick.action(for: NSApp.currentEvent) {
-        case .togglePanel: panel.toggle()
+        case .togglePanel: statusItemToggle()
         case .showMenu: statusItem.showMenu(statusMenu)
         }
     }
@@ -340,7 +395,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // The panel's presented state, not whether its window is on screen, so during a slide
         // out the item already says Show and brings it back.
         let open = NSMenuItem(
-            title: panel.menuItemHides ? "Hide mac-os-agent" : "Show mac-os-agent",
+            title: panel == nil ? "Show Launcher" : panel?.menuItemHides == true ? "Hide mac-os-agent" : "Show mac-os-agent",
             action: #selector(togglePanel), keyEquivalent: "")
         if let chord = summonTrigger.trigger?.keyChord {
             open.keyEquivalent = chord.menuKeyEquivalent(keys: summonTrigger.keys())
@@ -451,7 +506,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// From the menu, which takes keyboard focus while it is open, so the panel is never key
     /// here: a presented panel hides and a hidden one, or one sliding out, shows.
     @objc private func togglePanel() {
-        panel.toggleFromMenu()
+        if let panel {
+            panel.toggleFromMenu()
+        } else {
+            launcherPanel().toggle()
+        }
     }
     @objc func openSettings(_ sender: Any?) { settings.show() }
     @objc private func stopTask(_ sender: NSMenuItem) {
