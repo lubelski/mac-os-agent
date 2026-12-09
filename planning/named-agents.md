@@ -34,10 +34,14 @@ Several agents, each with its own chat, departs from "One thread" in [decided.md
 - **No agents:** deleting the last agent warns first. With no agents, a request that matches nothing can only be searched, the way Alfred offers web searches for anything it doesn't match.
 - **Bundles you make yourself:** set aside for now. Agents get bundles from the app and from MCP servers.
 
+## Built, behind the Named agents experiment
+
+- **How the launcher offers the other agents** for a request that matches nothing: the default agent's row first, so Return sends to it, then "Send to…" with the others as its level, then a web search. As round 5 drew it.
+- **Where the two settings live:** the default agent and "Chats open in" sit at the top of Settings › Agents. As round 5 drew it.
+- **A go-ahead's full details:** the card in a chat keeps one height, with three lines of the script, the fourth fading, and how many are left. An expand mark, or a click on the script, opens the whole script with line numbers in a window of its own, with Allow Once as its default and Deny on Escape, as in the card. Answering in either place answers both. As round 4, column B, drew it.
+
 ## Open
 
-- **How the launcher offers the other agents** for a request that matches nothing: round 5 draws the default agent's row first, then "Send to…" with the others as its level, then searching.
-- **Where the two settings live:** round 5 puts the default agent and how chats open at the top of the Agents section.
 - **Settings:** agents get a section of their own, styled like the rest of Settings and on its stack of sliding panes.
 - **Tools:** how bundles work in detail, such as narrowing a bundle to some of its tools.
 
@@ -53,7 +57,8 @@ These are the builder's choices, made so the work could go on. Any of them can b
 - The incognito window stays as it is, on the default agent's model.
 - The first agent keeps today's files at the top of the data folder; any later agent's files are under `agents/<id>/`. Nothing moves on disk when the app updates.
 - Deleting an agent moves its files to the Trash.
-- Chat windows keep the panel's borderless style.
+- Chat windows keep the panel's borderless style. They do not minimize yet: a borderless panel has no minimize button, and making one go to the Dock needs a try on screen.
+- With the drawer, a chat stays Centered: the panel menu greys slide over and says why. Each chat's own place is kept from before the drawer and given back when it goes.
 
 ## Later, on its own
 
