@@ -397,7 +397,12 @@ private func offered(_ input: String, history: InstantActionHistory = InstantAct
     /// The tests run in parallel, so any one timing can include a stretch where this thread was
     /// not running at all. The check on the slowest letter uses each letter's fastest round,
     /// which is what the lookup itself costs, and leaves those stretches out.
-    @Test func theFirstCharacterIsFastOnManyApps() {
+    ///
+    /// It measures wall-clock time, so it is left out of the core suite the release poller runs.
+    /// Set `MAC_OS_AGENT_PERFORMANCE_TESTS=1` to run it.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["MAC_OS_AGENT_PERFORMANCE_TESTS"] != nil,
+                   "a wall-clock timing; set MAC_OS_AGENT_PERFORMANCE_TESTS=1 to run it"))
+    func theFirstCharacterIsFastOnManyApps() {
         let syllables = ["ka", "lo", "mi", "ne", "su", "ra", "to", "vi", "be", "do", "fa", "go"]
         var applications = standInApplications
         var index = 0
