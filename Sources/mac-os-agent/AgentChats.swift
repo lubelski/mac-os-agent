@@ -15,6 +15,11 @@ import MacOSAgentCore
 /// time, with the drawer of agents down its left side. Showing another agent's chat, from the
 /// drawer, the launcher, or the menu, puts its window where the shown one was and hides that
 /// one, so it reads as one window. A change of the setting applies at once.
+///
+/// A chat can be minimized to the Dock. It then counts as hidden, so its replies are unread,
+/// and every way of showing it brings it back from the Dock. With the drawer, the drawer goes
+/// with it and comes back with it, and showing another agent's chat takes the minimized one's
+/// place and takes it off the Dock, so it stays one window.
 @MainActor
 final class AgentChats {
     /// A window each, or one window with a drawer.
@@ -97,6 +102,7 @@ final class AgentChats {
         session.drawerIsOpen = mode == .drawer ? drawerIsOpen : nil
         panel.willPresent = { [weak self] in self?.panelWillPresent(id) }
         panel.didPresent = { [weak self] in self?.panelDidPresent(id) }
+        panel.willMinimize = { [weak self] in self?.panelWillMinimize(id) }
         resizeObservers[id] = NotificationCenter.default.addObserver(
             forName: NSWindow.didResizeNotification, object: panel, queue: .main
         ) { [weak self] _ in
@@ -159,7 +165,7 @@ final class AgentChats {
     /// With the drawer, the chat about to show takes the place of the one showing, which hides.
     private func panelWillPresent(_ id: String) {
         guard mode == .drawer, let panel = panels[id] else { return }
-        if let current = shownID, current != id, let shown = panels[current], shown.isPresented {
+        if let current = shownID, current != id, let shown = panels[current], shown.isPresented || shown.isMinimized {
             // Its own place is kept before it takes the drawer's.
             if savedPlaces[id] == nil {
                 savePlace(SavedPlace(preset: panel.placement.preset, frame: panel.placedFrame), for: id)
@@ -170,6 +176,13 @@ final class AgentChats {
         }
         shownID = id
         drawerModel.selectedID = id
+    }
+
+    /// With the drawer, the shared window goes to the Dock with the drawer. The drawer comes
+    /// back beside it when it is shown again.
+    private func panelWillMinimize(_ id: String) {
+        guard mode == .drawer, shownID == id else { return }
+        drawerWindow?.detach()
     }
 
     /// With the drawer open, it goes beside the chat that showed, or follows it when it resizes.
@@ -195,8 +208,12 @@ final class AgentChats {
             }
             for id in order { panels[id].map(enterDrawer) }
             let showing = order.filter { panels[$0]?.isPresented == true }
-            shownID = showing.first
+            // With none showing, a minimized chat is the one window, left in the Dock. Any
+            // other minimized chat comes off the Dock, so there is one window.
+            let minimized = order.filter { panels[$0]?.isMinimized == true }
+            shownID = showing.first ?? minimized.first
             for id in showing.dropFirst() { panels[id]?.dismiss() }
+            for id in minimized where id != shownID { panels[id]?.dismiss() }
             for runtime in runtimes.values { runtime.session.drawerIsOpen = drawerIsOpen }
             drawerModel.selectedID = shownID
             if let id = shownID { panelDidPresent(id) }

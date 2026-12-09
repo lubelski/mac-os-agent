@@ -251,12 +251,12 @@ import Testing
 
     // MARK: - The other window items
 
-    /// The Window menu has only Close: no Minimize, Zoom, or Bring All to Front, which a
-    /// borderless panel would turn down. The app has no File menu.
-    @Test func theWindowMenuHasOnlyClose() {
+    /// The Window menu has Minimize, which a chat answers, and Close: no Zoom or Bring All to
+    /// Front, which a borderless panel would turn down. The app has no File menu.
+    @Test func theWindowMenuHasMinimizeAndClose() {
         let menu = MainMenu.make()
         #expect(menu.items.map(\.title) == ["mac-os-agent", "Edit", "Task", "Window"])
-        #expect(MainMenu.windowMenu().items.map(\.title) == ["Close"])
+        #expect(MainMenu.windowMenu().items.map(\.title) == ["Minimize", "Close"])
     }
 }
 

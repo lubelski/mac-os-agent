@@ -9,10 +9,16 @@ enum NamedAgentsPreview {
     static let bob = AgentEntry(
         id: "bob", name: "Bob", subtitle: "Files and folders", model: "gpt-6.2-sol", thinking: .medium)
 
+    /// States drawn with the pointer over the top bar, so its hover controls show.
+    static func barIsHovered(named name: String) -> Bool {
+        name == "chat-mac-bar-hovered"
+    }
+
     static func session(named name: String) -> AgentSession? {
         switch name {
-        case "chat-mac":
-            // Mac's chat, idle, with an app opened in it that a chat does not show.
+        case "chat-mac", "chat-mac-bar-hovered":
+            // Mac's chat, idle, with an app opened in it that a chat does not show. Hovered,
+            // the pointer is over its bar, so the close and minimize controls show.
             var thread = PanelPreview.StandInThread(now: Date())
             thread.user("what's eating my disk space", minutesAgo: 110)
             thread.tool("du -sh ~/Downloads ~/Movies ~/Library/Caches 2>/dev/null | sort -hr",
