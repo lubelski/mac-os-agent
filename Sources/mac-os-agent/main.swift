@@ -137,6 +137,7 @@ MainActor.assumeIsolated {
             exit(2)
         }
         let panel = SummonPanel(session: session, role: PanelPreview.role(named: name), remembersFrame: false)
+        panel.placement.barIsHovered = NamedAgentsPreview.barIsHovered(named: name)
         // The chats' drawer, drawn beside the panel where it would ride along.
         if let drawer = NamedAgentsPreview.drawer(named: name) {
             panel.renderAlongside = { [weak panel] in

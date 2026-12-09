@@ -56,7 +56,9 @@ These are the builder's choices, made so the work could go on. Any of them can b
 - Apps and quick actions opened from the launcher run through the default agent's session, so they are kept in that agent's thread and it knows what the owner did. Its chat shows nothing for them. With no agents an app still opens, and a quick action, which needs an agent to run, does nothing.
 - The first agent keeps today's files at the top of the data folder; any later agent's files are under `agents/<id>/`. Nothing moves on disk when the app updates.
 - Deleting an agent moves its files to the Trash.
-- Chat windows keep the panel's borderless style. They do not minimize yet: a borderless panel has no minimize button. Minimize comes in the next pull request.
+- Chat windows keep the panel's borderless style, so they have no traffic lights. The minimize control is drawn in the bar beside the close button, where the yellow button would be, and shows on hover as close does. There is no green button to grey out: nothing zooms or goes full screen.
+- A minimized chat counts as hidden: its replies are unread, and every way of showing it brings it back from the Dock. With the drawer, the shared window and its drawer go to the Dock and come back as one. Choosing another agent while it is there shows that agent's chat in its place and takes the minimized one off the Dock.
+- The incognito window does not minimize. It discards its conversation when it closes, and a window in the Dock is easy to forget.
 - With the drawer, a chat stays Centered: the panel menu greys slide over and says why. Each chat's own place is kept from before the drawer and given back when it goes.
 
 ## Later, on its own

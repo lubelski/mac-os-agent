@@ -147,6 +147,11 @@ final class SummonPanel: ActiveAppearancePanel {
     }
     /// Takes the window off screen.
     var orderAway: (SummonPanel) -> Void = { $0.orderOut(nil) }
+    /// Sends a chat to the Dock, and brings it back. AppKit then posts the window's
+    /// miniaturize notifications, which call `didMiniaturize()` and `didDeminiaturize()`. Tests
+    /// stand in a recorder that calls them as AppKit would, so nothing goes to the Dock.
+    var miniaturizeWindow: (SummonPanel) -> Void = { $0.miniaturize(nil) }
+    var deminiaturizeWindow: (SummonPanel) -> Void = { $0.deminiaturize(nil) }
     /// False in tests, which move a slide on with `advanceSlide(by:)` instead of the display.
     var drivesSlidesWithTheDisplay = true
     /// Stretches every slide in time, for a preview that shows the motion slowly.
@@ -196,6 +201,10 @@ final class SummonPanel: ActiveAppearancePanel {
     private(set) var isOrderedIn = false
     /// True when the panel is showing or on its way in. False when hidden or on its way out.
     private(set) var isPresented = false
+    /// True while a chat is minimized to the Dock. It counts as hidden: not presented and not
+    /// ordered in, so its replies count as unread, and every way of showing it brings it back
+    /// from the Dock. See `minimize()`.
+    private(set) var isMinimized = false
     /// The frame autosave name, set aside while the panel is moved for the match card so the
     /// moved frame is never saved.
     private var suspendedAutosaveName: NSWindow.FrameAutosaveName?
@@ -268,7 +277,11 @@ final class SummonPanel: ActiveAppearancePanel {
         let size = role == .incognito ? Self.incognitoSize : Self.defaultSize
         super.init(
             contentRect: NSRect(origin: .zero, size: size),
-            styleMask: [.nonactivatingPanel, .borderless, .resizable, .fullSizeContentView],
+            // A chat can go to the Dock. A borderless window has no buttons, so this adds none:
+            // the top bar draws its own minimize control. Nothing zooms or goes full screen.
+            styleMask: role == .main
+                ? [.nonactivatingPanel, .borderless, .resizable, .fullSizeContentView, .miniaturizable]
+                : [.nonactivatingPanel, .borderless, .resizable, .fullSizeContentView],
             backing: .buffered,
             defer: true)
         isFloatingPanel = true
@@ -289,11 +302,12 @@ final class SummonPanel: ActiveAppearancePanel {
         // In front of the owner: shown, and it or its inspector has keyboard focus.
         session.windowIsAttended = { [weak self] in
             guard let self else { return false }
-            return isPresented && isOrderedIn && (isKeyWindow || inspectorWindow.isKeyWindow)
+            return isPresented && isOrderedIn && hasFocus(self)
         }
         session.showPanel = { [weak self] in self?.summon() }
         placement.choose = { [weak self] preset in self?.choose(preset) }
         placement.close = { [weak self] in self?.closeButtonPressed() }
+        if role == .main { placement.minimize = { [weak self] in self?.minimize() } }
         placement.resetToDefault = { [weak self] in self?.resetToDefaultPlace() }
         placement.offersLayouts = role == .main
         placement.keepsOnTop = self.keepOnTop.isOn
@@ -344,6 +358,8 @@ final class SummonPanel: ActiveAppearancePanel {
         center.addObserver(self, selector: #selector(windowDidBecomeKey(_:)), name: NSWindow.didBecomeKeyNotification, object: nil)
         center.addObserver(self, selector: #selector(windowDidResignKey(_:)), name: NSWindow.didResignKeyNotification, object: nil)
         center.addObserver(self, selector: #selector(windowWillClose(_:)), name: NSWindow.willCloseNotification, object: nil)
+        center.addObserver(self, selector: #selector(windowDidMiniaturize(_:)), name: NSWindow.didMiniaturizeNotification, object: self)
+        center.addObserver(self, selector: #selector(windowDidDeminiaturize(_:)), name: NSWindow.didDeminiaturizeNotification, object: self)
         center.addObserver(self, selector: #selector(keepOnTopDidChange), name: KeepOnTopSetting.didChange, object: self.keepOnTop)
         applyLayer(PanelLayering.layer(for: layeringState))
         session.suggestionList.layoutNeedsUpdate = { [weak self] in self?.updateMatchCard() }
@@ -465,8 +481,10 @@ final class SummonPanel: ActiveAppearancePanel {
     /// Shows the panel with the text field ready. The field takes focus at once, not when a
     /// slide ends.
     func summon() {
+        let comesBackFromTheDock = isMinimized
         present(makeKey: true)
-        session.panelDidAppear()
+        // Coming back from the Dock, `didDeminiaturize()` does the rest, as for a click on its tile.
+        if !comesBackFromTheDock { session.panelDidAppear() }
     }
 
     /// Gives the panel keyboard focus where it is, with the text field ready.
@@ -540,6 +558,12 @@ final class SummonPanel: ActiveAppearancePanel {
     }
 
     private func present(makeKey: Bool) {
+        if isMinimized {
+            // Every way of showing a minimized chat brings it back the way its Dock tile does,
+            // and `didDeminiaturize()` marks it shown, so the state is the same whichever it was.
+            deminiaturizeWindow(self)
+            return
+        }
         willPresent?()
         defer { didPresent?() }
         // A summon brings the panel to the front, over a full screen app too. It is raised
@@ -580,6 +604,12 @@ final class SummonPanel: ActiveAppearancePanel {
 
     /// Hides the panel. In slide over it slides out past its edge first. It never stops a task.
     func dismiss() {
+        if isMinimized {
+            // Off the Dock too, as when the drawer shows another agent's chat in its place.
+            isMinimized = false
+            orderAway(self)
+            return
+        }
         guard isPresented || isOrderedIn else { return }
         // Hiding closes the match card before the panel goes.
         session.closeSuggestionList()
@@ -639,6 +669,8 @@ final class SummonPanel: ActiveAppearancePanel {
     override func validateMenuItem(_ item: NSMenuItem) -> Bool {
         if item.action == MainMenu.stopTaskAction { return session.isRunning }
         if item.action == #selector(performClose(_:)) { return true }
+        // AppKit's own check turns Minimize down for a window with no minimize button.
+        if item.action == #selector(performMiniaturize(_:)) { return role == .main && isPresented && isOrderedIn }
         return super.validateMenuItem(item)
     }
 
@@ -655,6 +687,66 @@ final class SummonPanel: ActiveAppearancePanel {
         case .main: dismiss()
         case .incognito: session.requestDiscard(.close)
         }
+    }
+
+    // MARK: - Minimizing
+
+    /// Called as a chat goes to the Dock, so the chats' drawer goes with it.
+    var willMinimize: (() -> Void)?
+
+    /// The top bar's minimize control and Command-M: sends a shown chat to the Dock. Its task
+    /// keeps going. The incognito window never minimizes.
+    func minimize() {
+        guard role == .main, isPresented, isOrderedIn, slide == nil, !isMinimized else { return }
+        willMinimize?()
+        session.closeSuggestionList()
+        hideInspectorWindow()
+        hideMatchCard()
+        // The pointer leaves with the window, as when it hides.
+        placement.barIsHovered = false
+        miniaturizeWindow(self)
+    }
+
+    /// The window went to the Dock. It counts as hidden from here, however it went.
+    func didMiniaturize() {
+        isMinimized = true
+        isPresented = false
+        isOrderedIn = false
+        endSlide()
+        reportMotion(position: 0)
+    }
+
+    /// The window came back from the Dock, by its tile or by any of the app's ways of showing a
+    /// chat, which all deminiaturize it first. It is shown and in front, as after a summon.
+    func didDeminiaturize() {
+        guard isMinimized else { return }
+        isMinimized = false
+        willPresent?()
+        raiseForFocus()
+        isPresented = true
+        orderIn(self, true)
+        isOrderedIn = true
+        invalidateShadow()
+        updateInspector()
+        reportMotion()
+        scheduleLayeringUpdate()
+        session.panelDidAppear()
+        didPresent?()
+    }
+
+    @objc private func windowDidMiniaturize(_ notification: Notification) {
+        didMiniaturize()
+    }
+
+    @objc private func windowDidDeminiaturize(_ notification: Notification) {
+        didDeminiaturize()
+    }
+
+    /// Minimize in the Window menu, Command-M. A borderless window has no minimize button, for
+    /// which AppKit would only beep, so a chat minimizes itself.
+    override func performMiniaturize(_ sender: Any?) {
+        guard role == .main else { return super.performMiniaturize(sender) }
+        minimize()
     }
 
     /// Anything that takes the window off screen leaves it hidden, with no slide left running.

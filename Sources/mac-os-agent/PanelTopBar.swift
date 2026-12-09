@@ -15,6 +15,9 @@ final class PanelPlacement {
     /// hides, as Escape does, and its task keeps going. The incognito window closes and
     /// discards its conversation, after asking when a task runs.
     var close: () -> Void = {}
+    /// The minimize control and Command-M: a chat goes to the Dock. Nil in the incognito
+    /// window, which never minimizes.
+    var minimize: (() -> Void)?
     /// The pointer is over the top bar, anywhere on it, so the close button shows. The bar's
     /// drag area tracks it, since it lies under the whole bar.
     var barIsHovered = false
@@ -77,7 +80,8 @@ final class PanelPlacement {
 ///   no name of its own. It is centered on the whole bar, not on the room between the other two
 ///   areas, and it is cut short before it would reach them. In the incognito window the
 ///   incognito label follows it. Its font and weight never change.
-/// - `leading`: the close button, then, in the incognito window, the Clear control, then the
+/// - `leading`: the close button, then, in a chat, the minimize control beside it, which
+///   shows and hides with it. Then, in the incognito window, the Clear control, then the
 ///   model's name as a plain label, not a control. The close
 ///   button is hidden at rest and fades in while the pointer is anywhere over the bar. Its
 ///   room is kept while it is hidden, so the bar never shifts, and it is a button there
@@ -223,6 +227,9 @@ struct PanelTopBar: View {
         if let placement {
             HStack(spacing: 8) {
                 CloseButton(placement: placement, incognito: incognito != nil)
+                if let minimize = placement.minimize {
+                    MinimizeButton(placement: placement, action: minimize)
+                }
                 if let chat, let isOpen = chat.drawerIsOpen {
                     TopBarButton(
                         symbol: Self.drawerSymbol, label: isOpen ? "Hide the Agents" : "Show the Agents",
@@ -303,6 +310,24 @@ struct CloseButton: View {
             drawnOpacity: Self.opacity(barIsHovered: placement.barIsHovered),
             action: placement.close)
             .animation(.easeOut(duration: Self.fade), value: placement.barIsHovered)
+    }
+}
+
+/// The minimize control beside the close button, where a window's yellow button would be. It
+/// shows with the close button while the pointer is over the bar, and otherwise keeps its room.
+struct MinimizeButton: View {
+    static let symbol = "minus"
+    static let label = "Minimize"
+    static let help = "Minimize this chat to the Dock, as Command-M does. A running task keeps going."
+    let placement: PanelPlacement
+    let action: () -> Void
+
+    var body: some View {
+        TopBarButton(
+            symbol: Self.symbol, label: Self.label, help: Self.help,
+            drawnOpacity: CloseButton.opacity(barIsHovered: placement.barIsHovered),
+            action: action)
+            .animation(.easeOut(duration: CloseButton.fade), value: placement.barIsHovered)
     }
 }
 
