@@ -80,7 +80,8 @@ import Testing
             skills: SkillLibrary(folder: data.appending(path: "skills"), settingsFile: data.appending(path: "skill-settings.json")),
             usageLog: nil,
             images: ImageFolder(folder: data.appending(path: "images", directoryHint: .isDirectory)),
-            runScriptHelper: nil)
+            runScriptHelper: nil,
+            appliesAgentSettings: true)
     }
 
     private let shared = AgentSession.Shared(
@@ -225,15 +226,50 @@ import Testing
         runtime.session.submit()
         #expect(runtime.session.isRunning)
         agents.setMemory(false, for: "first")
-        #expect(agents.isWaitingToApplyMemory("first"))
+        #expect(agents.isWaitingToApplyBuildSettings("first"))
         #expect(runtime.prompt.memories != nil, "not while the task runs")
         // The request fails at once, since nothing listens on its port.
-        for _ in 0..<100 where agents.isWaitingToApplyMemory("first") {
+        for _ in 0..<100 where agents.isWaitingToApplyBuildSettings("first") {
             try await Task.sleep(for: .milliseconds(50))
         }
         #expect(!runtime.session.isRunning)
-        #expect(!agents.isWaitingToApplyMemory("first"))
+        #expect(!agents.isWaitingToApplyBuildSettings("first"))
         #expect(runtime.prompt.memories == nil)
+    }
+
+    /// A bundle switched off rebuilds the agent without its tools, under the same session.
+    @Test func aBundleChangeRebuildsTheAgent() throws {
+        defer { try? FileManager.default.removeItem(at: data) }
+        let agents = controller([mac, bob])
+        let runtime = try #require(agents.runtime("bob"))
+        let session = runtime.session
+        #expect(agents.bundleCatalog.contains { $0.id == "app:reminders" })
+        #expect(runtime.tools.tools.map(\.definition.name).contains(ReadRemindersTool.name))
+        agents.setBundle(.off, "app:reminders", for: "bob")
+        #expect(agents.roster.agent("bob")?.bundles["app:reminders"] == .off)
+        #expect(!runtime.tools.tools.map(\.definition.name).contains(ReadRemindersTool.name))
+        #expect(runtime.session === session)
+        #expect(runtime.bundlesText.hasPrefix("\(agents.bundleCatalog.count - 1) bundles"))
+        agents.setBundle(.narrowed([ReadRemindersTool.name]), "app:reminders", for: "bob")
+        #expect(runtime.tools.tools.map(\.definition.name).contains(ReadRemindersTool.name))
+        #expect(!runtime.tools.tools.map(\.definition.name).contains(ChangeRemindersTool.name))
+        // The other agent keeps every tool.
+        #expect(agents.runtime("first")?.tools.tools.map(\.definition.name).contains(ChangeRemindersTool.name) == true)
+    }
+
+    /// Shared memory rebuilds the agent with the shared folder beside its own.
+    @Test func sharedMemoryRebuildsTheAgent() throws {
+        defer { try? FileManager.default.removeItem(at: data) }
+        let agents = controller([mac])
+        let runtime = try #require(agents.runtime("first"))
+        #expect(runtime.prompt.sharedMemories == nil)
+        agents.setSharedMemory(true, for: "first")
+        #expect(runtime.prompt.sharedMemories?.folder == data.appending(path: "memory-shared", directoryHint: .isDirectory))
+        #expect(AgentAboutModel.memoryText(runtime.parts.settings) == "On, with shared memory")
+        // Memory off takes shared memory with it.
+        agents.setMemory(false, for: "first")
+        #expect(runtime.prompt.sharedMemories == nil)
+        #expect(AgentAboutModel.memoryText(runtime.parts.settings) == "Off")
     }
 }
 
@@ -326,5 +362,61 @@ import Testing
         current = nil
         history.reload()
         #expect(history.history == nil)
+    }
+}
+
+/// Settings, Agents' bundles: on, off, a tool ticked or not, removed and added back.
+@MainActor
+@Suite struct AgentBundlesSettingsTests {
+    private let linear = ToolBundle(
+        id: "mcp:linear", title: "Linear", kind: .mcpServer, symbolName: "server.rack",
+        tools: ["a", "b", "c"].map { (name: String) in ToolBundle.Tool(name: "linear__" + name, title: name) })
+    private let files = ToolBundle(
+        id: "app:files", title: "Files and Folders", kind: .app, symbolName: "folder", tools: [ToolBundle.Tool(name: "find_files")])
+
+    private func model() -> AgentsSettingsModel {
+        AgentsSettingsModel(
+            control: RosterOnlyAgents(
+                roster: .inMemory([AgentEntry(id: "bob", name: "Bob", subtitle: "", model: "m")]),
+                dataFolder: FileManager.default.temporaryDirectory, bundleCatalog: [files, linear]),
+            account: ModelAccount(signedIn: true))
+    }
+
+    private func setting(_ model: AgentsSettingsModel, _ id: String) -> AgentBundleSetting? {
+        model.roster.agent("bob")?.bundles[id]
+    }
+
+    @Test func tickingNarrowsAndTickingAllIsOn() {
+        let model = model()
+        model.setTool("linear__b", kept: false, in: linear, for: "bob")
+        #expect(setting(model, "mcp:linear") == .narrowed(["linear__a", "linear__c"]))
+        #expect(linear.detail(setting(model, "mcp:linear")!) == "MCP server · 2 of 3 tools")
+        model.setTool("linear__b", kept: true, in: linear, for: "bob")
+        #expect(setting(model, "mcp:linear") == .on)
+        for name in ["linear__a", "linear__b", "linear__c"] { model.setTool(name, kept: false, in: linear, for: "bob") }
+        #expect(setting(model, "mcp:linear") == .off)
+        model.setTool("linear__a", kept: true, in: linear, for: "bob")
+        #expect(setting(model, "mcp:linear") == .narrowed(["linear__a"]))
+    }
+
+    @Test func aSwitchOffKeepsTheBundleListed() throws {
+        let model = model()
+        model.setBundle(false, files, for: "bob")
+        let bob = try #require(model.roster.agent("bob"))
+        #expect(bob.bundles.listed(in: model.catalog).map(\.id) == ["app:files", "mcp:linear"])
+        #expect(model.bundlesToAdd(for: bob).isEmpty)
+        #expect(bob.bundles.describe(in: model.catalog) == "1 bundle · 3 tools")
+    }
+
+    @Test func removedBundlesAreOfferedToAddBack() throws {
+        let model = model()
+        model.stack.path = PaneStackPath(["bob", AgentsPaneStack.bundles, "mcp:linear"])
+        model.removeBundle(linear, for: "bob")
+        #expect(model.stack.path == PaneStackPath(["bob", AgentsPaneStack.bundles]))
+        let bob = try #require(model.roster.agent("bob"))
+        #expect(bob.bundles.listed(in: model.catalog).map(\.id) == ["app:files"])
+        #expect(model.bundlesToAdd(for: bob).map(\.id) == ["mcp:linear"])
+        model.addBundle(linear, for: "bob")
+        #expect(setting(model, "mcp:linear") == .on)
     }
 }

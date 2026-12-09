@@ -20,6 +20,9 @@ final class AgentRuntime {
     var prompt: AgentPrompt { parts.prompt }
     var tools: ToolRegistry { parts.tools }
     var thread: ThreadStore? { parts.thread }
+    /// Its bundles and the tools they give, as "4 bundles · 20 tools", from what it was last
+    /// built with.
+    var bundlesText: String { parts.settings.bundles.describe(in: parts.bundleCatalog) }
 
     /// Builds the agent's parts and a session over them that reads the shared account, and
     /// its model from the roster.

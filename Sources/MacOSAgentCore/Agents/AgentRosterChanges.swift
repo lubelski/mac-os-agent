@@ -102,6 +102,17 @@ extension AgentRoster {
         change(id) { $0.memory = memory }
     }
 
+    /// Turns the agent's shared memory on or off. It takes effect only with the agent's own
+    /// memory on. The runtime is rebuilt to apply it.
+    public func setSharedMemory(_ shared: Bool, for id: String) {
+        change(id) { $0.sharedMemory = shared }
+    }
+
+    /// Sets how the agent has one bundle. The runtime is rebuilt to apply it.
+    public func setBundle(_ setting: AgentBundleSetting, _ bundleID: String, for id: String) {
+        change(id) { $0.bundles[bundleID] = setting }
+    }
+
     /// Makes a listed agent the default. Does nothing for one that is not listed.
     public func setDefault(_ id: String) {
         update { contents in

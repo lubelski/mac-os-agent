@@ -77,6 +77,7 @@ private final class Reads: @unchecked Sendable {
                   "memory" : true,
                   "model" : "gpt-6-luna",
                   "name" : "Mac",
+                  "sharedMemory" : false,
                   "subtitle" : "Anything on this Mac",
                   "thinking" : "low"
                 }

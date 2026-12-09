@@ -4,33 +4,61 @@ extension ToolSource {
     public static let memory = ToolSource(id: "memory", title: "Memory")
 }
 
+/// What the memory tools add for an agent with shared memory: a `memory` argument that picks
+/// the agent's own memory or the shared one. Without shared memory the tools are as they were,
+/// byte for byte, so an agent's cached prefix does not move.
+enum SharedMemoryArgument {
+    static let name = "memory"
+    static let own = "own"
+    static let shared = "shared"
+
+    static let schema = Schema.nullableChoice(
+        [own, shared],
+        "\"own\" or null for your own memory, which only you see. \"shared\" for the shared memory every agent with it can see.")
+
+    /// The library a call names: the shared one for "shared", the agent's own otherwise.
+    static func library(_ arguments: JSONValue, own: MemoryLibrary, shared: MemoryLibrary?) -> (MemoryLibrary, isShared: Bool) {
+        if let shared, arguments[name]?.trimmedString == Self.shared { return (shared, true) }
+        return (own, false)
+    }
+}
+
 /// Reads memory as it is now: core and the index of topic files, or one file.
 public struct ReadMemoryTool: AgentTool {
     public static let name = "read_memory"
 
     public let library: MemoryLibrary
+    /// The shared memory, for an agent with it on. Nil leaves the tool as it was.
+    public let shared: MemoryLibrary?
 
-    public init(library: MemoryLibrary) {
+    public init(library: MemoryLibrary, shared: MemoryLibrary? = nil) {
         self.library = library
+        self.shared = shared
     }
 
     public var source: ToolSource { .memory }
 
     public var definition: ToolDefinition {
-        ToolDefinition(
+        var parameters: [String: JSONValue] = [
+            "file": Schema.nullableString("\"core\" or a topic file's name for that file. Null for core and the full list of topic files."),
+        ]
+        if shared != nil { parameters[SharedMemoryArgument.name] = SharedMemoryArgument.schema }
+        return ToolDefinition(
             name: Self.name,
-            description: "Read your memory as it is now: core and the list of topic files, or one file.",
-            parameters: Schema.object([
-                "file": Schema.nullableString("\"core\" or a topic file's name for that file. Null for core and the full list of topic files."),
-            ]))
+            description: shared == nil
+                ? "Read your memory as it is now: core and the list of topic files, or one file."
+                : "Read your own memory, or the shared memory, as it is now: core and the list of topic files, or one file.",
+            parameters: Schema.object(parameters))
     }
 
     public func summary(arguments: JSONValue) -> String {
-        guard let file = arguments["file"]?.trimmedString, !file.isEmpty else { return "Read memory" }
-        return "Read memory: \(file)"
+        let which = arguments[SharedMemoryArgument.name]?.trimmedString == SharedMemoryArgument.shared ? "shared memory" : "memory"
+        guard let file = arguments["file"]?.trimmedString, !file.isEmpty else { return "Read \(which)" }
+        return "Read \(which): \(file)"
     }
 
     public func run(arguments: JSONValue, context: ToolRunContext) async -> String {
+        let (library, isShared) = SharedMemoryArgument.library(arguments, own: library, shared: shared)
         library.reconcile()
         if let name = arguments["file"]?.trimmedString, !name.isEmpty {
             guard let file = library.file(named: name), file.kind != .archived else {
@@ -52,7 +80,7 @@ public struct ReadMemoryTool: AgentTool {
         // Everything, with no cap, so what the block leaves out can be read here.
         let core = library.core()
         let topics = library.topics()
-        var lines = ["Memory as it is now. core.md, \(core.characters.formatted()) characters:"]
+        var lines = ["\(isShared ? "Shared memory" : "Memory") as it is now. core.md, \(core.characters.formatted()) characters:"]
         lines.append(core.text.isEmpty ? "(empty)" : core.text.trimmingCharacters(in: .newlines))
         lines.append("")
         if topics.isEmpty {
@@ -77,32 +105,46 @@ public struct ChangeMemoryTool: AgentTool {
     public static let operations = ["create", "replace", "remove", "append", "set_description", "rename", "delete"]
 
     public let library: MemoryLibrary
+    /// The shared memory, for an agent with it on. Nil leaves the tool as it was.
+    public let shared: MemoryLibrary?
 
-    public init(library: MemoryLibrary) {
+    public init(library: MemoryLibrary, shared: MemoryLibrary? = nil) {
         self.library = library
+        self.shared = shared
     }
 
     public var source: ToolSource { .memory }
 
     public var definition: ToolDefinition {
-        ToolDefinition(
+        var parameters = Self.parameters
+        if shared != nil { parameters[SharedMemoryArgument.name] = SharedMemoryArgument.schema }
+        return ToolDefinition(
             name: Self.name,
             description: """
                 Change your memory with one edit. create: a new topic file (file, description, text). \
                 replace: exact old_text in a file becomes text. remove: delete exact old_text. append: add \
                 text at the end. set_description, rename (new_name), and delete, which archives a topic file.
-                """,
-            parameters: Schema.object([
-                "operation": ["type": "string", "enum": .array(Self.operations.map { .string($0) })],
-                "file": Schema.string("\"core\" or a topic file's name: lowercase letters, digits, and hyphens."),
-                "old_text": Schema.nullableString("For replace and remove, the exact text now in the file, matching once. Null otherwise."),
-                "text": Schema.nullableString("For create, the body. For replace, the new text. For append, the text to add. Null otherwise."),
-                "description": Schema.nullableString("For create and set_description, one line saying when to read the file. Null otherwise."),
-                "new_name": Schema.nullableString("For rename, the new name. Null otherwise."),
-            ]))
+                """ + (shared == nil ? "" : " memory picks your own memory or the shared one every agent with it can see."),
+            parameters: Schema.object(parameters))
+    }
+
+    private static var parameters: [String: JSONValue] {
+        [
+            "operation": ["type": "string", "enum": .array(Self.operations.map { .string($0) })],
+            "file": Schema.string("\"core\" or a topic file's name: lowercase letters, digits, and hyphens."),
+            "old_text": Schema.nullableString("For replace and remove, the exact text now in the file, matching once. Null otherwise."),
+            "text": Schema.nullableString("For create, the body. For replace, the new text. For append, the text to add. Null otherwise."),
+            "description": Schema.nullableString("For create and set_description, one line saying when to read the file. Null otherwise."),
+            "new_name": Schema.nullableString("For rename, the new name. Null otherwise."),
+        ]
     }
 
     public func summary(arguments: JSONValue) -> String {
+        let summary = ownSummary(arguments: arguments)
+        return arguments[SharedMemoryArgument.name]?.trimmedString == SharedMemoryArgument.shared ? "\(summary) (shared)" : summary
+    }
+
+    private func ownSummary(arguments: JSONValue) -> String {
         let file = arguments["file"]?.trimmedString.flatMap { $0.isEmpty ? nil : $0 } ?? "memory"
         switch arguments["operation"]?.stringValue {
         case "create": return "Remember in a new file: \(file)"
@@ -148,6 +190,7 @@ public struct ChangeMemoryTool: AgentTool {
         default:
             change = .delete(file: file)
         }
+        let (library, _) = SharedMemoryArgument.library(arguments, own: library, shared: shared)
         do {
             let result = try library.apply(change, cause: .episode(context.episodeID))
             return result.summary + " It is in the memory block from the next episode.\n" + library.sizeNote()

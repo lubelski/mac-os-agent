@@ -271,6 +271,15 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         window.delegate = self
         showTitle(of: models.navigation.section)
         models.navigation.didChange = { [weak self] in self?.showTitle(of: $0) }
+        models.agents.presentAddBundle = { [weak self] agentID in
+            guard let self, let window = self.window else { return }
+            let holder = SheetHolder()
+            let sheet = AddBundleSheetWindow.make(agentID: agentID, model: models.agents) { [weak window] in
+                if let sheet = holder.sheet { window?.endSheet(sheet) }
+            }
+            holder.sheet = sheet
+            window.beginSheet(sheet)
+        }
         models.agents.confirmDeletion = { [weak self] deletion, delete in
             guard let window = self?.window else { return }
             AgentDeletionAlert.make(deletion).beginSheetModal(for: window) { response in
@@ -339,6 +348,12 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         models.tools.reloadAccess()
         Task { await models.mcpServers.reload() }
     }
+}
+
+/// Holds a sheet's window for the button inside it that ends it.
+@MainActor
+private final class SheetHolder {
+    weak var sheet: NSWindow?
 }
 
 /// The Settings window's title bar: a compact toolbar with nothing in it but the title, centered
@@ -441,7 +456,7 @@ enum SettingsPreview {
             ).addingRunScript(),
             history: history,
             historyImages: historyImages,
-            agents: RosterOnlyAgents(roster: roster, dataFolder: agentsFolder),
+            agents: RosterOnlyAgents(roster: roster, dataFolder: agentsFolder, bundleCatalog: standInBundleCatalog(defaults: defaults)),
             problems: problems,
             signInStatus: {
                 SignInStatus(
@@ -488,10 +503,26 @@ enum SettingsPreview {
                 } ?? roster.defaultAgent?.id ?? "",
                 in: roster.contents)
             : nil
+        // `add` shows the sheet that adds a bundle to the open agent.
+        let addingBundleTo = agentWords.contains("add")
+            ? AgentsPaneStack.pane(at: 1, of: controller.models.agents.stack.path, agents: roster.agents).flatMap {
+                if case .agent(let agent) = $0 { agent.id } else { nil }
+            }
+            : nil
         if PreviewRender.isRendering, let window = controller.window {
             // Drawn offscreen, never ordered in. See `PreviewRender`.
             controller.models.navigation.section = section
             window.center()
+            if let agentID = addingBundleTo {
+                let sheet = AddBundleSheetWindow.make(agentID: agentID, model: controller.models.agents) {}
+                PreviewRender.render(window, fillsAlongside: true) {
+                    sheet.setFrameTopLeftPoint(NSPoint(
+                        x: window.frame.midX - sheet.frame.width / 2,
+                        y: window.frame.maxY - 40))
+                    return [sheet]
+                }
+                return
+            }
             guard let deletion else {
                 PreviewRender.render(window)
                 return
@@ -515,6 +546,12 @@ enum SettingsPreview {
             Task { @MainActor in
                 try? await Task.sleep(for: .milliseconds(300))
                 controller.models.agents.confirmDeletion?(deletion) {}
+            }
+        }
+        if let agentID = addingBundleTo {
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(300))
+                controller.models.agents.presentAddBundle?(agentID)
             }
         }
         controller.show(section, takeFocus: false)
@@ -560,11 +597,44 @@ enum SettingsPreview {
     private static func standInAgents(only: Bool, defaults: UserDefaults) -> AgentRoster {
         let mac = AgentEntry(.first, model: ModelSetting.current(defaults))
         guard !only else { return .inMemory([mac]) }
+        // Bob has three of the app's bundles and Linear narrowed to four of its tools. The rest
+        // are left for Add Bundle….
+        var bob = AgentToolBundles()
+        for id in ["app:apps", "app:reminders", "app:calendar", "app:themes", "app:quick-actions", "app:web-search", "app:settings", "mcp:github"] {
+            bob[id] = .removed
+        }
+        bob["app:shell"] = .off
+        bob["mcp:linear"] = .narrowed(Set(["create_issue", "update_issue", "list_issues", "get_issue"].map { "linear__\($0)" }))
         return .inMemory([
             mac,
-            AgentEntry(id: "bob", name: "Bob", subtitle: "Files and folders", model: "ollama/inkling-2-mini", thinking: .medium),
+            AgentEntry(
+                id: "bob", name: "Bob", subtitle: "Files and folders", model: "ollama/inkling-2-mini", thinking: .medium,
+                sharedMemory: true, bundles: bob),
             AgentEntry(id: "jane", name: "Jane", subtitle: "Research and writing", model: ModelSetting.current(defaults), thinking: .high, memory: false),
         ])
+    }
+
+    /// The bundles a preview offers: the app's, with web search and the settings group, and two
+    /// stand-in MCP servers, Linear with 52 tools and GitHub with 40, that start nothing.
+    private static func standInBundleCatalog(defaults: UserDefaults) -> [ToolBundle] {
+        let groups = [SettingsToolGroup.make(access: AppSettingsAccess(
+            serversFile: URL(filePath: "/dev/null"), mcp: .empty, toolsInThisRun: [:], defaults: defaults))]
+        let linear = ["create_issue", "update_issue", "list_issues", "get_issue", "delete_issue", "list_projects", "create_project",
+                      "list_cycles", "list_comments", "create_comment", "list_labels", "list_teams", "list_users"]
+            + (1...39).map { "linear_tool_\($0)" }
+        let github = (1...40).map { "github_tool_\($0)" }
+        func tools(_ server: String, _ names: [String]) -> [any AgentTool] {
+            names.map { name in
+                MCPTool(
+                    server: server,
+                    info: MCPToolInfo(name: name, description: name.replacingOccurrences(of: "_", with: " ").capitalized + ".", inputSchema: ["type": "object"]),
+                    name: "\(server)__\(name)", pool: .empty)
+            }
+        }
+        return ToolBundleCatalog.make(
+            tools: BuiltInTools.make(webSearch: SearchWebTool(key: nil), taskLinks: SetLinksTool(), onDemandGroups: groups)
+                + tools("linear", linear) + tools("github", github),
+            onDemandGroups: groups, offersHostedWebSearch: false)
     }
 
     /// Instructions and a memory file for each stand-in agent, in a temporary folder.

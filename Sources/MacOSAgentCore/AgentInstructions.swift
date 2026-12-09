@@ -266,6 +266,10 @@ public struct AgentPrompt: Sendable {
     /// The memory folder, whose block ends the main panel's instructions. Nil sends no block,
     /// as in tests that do not need one. The incognito window never gets one.
     public var memories: MemoryLibrary?
+    /// The memory every agent can see, for an agent with shared memory on. Its block follows
+    /// the agent's own, inside tags of its own. Nil, as for most agents, sends nothing more.
+    /// Only with `memories`.
+    public var sharedMemories: MemoryLibrary?
     /// The block as the current episode's first request read it. Shared by copies of this
     /// prompt, so Settings sees the block the panel sent.
     public let memorySnapshot: MemorySnapshot
@@ -280,11 +284,12 @@ public struct AgentPrompt: Sendable {
     public init(
         instructions: InstructionsStore = InstructionsStore(), skills: SkillLibrary = SkillLibrary(),
         memories: MemoryLibrary? = nil, memorySnapshot: MemorySnapshot = MemorySnapshot(), taskLinks: Bool = false,
-        toolGroups: [AgentInstructions.ToolGroupSummary] = []
+        toolGroups: [AgentInstructions.ToolGroupSummary] = [], sharedMemories: MemoryLibrary? = nil
     ) {
         self.instructions = instructions
         self.skills = skills
         self.memories = memories
+        self.sharedMemories = memories == nil ? nil : sharedMemories
         self.memorySnapshot = memorySnapshot
         self.taskLinks = taskLinks
         self.toolGroups = toolGroups
@@ -305,21 +310,30 @@ public struct AgentPrompt: Sendable {
     /// The episode's memory block: the one its first request took, or a fresh one for a new
     /// episode. Nil when this prompt has no memory.
     public func memoryContents(episodeID: UUID?) -> MemoryBlock.Contents? {
+        guard memories != nil else { return nil }
+        return memorySnapshot.contents(for: episodeID) { freshMemoryContents()! }
+    }
+
+    /// The block for the memory folders as they are now: the agent's own, then the shared one
+    /// when it has it. Nil when this prompt has no memory.
+    public func freshMemoryContents() -> MemoryBlock.Contents? {
         guard let memories else { return nil }
-        return memorySnapshot.contents(for: episodeID) { MemoryBlock.contents(memories) }
+        let own = MemoryBlock.contents(memories)
+        guard let sharedMemories else { return own }
+        return MemoryBlock.combining(own, shared: MemoryBlock.contents(sharedMemories, kind: .shared))
     }
 
     /// The instructions a new episode's first request would send, with the memory folder as it
     /// is now, without taking a snapshot. For warming a local model's cache ahead of it.
     public func forNewEpisode() -> String {
-        assemble(memoryBlock: memories.map { MemoryBlock.contents($0) }?.text)
+        assemble(memoryBlock: freshMemoryContents()?.text)
     }
 
     /// The block the next request in the current episode would send, without taking a
     /// snapshot: the one already taken, or the folder as it is now before any request.
     public func latestMemoryContents() -> MemoryBlock.Contents? {
-        guard let memories else { return nil }
-        return memorySnapshot.latest?.contents ?? MemoryBlock.contents(memories)
+        guard memories != nil else { return nil }
+        return memorySnapshot.latest?.contents ?? freshMemoryContents()
     }
 
     /// The instructions the next request in the current episode would send, for the

@@ -25,6 +25,12 @@ protocol AgentsControl: AnyObject {
     /// Turns the agent's memory on or off, and builds it again to apply it, now if it is idle or
     /// when its task ends.
     func setMemory(_ on: Bool, for id: String)
+    /// Turns the agent's shared memory on or off, applied the same way.
+    func setSharedMemory(_ on: Bool, for id: String)
+    /// Sets how the agent has one bundle, applied the same way.
+    func setBundle(_ setting: AgentBundleSetting, _ bundleID: String, for id: String)
+    /// The bundles there are in this run: the app's, then one per MCP server.
+    var bundleCatalog: [ToolBundle] { get }
 }
 
 /// The agents while the app runs: the roster and a runtime per entry, kept in step as
@@ -62,8 +68,12 @@ final class AgentsController: AgentsControl {
     var namesChanged: (() -> Void)? {
         didSet { if namesChanged != nil { watchNames() } }
     }
-    /// Agents whose memory switch changed while a task ran, each waiting for the task to end.
+    /// Agents whose memory or bundles changed while a task ran, each waiting for the task to end.
     private var memoryWaits: [String: Task<Void, Never>] = [:]
+    /// Journals a change made to the shared memory folder outside the app.
+    private var sharedMemoryWatcher: FolderWatcher?
+    /// The bundles there are in this run, read once: the tool list is fixed for a run.
+    let bundleCatalog: [ToolBundle]
     /// Agents being deleted, so a second Delete waits for nothing.
     private var deleting: Set<String> = []
 
@@ -77,7 +87,13 @@ final class AgentsController: AgentsControl {
         self.problems = problems
         self.trash = trash
         self.makeRuntime = makeRuntime
+        bundleCatalog = factory.bundleCatalog()
         runtimes = roster.agents.map(makeRuntime)
+        // A change made to the shared memory while the app was not running, or while it runs,
+        // is journaled as made outside the app, as each agent's own memory is.
+        let shared = factory.sharedMemory
+        shared.reconcile()
+        sharedMemoryWatcher = FolderWatcher(folder: shared.folder) { shared.reconcile() }
     }
 
     /// The agents' ids, names, and subtitles, and the default, as `namesChanged` last saw them.
@@ -150,15 +166,26 @@ final class AgentsController: AgentsControl {
 
     func setMemory(_ on: Bool, for id: String) {
         roster.setMemory(on, for: id)
-        applyMemory(id)
+        applyBuildSettings(id)
     }
 
-    /// Builds the agent again when its memory differs from what it runs on: now when it is
-    /// idle, or once its task, and any queued after it, has ended.
-    private func applyMemory(_ id: String) {
+    func setSharedMemory(_ on: Bool, for id: String) {
+        roster.setSharedMemory(on, for: id)
+        applyBuildSettings(id)
+    }
+
+    func setBundle(_ setting: AgentBundleSetting, _ bundleID: String, for id: String) {
+        roster.setBundle(setting, bundleID, for: id)
+        applyBuildSettings(id)
+    }
+
+    /// Builds the agent again when what it is built with (its memory switches and bundles)
+    /// differs from what it runs on: now when it is idle, or once its task, and any queued
+    /// after it, has ended.
+    private func applyBuildSettings(_ id: String) {
         memoryWaits.removeValue(forKey: id)?.cancel()
         guard let runtime = runtime(id), let entry = roster.agent(id) else { return }
-        guard (runtime.prompt.memories != nil) != entry.memory else { return }
+        guard factory.settings(for: entry) != runtime.parts.settings else { return }
         if runtime.rebuild(factory: factory, roster: roster) { return }
         memoryWaits[id] = Task { [weak self, weak runtime] in
             while let runtime, runtime.session.isRunning, !Task.isCancelled {
@@ -168,12 +195,12 @@ final class AgentsController: AgentsControl {
             }
             guard !Task.isCancelled, let self else { return }
             memoryWaits[id] = nil
-            applyMemory(id)
+            applyBuildSettings(id)
         }
     }
 
     /// True while an agent waits for its task to end to apply a memory change. For tests.
-    func isWaitingToApplyMemory(_ id: String) -> Bool { memoryWaits[id] != nil }
+    func isWaitingToApplyBuildSettings(_ id: String) -> Bool { memoryWaits[id] != nil }
 }
 
 /// Settings over a roster with no runtimes, as previews show it: adding and deleting change
@@ -182,10 +209,12 @@ final class AgentsController: AgentsControl {
 final class RosterOnlyAgents: AgentsControl {
     let roster: AgentRoster
     let dataFolder: URL
+    let bundleCatalog: [ToolBundle]
 
-    init(roster: AgentRoster, dataFolder: URL) {
+    init(roster: AgentRoster, dataFolder: URL, bundleCatalog: [ToolBundle] = []) {
         self.roster = roster
         self.dataFolder = dataFolder
+        self.bundleCatalog = bundleCatalog
     }
 
     func prompt(for id: String) -> AgentPrompt? {
@@ -212,5 +241,13 @@ final class RosterOnlyAgents: AgentsControl {
 
     func setMemory(_ on: Bool, for id: String) {
         roster.setMemory(on, for: id)
+    }
+
+    func setSharedMemory(_ on: Bool, for id: String) {
+        roster.setSharedMemory(on, for: id)
+    }
+
+    func setBundle(_ setting: AgentBundleSetting, _ bundleID: String, for id: String) {
+        roster.setBundle(setting, bundleID, for: id)
     }
 }

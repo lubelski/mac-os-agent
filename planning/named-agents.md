@@ -1,6 +1,6 @@
 # Named agents
 
-The app ships with one agent and can have up to two more. Each agent has a name and a chat of its own. In the launcher an agent works like a contact: typing its name gives a level for dealing with it, and a request that matches nothing offers to send it to one of them. Designed with the owner in Figma on 2026-12-08, and being built in steps behind the "Named agents" experiment. The roster of agents (`agents.json`) and each agent's own model and thinking are built, and so is Settings › Agents: adding, changing, and deleting agents, each agent's instructions and memory in its pane, and a memory switch per agent.
+The app ships with one agent and can have up to two more. Each agent has a name and a chat of its own. In the launcher an agent works like a contact: typing its name gives a level for dealing with it, and a request that matches nothing offers to send it to one of them. Designed with the owner in Figma on 2026-12-08, and being built in steps behind the "Named agents" experiment. The roster of agents (`agents.json`) and each agent's own model and thinking are built, and so is Settings › Agents: adding, changing, and deleting agents, each agent's instructions and memory in its pane, and a memory switch per agent. So are tool bundles per agent, with narrowing, and shared memory.
 
 Several agents, each with its own chat, departs from "One thread" in [decided.md](decided.md). The owner is directing that change. The thread and its episodes stay how each agent's chat is kept.
 
@@ -45,7 +45,10 @@ Several agents, each with its own chat, departs from "One thread" in [decided.md
 
 These are the builder's choices, made so the work could go on. Any of them can be changed.
 
-- Today's memory folder is the first agent's own memory. Shared memory is a separate folder, added later with its switch.
+- Today's memory folder is the first agent's own memory. Shared memory is a separate folder, `memory-shared/`, with its own journal. An agent with its switch on gets a second block after its own, `<shared_memory>`, and its memory tools take `memory: "shared"`. It needs the agent's own memory on.
+- The app's tools are grouped into ten bundles: Apps, Shell Commands, Files and Folders, System, Reminders, Calendar, Themes, Quick Actions, Web Search, and Settings (the settings group behind `use_tool`). Each MCP server is one bundle. Every agent has, outside any bundle, what reads its own chat history, loading skills, `set_links`, `find_tools` and `use_tool` while a group is behind them, and `run_script`. The memory tools follow the memory switch.
+- An agent's bundle is on, off, narrowed to some of its tools, or removed from its list. A bundle with no record is on, so an old roster, a new agent, and a new MCP server's bundle are all on. A switch that is off keeps the bundle in the list; Remove Bundle, from the row's menu or the bundle's pane, takes it out, and Add Bundle… brings it back.
+- With the experiment off, bundles and shared memory do not apply: every agent has every tool, as before.
 - Skills, MCP servers, web search and the episode timeout stay app-wide.
 - The incognito window stays as it is, on the default agent's model.
 - The first agent keeps today's files at the top of the data folder; any later agent's files are under `agents/<id>/`. Nothing moves on disk when the app updates.

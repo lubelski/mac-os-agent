@@ -49,6 +49,14 @@ public enum AgentPaths {
         AgentFolder.first.memoryFolder
     }
 
+    /// The memory every agent with shared memory on reads and adds to, laid out as an agent's
+    /// own memory is (see `MemoryLayout`), with its own journal. Missing until the first change.
+    public static var sharedMemoryFolder: URL {
+        applicationSupport.appending(path: sharedMemoryFolderName, directoryHint: .isDirectory)
+    }
+
+    public static let sharedMemoryFolderName = "memory-shared"
+
     /// One folder per skill, each with a `SKILL.md`.
     public static var skillsFolder: URL {
         applicationSupport.appending(path: "skills", directoryHint: .isDirectory)
