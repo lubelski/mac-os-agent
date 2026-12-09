@@ -20,11 +20,9 @@ enum LauncherPreview {
         actions.setActions(InstantActionPreview.actions)
         let applications = StandInApplications(windowsNeedAccess: name == "launcher-windows-no-access")
         let model = LauncherModel(instantActions: actions, applications: applications)
-        if name.hasPrefix("launcher-agent") || name.hasPrefix("launcher-unmatched") {
-            // Named agents on: Mac the default, Bob at work, and Jane with two unread replies.
-            model.agentActions = StandInAgents(agents: name == "launcher-unmatched-no-agents" ? [] : StandInAgents.three)
-            model.clipboard = { StandInClipboard(fileURLs: [URL(filePath: "/Users/owner/Desktop/Screenshot 12.02.png")]) }
-        }
+        // Mac the default, Bob at work, and Jane with two unread replies, as the app has agents.
+        model.agentActions = StandInAgents(agents: name == "launcher-unmatched-no-agents" ? [] : StandInAgents.three)
+        model.clipboard = { StandInClipboard(fileURLs: [URL(filePath: "/Users/owner/Desktop/Screenshot 12.02.png")]) }
         model.prepareToShow()
         switch name {
         case "launcher-rest":

@@ -657,14 +657,6 @@ final class SummonPanel: ActiveAppearancePanel {
         }
     }
 
-    /// The Show or Hide item in the menu bar menu. It follows whether the panel is presented,
-    /// so during a slide out it already offers Show, and choosing it turns the slide around.
-    var menuItemHides: Bool { isPresented }
-
-    func toggleFromMenu() {
-        if isPresented { dismiss() } else { summon() }
-    }
-
     /// Anything that takes the window off screen leaves it hidden, with no slide left running.
     override func orderOut(_ sender: Any?) {
         super.orderOut(sender)

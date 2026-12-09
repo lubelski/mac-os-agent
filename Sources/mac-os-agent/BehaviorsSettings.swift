@@ -42,37 +42,17 @@ struct BehaviorsSettingsView: View {
 // MARK: - Experiments
 
 /// Features being tried, each a switch, off until the owner turns it on. See `Experiment`.
+/// With none being tried, it says so. A new experiment adds its switch to the list here.
 struct ExperimentsSettingsView: View {
-    @AppStorage(Experiment.launcherWithStackedPanels.key) private var launcher = false
-    @AppStorage(Experiment.namedAgents.key) private var namedAgents = false
-
     /// An experiment's key (`Experiment.rawValue`) to scroll to when the section appears, for
     /// `--preview-settings experiments --preview-item <key>`. Used by previews only.
     @MainActor static var previewScrollTarget: String?
 
     var body: some View {
-        ScrollViewReader { proxy in
-            form
-                .task {
-                    try? await Task.sleep(for: .milliseconds(100))
-                    if let target = Self.previewScrollTarget { proxy.scrollTo(target, anchor: .top) }
-                }
-        }
-    }
-
-    private var form: some View {
         Form {
             Section {
-                Toggle(isOn: $launcher) {
-                    Text(Experiment.launcherWithStackedPanels.title)
-                    Text("The summon shortcut shows a launcher instead of the panel: a bar with the text field, and the apps and quick actions it matches in a panel under it. Right Arrow on an app slides in what you can do with it, and its windows after that, each over the one before. Left Arrow or Escape goes back. A request goes to the agent in the panel. The menu bar icon still shows the panel. Listing another app's windows needs Accessibility access.")
-                }
-                .id(Experiment.launcherWithStackedPanels.rawValue)
-                Toggle(isOn: $namedAgents) {
-                    Text(Experiment.namedAgents.title)
-                    Text("Each agent gets a chat window of its own, with its name and what it is for at the top, and ⓘ for what it is doing, its model, and its tools. A chat is only a chat: apps and quick actions are opened from the launcher, which this turns on too. A request typed there goes to the default agent's chat, and the menu bar icon shows that chat. Settings gets an Agents section, where agents are added, changed, and deleted, and each agent's instructions and memory move into its pane. Takes effect at the next launch.")
-                }
-                .id(Experiment.namedAgents.rawValue)
+                Text("No features are being tried right now.")
+                    .foregroundStyle(.secondary)
             } header: {
                 Text("Features being tried. They may change or go.")
                     .font(.body)

@@ -45,12 +45,6 @@ private final class RememberingProvider: ModelProvider, @unchecked Sendable {
 
 @MainActor
 @Suite(.serialized) struct MemorySettingsTests {
-    @Test func memoryComesAfterInstructionsAndDebuggingStaysLast() {
-        let sections = SettingsSection.allCases
-        #expect(sections.last == .debugging)
-        #expect(sections.firstIndex(of: .memory) == sections.firstIndex(of: .instructions)! + 1)
-    }
-
     @Test func theModelListsTheFilesAndTheirHistory() throws {
         let (_, prompt) = try standInMemory()
         let model = MemorySettingsModel(prompt: prompt, watches: false)

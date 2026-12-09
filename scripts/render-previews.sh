@@ -19,10 +19,9 @@
 #   --settings-width <points>
 #                           Settings that wide, or `minimum` for its minimum width, at the
 #                           default height
-#   --experiment <key>      Settings with that experiment on, by its `Experiment` raw value,
-#                           such as namedAgents. May be given more than once. Every other
-#                           experiment is off in a Settings render, and Agents turns on
-#                           namedAgents by itself
+#   --experiment <key>      Settings with that experiment on, by its `Experiment` raw value.
+#                           May be given more than once. Every other experiment is off in a
+#                           Settings render. No feature is being tried now, so there is none
 #   --glass on              keep glass on. Off by default: offscreen, glass and the vibrant
 #                           colors drawn on it come out missing, most of all in light mode, while
 #                           the theme's opaque fallback draws every box, line, and mark

@@ -13,7 +13,7 @@ import Testing
         let sections = SettingsNavigation(defaults: defaults).sections
         let tools = try #require(sections.firstIndex(of: .tools))
         #expect(sections[tools + 1] == .mcpServers)
-        #expect(sections == SettingsSection.allCases.filter { $0 != .agents })
+        #expect(sections == SettingsSection.allCases)
         defaults.set(SettingsSection.mcpServers.rawValue, forKey: SettingsNavigation.key)
         #expect(SettingsNavigation(defaults: defaults).section == .mcpServers, "a remembered MCP Servers opens again")
     }

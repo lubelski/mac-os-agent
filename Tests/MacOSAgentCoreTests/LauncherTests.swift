@@ -150,17 +150,17 @@ import Testing
         #expect(navigation.breadcrumbs.isEmpty)
     }
 
-    @Test func typingListsTheMatchesAndALastRowThatAsksTheAgent() {
+    /// With no agents, as this source has none, a last row searches the web for the text. The
+    /// agents' rows are `LauncherAgentsTests`.
+    @Test func typingListsTheMatchesAndALastRowThatSearches() {
         let source = Source()
         var navigation = LauncherNavigation(source: source)
         navigation.type("sa")
-        #expect(navigation.top.rows.map(\.title) == ["Safari", "Ask the Agent"])
-        let ask = navigation.top.rows.last
-        #expect(ask?.action == .askAgent("sa"))
-        #expect(ask?.detail == "\u{201C}sa\u{201D}")
-        // A request that matches nothing still has its row.
+        #expect(navigation.top.rows.map(\.title) == ["Safari", "Search the Web for \u{201C}sa\u{201D}"])
+        #expect(navigation.top.rows.last?.action == .searchWeb("sa"))
+        // A request that matches nothing can only be searched.
         navigation.type("what's on today")
-        #expect(navigation.top.rows.map(\.title) == ["Ask the Agent"])
+        #expect(navigation.top.rows.map(\.action) == [.searchWeb("what's on today"), .searchWikipedia("what's on today"), .addAgent])
         // Only spaces is nothing typed.
         navigation.type("   ")
         #expect(navigation.top.rows.isEmpty)
@@ -351,7 +351,7 @@ import Testing
         let source = Source()
         var navigation = LauncherNavigation(source: source)
         navigation.type("sa")
-        #expect(navigation.action(atResult: 2) == .askAgent("sa"))
+        #expect(navigation.action(atResult: 2) == .searchWeb("sa"))
         #expect(navigation.action(atResult: 3) == nil)
         #expect(navigation.action(atResult: 0) == nil)
         navigation.openSelected()

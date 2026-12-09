@@ -22,7 +22,7 @@ protocol LauncherAgentActions: AnyObject {
 /// through the levels are `LauncherNavigation`'s, in the core. This holds that value, gives it
 /// the instant matches and the running apps, and carries out what Return picks.
 ///
-/// Behind the launcher experiment. See `Experiment.launcherWithStackedPanels`.
+/// The summon shortcut shows it. See `planning/launcher-with-stacked-panels.md`.
 @MainActor
 @Observable
 final class LauncherModel: LauncherSource {
@@ -36,9 +36,9 @@ final class LauncherModel: LauncherSource {
     @ObservationIgnored var close: () -> Void = {}
     /// Takes an app or quick action from the results. The app sets it to the session's.
     @ObservationIgnored var takeInstant: (InstantActionCandidate, String) -> Void = { _, _ in }
-    /// Hands a request to the agent in the panel. The app sets it to the session's.
+    /// Hands a question about an app, from its level, to the default agent. Set by the app.
     @ObservationIgnored var askAgent: (String) -> Void = { _ in }
-    /// The agents, with named agents on. Nil leaves the launcher as it was, with Ask the Agent.
+    /// The agents, which the app gives it. Nil, as in a test, lists none.
     @ObservationIgnored var agentActions: (any LauncherAgentActions)?
     /// The clipboard "Send the Clipboard" reads. Tests and previews stand in their own.
     @ObservationIgnored var clipboard: () -> any ImagePasteboard = { NSPasteboard.general }
@@ -81,8 +81,8 @@ final class LauncherModel: LauncherSource {
         applications.windows(of: application)
     }
 
-    func agents() -> [LauncherAgent]? {
-        agentActions?.launcherAgents()
+    func agents() -> [LauncherAgent] {
+        agentActions?.launcherAgents() ?? []
     }
 
     func clipboardSummary() -> String? {

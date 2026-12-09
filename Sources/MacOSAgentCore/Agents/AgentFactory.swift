@@ -81,11 +81,6 @@ public struct AgentFactory: Sendable {
     /// The memory every agent with shared memory on reads and adds to: one library for every
     /// agent, in the data folder.
     public var sharedMemory: MemoryLibrary
-    /// Whether an agent's bundles and shared memory apply: the Named agents experiment as it
-    /// was when the factory was made, at launch, as the rest of the experiment is read. With it
-    /// off, every agent has every tool and no shared memory, as before the experiment, whatever
-    /// the roster records.
-    public var appliesAgentSettings: Bool
 
     public init(
         providerAccess: OpenAIResponsesProvider.Access,
@@ -100,8 +95,7 @@ public struct AgentFactory: Sendable {
         onDemandGroups: [OnDemandToolGroup] = [],
         additionalTools: [any AgentTool] = [],
         runScriptHelper: URL? = ScriptRunner.bundledHelper,
-        urlSession: URLSession = .shared,
-        appliesAgentSettings: Bool = Experiment.namedAgents.isOn()
+        urlSession: URLSession = .shared
     ) {
         self.providerAccess = providerAccess
         self.installationID = installationID
@@ -116,7 +110,6 @@ public struct AgentFactory: Sendable {
         self.additionalTools = additionalTools
         self.runScriptHelper = runScriptHelper
         self.urlSession = urlSession
-        self.appliesAgentSettings = appliesAgentSettings
         sharedMemory = MemoryLibrary(folder: dataFolder.appending(path: AgentPaths.sharedMemoryFolderName, directoryHint: .isDirectory))
     }
 
@@ -145,13 +138,9 @@ public struct AgentFactory: Sendable {
             reasoningEffort: { roster.thinking(for: id).rawValue })
     }
 
-    /// What an agent's entry builds it with now. With the Named agents experiment off, its
-    /// bundles and shared memory do not apply.
+    /// What an agent's entry builds it with now: its memory, shared memory, and bundles.
     public func settings(for agent: AgentEntry) -> AgentBuildSettings {
-        let applies = appliesAgentSettings
-        return AgentBuildSettings(
-            memory: agent.memory, sharedMemory: applies && agent.sharedMemory,
-            bundles: applies ? agent.bundles : AgentToolBundles())
+        AgentBuildSettings(memory: agent.memory, sharedMemory: agent.sharedMemory, bundles: agent.bundles)
     }
 
     /// Builds the agent's prompt, thread, tools, provider, and loop. Opens the thread, which
