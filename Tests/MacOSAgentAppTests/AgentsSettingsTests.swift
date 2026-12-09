@@ -47,18 +47,19 @@ import Testing
         #expect(SettingsNavigation(defaults: defaults).section == .general)
     }
 
-    @Test func turningTheSwitchMovesOffAHiddenSection() throws {
+    /// The switch is read when the window is made, at launch. Flipping it later changes
+    /// nothing until the next launch, since the main panel and the launcher are bound to the
+    /// session they had at launch.
+    @Test func theSectionsFollowTheSwitchAsItWasAtLaunch() throws {
         let (defaults, suite) = try defaults()
         defer { defaults.removePersistentDomain(forName: suite) }
         let navigation = SettingsNavigation(defaults: defaults)
-        navigation.section = .instructions
-        navigation.setNamedAgents(true)
-        #expect(navigation.section == .agents)
-        navigation.setNamedAgents(false)
-        #expect(navigation.section == .general)
-        navigation.section = .skills
-        navigation.setNamedAgents(true)
-        #expect(navigation.section == .skills)
+        Experiment.namedAgents.set(true, defaults)
+        #expect(!navigation.namedAgents)
+        #expect(!navigation.sections.contains(.agents))
+        #expect(navigation.sections.contains(.instructions))
+        // The next launch reads it.
+        #expect(SettingsNavigation(defaults: defaults).sections.contains(.agents))
     }
 }
 

@@ -54,9 +54,9 @@ public enum Experiment: String, CaseIterable, Sendable, Identifiable {
     /// the title bar and ⓘ for an About window. Chats are only chats: no instant actions and no
     /// lines for apps opened or quick actions run, which start in the launcher. So it turns the
     /// launcher on too: the summon shortcut shows it, and a request typed there goes to the
-    /// default agent's chat. Read at launch, since it decides which windows exist. Settings
-    /// reads it live: an Agents section, in place of the top-level Instructions and Memory
-    /// sections, which move into each agent's pane. See `planning/named-agents.md`.
+    /// default agent's chat. Read at launch, since it decides which windows exist. So is
+    /// Settings' Agents section, in place of the top-level Instructions and Memory sections,
+    /// which move into each agent's pane. See `planning/named-agents.md`.
     case namedAgents
 
     public var id: String { rawValue }

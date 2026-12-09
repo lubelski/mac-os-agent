@@ -22,9 +22,6 @@ import SwiftUI
 struct SettingsOneStackView: View {
     let models: SettingsModels
     @Bindable var navigation: SettingsNavigation
-    /// The "Named agents" experiment, which decides whether Agents shows, read from the
-    /// window's preferences so a change applies at once.
-    @AppStorage(Experiment.namedAgents.key) private var namedAgents = false
 
     var body: some View {
         let tools = ToolsStackPanes(model: models.tools)
@@ -56,7 +53,6 @@ struct SettingsOneStackView: View {
         .onChange(of: models.history.panes) { _, _ in models.history.fallBack() }
         .onChange(of: models.agents.agents, initial: true) { _, _ in models.agents.fallBack() }
         .onChange(of: models.agents.stack.path) { _, _ in models.agents.fallBack() }
-        .onChange(of: namedAgents, initial: true) { _, on in navigation.setNamedAgents(on) }
     }
 
     // MARK: - The section's own place

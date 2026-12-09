@@ -70,7 +70,7 @@ struct ExperimentsSettingsView: View {
                 .id(Experiment.launcherWithStackedPanels.rawValue)
                 Toggle(isOn: $namedAgents) {
                     Text(Experiment.namedAgents.title)
-                    Text("Each agent gets a chat window of its own, with its name and what it is for at the top, and ⓘ for what it is doing, its model, and its tools. A chat is only a chat: apps and quick actions are opened from the launcher, which this turns on too. A request typed there goes to the default agent's chat, and the menu bar icon shows that chat. The chats take effect at the next launch. Settings gets an Agents section at once, where agents are added, changed, and deleted, and each agent's instructions and memory move into its pane.")
+                    Text("Each agent gets a chat window of its own, with its name and what it is for at the top, and ⓘ for what it is doing, its model, and its tools. A chat is only a chat: apps and quick actions are opened from the launcher, which this turns on too. A request typed there goes to the default agent's chat, and the menu bar icon shows that chat. Settings gets an Agents section, where agents are added, changed, and deleted, and each agent's instructions and memory move into its pane. Takes effect at the next launch.")
                 }
                 .id(Experiment.namedAgents.rawValue)
             } header: {

@@ -87,9 +87,11 @@ final class SettingsNavigation {
     /// Called after the section changes, so the window can title itself with it.
     @ObservationIgnored var didChange: ((SettingsSection) -> Void)?
 
-    /// Whether the "Named agents" experiment is on, which decides the sections. Kept in step
-    /// with the switch by the window's view, so a change applies at once.
-    private(set) var namedAgents: Bool
+    /// Whether the "Named agents" experiment was on when the window was made, at launch, which
+    /// decides the sections. Read once, like the rest of the experiment: the main panel and the
+    /// launcher are bound at launch to the session they had then, so Settings › Agents must not
+    /// appear under them, or go, until the next launch.
+    let namedAgents: Bool
 
     @ObservationIgnored private let defaults: UserDefaults
 
@@ -119,13 +121,6 @@ final class SettingsNavigation {
     /// Agents to General.
     static func replacement(for section: SettingsSection, namedAgents: Bool) -> SettingsSection {
         namedAgents && [.instructions, .memory].contains(section) ? .agents : .general
-    }
-
-    /// Follows the experiment's switch. A section it hides gives way to where it went.
-    func setNamedAgents(_ on: Bool) {
-        guard on != namedAgents else { return }
-        namedAgents = on
-        if !sections.contains(section) { section = Self.replacement(for: section, namedAgents: on) }
     }
 }
 
