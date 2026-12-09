@@ -57,7 +57,8 @@ final class AgentsController: AgentsControl {
     var willRemove: ((AgentRuntime) -> Void)?
     /// After an agent is gone from the list, the roster, and its folder.
     var didRemove: (() -> Void)?
-    /// After any agent's name or subtitle changes, so what shows them can follow.
+    /// After any agent's name or subtitle changes, or which agent is the default, so what
+    /// shows them can follow.
     var namesChanged: (() -> Void)? {
         didSet { if namesChanged != nil { watchNames() } }
     }
@@ -79,13 +80,13 @@ final class AgentsController: AgentsControl {
         runtimes = roster.agents.map(makeRuntime)
     }
 
-    /// The agents' ids, names, and subtitles as `namesChanged` last saw them.
+    /// The agents' ids, names, and subtitles, and the default, as `namesChanged` last saw them.
     private var shownNames: [String] = []
 
-    /// Calls `namesChanged` each time the agents' names or subtitles change.
+    /// Calls `namesChanged` each time the agents' names or subtitles, or the default, change.
     private func watchNames() {
         shownNames = withObservationTracking {
-            roster.agents.map { "\($0.id)|\($0.name)|\($0.subtitle)" }
+            roster.agents.map { "\($0.id)|\($0.name)|\($0.subtitle)" } + [roster.contents.defaultAgentID ?? ""]
         } onChange: { [weak self] in
             Task { @MainActor [weak self] in
                 guard let self else { return }

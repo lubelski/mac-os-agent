@@ -181,17 +181,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             // Its chat window, before its session starts, as at launch.
             self?.chats?.add(runtime)
             Task { await runtime.session.start() }
+            self?.followDefaultChat()
             self?.updateStatusIcon()
         }
         agents.willRemove = { [weak self] runtime in self?.chats?.remove(agentID: runtime.definition.id) }
-        agents.didRemove = { [weak self] in self?.updateStatusIcon() }
-        // A chat's title bar follows a rename in Settings.
+        agents.didRemove = { [weak self] in
+            self?.followDefaultChat()
+            self?.updateStatusIcon()
+        }
+        // A chat's title bar follows a rename in Settings, and the menu bar icon the default.
         agents.namesChanged = { [weak self] in
             guard let self, chats != nil else { return }
             for runtime in runtimes {
                 guard let entry = roster.agent(runtime.definition.id) else { continue }
                 runtime.session.chatTitle = AgentSession.ChatTitle(name: entry.name, subtitle: entry.subtitle)
             }
+            followDefaultChat()
         }
 
         incognito = IncognitoWindowController(makeSession: {
@@ -293,6 +298,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             NSApp.activate()
             alert.runModal()
         }
+    }
+
+    /// With chat windows, the default agent's stands in for the panel, so it follows the
+    /// default as Settings adds, deletes, or picks agents. With no agents there is none.
+    private func followDefaultChat() {
+        guard let chats else { return }
+        panel = roster.defaultAgent.flatMap { chats.panel(for: $0.id) }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
