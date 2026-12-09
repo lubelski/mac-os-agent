@@ -10,6 +10,7 @@ Several agents, each with its own chat, departs from "One thread" in [decided.md
 - Round 2, answering round 1's comments: https://www.figma.com/design/eXUoA7lfForUBX80cJDnoE?node-id=6-2
 - Round 3, answering round 2's: https://www.figma.com/design/eXUoA7lfForUBX80cJDnoE?node-id=12-2
 - Round 4, a go-ahead's full details: https://www.figma.com/design/eXUoA7lfForUBX80cJDnoE?node-id=21-2
+- Round 5, a default agent, and no agents: https://www.figma.com/design/eXUoA7lfForUBX80cJDnoE?node-id=24-2
 
 ## Settled
 
@@ -27,15 +28,18 @@ Several agents, each with its own chat, departs from "One thread" in [decided.md
 - **Tools come in bundles:** an agent is given bundles of tools, the way an MCP server delivers a bundle, and lists of them are vertical.
 - **Chat windows:** they can close and minimize but not zoom or go full screen, so the green button is greyed out.
 - **No tabs, for now:** a tab bar of agents is set aside.
-- **A go-ahead's full details:** the card in the chat stays short however long its script is, and offers the whole script in a window of its own. How the card offers it is open.
+- **A go-ahead's full details:** the card in the chat stays short however long its script is, and offers the whole script in a window of its own. An expand mark on the script opens it.
+- **Where the chats live:** both a window per agent and one window with a drawer of agents are offered. If it is the drawer, it is about 90% of the window's height, has a heavier edge and a button to open and close it, and its highlight runs edge to edge. Which one is used is a setting.
+- **A default agent:** one agent is the default. A request that matches nothing in the launcher goes to it.
+- **No agents:** deleting the last agent warns first. With no agents, a request that matches nothing can only be searched, the way Alfred offers web searches for anything it doesn't match.
+- **Bundles you make yourself:** set aside for now. Agents get bundles from the app and from MCP servers.
 
 ## Open
 
-- **Where the chats live:** a window each, or one window with a drawer of agents. If it is the drawer, it is about 90% of the window's height, has a heavier edge and a button to open and close it, and its highlight runs edge to edge.
-- **How the launcher offers "Send to"** for a request that matches nothing: a row per agent, one row with the agents as its level, or the agents side by side in one row.
+- **How the launcher offers the other agents** for a request that matches nothing: round 5 draws the default agent's row first, then "Send to…" with the others as its level, then searching.
+- **Where the two settings live:** round 5 puts the default agent and how chats open at the top of the Agents section.
 - **Settings:** agents get a section of their own, styled like the rest of Settings and on its stack of sliding panes.
-- **Tools:** how bundles work in detail: narrowing a bundle to some of its tools, and whether you can make bundles of your own.
-- **Opening a go-ahead's details:** a "Show Details…" button beside Allow and Deny, or an expand mark on the script.
+- **Tools:** how bundles work in detail, such as narrowing a bundle to some of its tools.
 
 ## Later, on its own
 
