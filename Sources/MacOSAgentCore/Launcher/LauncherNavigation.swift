@@ -16,6 +16,87 @@ public enum LauncherAction: Equatable, Sendable {
     case raise(LauncherWindow, of: InstalledApplication)
     /// Opens Privacy & Security, Accessibility, in System Settings. It grants nothing itself.
     case openAccessibilitySettings
+    /// With named agents: brings the agent's chat forward.
+    case openChat(agentID: String)
+    /// Sends the text to the agent and brings its chat forward, as sending always does.
+    case sendToAgent(String, agentID: String)
+    /// Sends what the clipboard holds, text or images, to the agent.
+    case sendClipboard(agentID: String)
+    /// Asks for a file with the open panel and sends it to the agent.
+    case sendFile(agentID: String)
+    /// Opens the agent's About window.
+    case showAbout(agentID: String)
+    /// Opens Settings, at the agent when Settings can show one.
+    case openAgentSettings(agentID: String)
+    /// Opens the default browser at a web search for the text. See `LauncherSearch`.
+    case searchWeb(String)
+    /// Opens the default browser at a Wikipedia search for the text.
+    case searchWikipedia(String)
+    /// Opens Settings, at Agents when Settings can show it, to add one.
+    case addAgent
+}
+
+/// An agent as the launcher lists it, with named agents on: who it is and what it is doing now.
+public struct LauncherAgent: Equatable, Sendable, Identifiable {
+    public var id: String
+    public var name: String
+    public var subtitle: String
+    public var isWorking: Bool
+    /// Its replies that arrived while its chat was away.
+    public var unread: Int
+    /// The agent a request that names no other goes to.
+    public var isDefault: Bool
+
+    public init(id: String, name: String, subtitle: String, isWorking: Bool = false, unread: Int = 0, isDefault: Bool = false) {
+        self.id = id
+        self.name = name
+        self.subtitle = subtitle
+        self.isWorking = isWorking
+        self.unread = unread
+        self.isDefault = isDefault
+    }
+
+    /// Its subtitle, with " · working" after it while a task runs.
+    public var status: String {
+        guard isWorking else { return subtitle }
+        return subtitle.isEmpty ? "Working" : "\(subtitle) · working"
+    }
+
+    /// "Bob's", for a row such as "Open Bob's Chat". Agents have no pronouns in the app.
+    public var possessive: String { "\(name)'s" }
+}
+
+/// Where the launcher sends a search. One constant each, so the engine is easy to change.
+public enum LauncherSearch {
+    /// DuckDuckGo: no account, no tracking, and the same results whatever browser opens it.
+    public static let webSearchURL = "https://duckduckgo.com/?q="
+    public static let wikipediaSearchURL = "https://en.wikipedia.org/wiki/Special:Search?search="
+
+    public static func webSearch(_ text: String) -> URL? { url(webSearchURL, text) }
+    public static func wikipedia(_ text: String) -> URL? { url(wikipediaSearchURL, text) }
+
+    private static func url(_ base: String, _ text: String) -> URL? {
+        var allowed = CharacterSet.urlQueryAllowed
+        allowed.remove(charactersIn: "&+=?#")
+        let query = text.trimmingCharacters(in: .whitespacesAndNewlines).addingPercentEncoding(withAllowedCharacters: allowed) ?? ""
+        return URL(string: base + query)
+    }
+}
+
+/// The one line "Send the Clipboard" shows under it: what the clipboard holds.
+public enum LauncherClipboard {
+    /// An image file's name, "An image", "3 images", or the text's first line, cut short. Nil
+    /// when the clipboard holds neither text nor an image, so the row is left out.
+    public static func summary(imageFileNames: [String], imageCount: Int, text: String?) -> String? {
+        if imageCount == 1, let name = imageFileNames.first { return name }
+        if imageCount == 1 { return "An image" }
+        if imageCount > 1 { return "\(imageCount) images" }
+        let line = (text ?? "").split(whereSeparator: \.isNewline).first.map {
+            $0.trimmingCharacters(in: .whitespaces)
+        } ?? ""
+        guard !line.isEmpty else { return nil }
+        return line.count > 60 ? String(line.prefix(59)) + "…" : line
+    }
 }
 
 /// One of an app's windows, as the launcher lists it.
@@ -57,6 +138,16 @@ public protocol LauncherSource: AnyObject {
     func matches(for text: String) -> [InstantActionCandidate]
     func state(of application: InstalledApplication) -> LauncherApplicationState
     func windows(of application: InstalledApplication) -> LauncherWindowList
+    /// The agents, in order, with named agents on, and possibly none. Nil without named
+    /// agents, which leaves the launcher as it was, with Ask the Agent.
+    func agents() -> [LauncherAgent]?
+    /// What "Send the Clipboard" says it would send, or nil to leave the row out.
+    func clipboardSummary() -> String?
+}
+
+extension LauncherSource {
+    public func agents() -> [LauncherAgent]? { nil }
+    public func clipboardSummary() -> String? { nil }
 }
 
 /// One row of a launcher panel.
@@ -74,6 +165,10 @@ public struct LauncherRow: Equatable, Sendable, Identifiable {
     public var title: String
     /// A quiet line beside the title, such as the quoted text a request will send.
     public var detail: String?
+    /// A quiet line under the title, such as an agent's subtitle.
+    public var subtitle: String?
+    /// A small count before the ›, such as an agent's unread replies. Nil or 0 shows none.
+    public var badge: Int?
     public var icon: Icon
     /// The level → opens, if any.
     public var opens: LauncherLevel.Kind?
@@ -85,12 +180,15 @@ public struct LauncherRow: Equatable, Sendable, Identifiable {
     public var isNotice = false
 
     public init(
-        id: String, title: String, detail: String? = nil, icon: LauncherRow.Icon, opens: LauncherLevel.Kind? = nil,
+        id: String, title: String, detail: String? = nil, subtitle: String? = nil, badge: Int? = nil,
+        icon: LauncherRow.Icon, opens: LauncherLevel.Kind? = nil,
         action: LauncherAction? = nil, isPinned: Bool = false, isNotice: Bool = false
     ) {
         self.id = id
         self.title = title
         self.detail = detail
+        self.subtitle = subtitle
+        self.badge = badge
         self.icon = icon
         self.opens = opens
         self.action = action
@@ -108,11 +206,25 @@ public struct LauncherLevel: Equatable, Sendable {
         case application(InstalledApplication)
         /// An app's windows.
         case windows(InstalledApplication)
+        /// With named agents: what can be done with an agent, by its id.
+        case agent(String)
+        /// A message to the agent, typed in the bar.
+        case message(String)
+        /// The agents other than the default one, to send this text to.
+        case sendTo(String)
+    }
+
+    /// A level's name over a quiet line, at the top of its panel, such as an agent's name over
+    /// its subtitle and status.
+    public struct Header: Equatable, Sendable {
+        public var title: String
+        public var subtitle: String
     }
 
     public var kind: Kind
     /// Its name in the path, such as the app's name.
     public var title: String
+    public var header: Header?
     /// What was typed while this level was on top. Each level keeps its own.
     public var query = ""
     /// The rows as they show for the query.
@@ -159,9 +271,26 @@ public struct LauncherNavigation {
     /// owner.
     public private(set) weak var source: (any LauncherSource)?
 
+    /// The agents as last read, with named agents on. Nil without.
+    public private(set) var agents: [LauncherAgent]?
+
     public init(source: any LauncherSource) {
         self.source = source
         levels = [LauncherLevel(kind: .results, title: "Results")]
+    }
+
+    public func agent(_ id: String) -> LauncherAgent? {
+        agents?.first { $0.id == id }
+    }
+
+    /// The field's placeholder at the top level, or nil for the launcher's own.
+    public var placeholder: String? {
+        switch top.kind {
+        case .agent(let id): agent(id).map { "Filter, or type a message to \($0.name)" }
+        case .message(let id): agent(id).map { "Type a message to \($0.name)" }
+        case .sendTo: "Filter the agents"
+        default: nil
+        }
     }
 
     /// How many levels are open over the results.
@@ -197,13 +326,34 @@ public struct LauncherNavigation {
         let query = level.query.trimmingCharacters(in: .whitespacesAndNewlines)
         switch level.kind {
         case .results:
-            var rows = (source?.matches(for: level.query) ?? []).map { Self.row(for: $0, typed: level.query) }
+            let matches = (source?.matches(for: level.query) ?? []).map { Self.row(for: $0, typed: level.query) }
+            agents = source?.agents()
+            if let agents {
+                levels[index].setRows(Self.results(matches: matches, agents: agents, query: query))
+                break
+            }
+            var rows = matches
             if !query.isEmpty {
                 rows.append(LauncherRow(
                     id: "ask", title: "Ask the Agent", detail: Self.quoted(query), icon: .agent,
                     action: .askAgent(query), isPinned: true))
             }
             levels[index].setRows(rows)
+        case .agent(let id):
+            let rows = level.items.filter { LauncherFilter.matches($0.title, query: query) }
+            if rows.isEmpty, !query.isEmpty, let agent = agent(id) {
+                levels[index].setRows([Self.sendRow(query, to: agent)])
+            } else {
+                levels[index].setRows(rows)
+            }
+        case .message(let id):
+            guard let agent = agent(id) else { levels[index].setRows([]); break }
+            levels[index].setRows([query.isEmpty
+                ? LauncherRow(
+                    id: "message:\(id)", title: "Type a message to \(agent.name)", icon: .symbol("arrow.right"), isNotice: true)
+                : Self.sendRow(query, to: agent)])
+        case .sendTo:
+            levels[index].setRows(level.items.filter { LauncherFilter.matches($0.title, query: query) })
         case .application(let application):
             var rows = level.items.filter { LauncherFilter.matches($0.title, query: query) }
             rows.append(Self.askAboutRow(application, query: query))
@@ -281,6 +431,22 @@ public struct LauncherNavigation {
         case .windows(let application):
             level = LauncherLevel(kind: kind, title: "Windows")
             level.items = Self.windowRows(for: application, list: source?.windows(of: application) ?? .notRunning)
+        case .agent(let id):
+            guard let agent = agent(id) else { return }
+            level = LauncherLevel(kind: kind, title: agent.name)
+            level.header = LauncherLevel.Header(title: agent.name, subtitle: agent.status)
+            level.items = Self.agentRows(agent, clipboard: source?.clipboardSummary())
+        case .message(let id):
+            guard let agent = agent(id) else { return }
+            level = LauncherLevel(kind: kind, title: "Message")
+            level.header = LauncherLevel.Header(title: agent.name, subtitle: agent.status)
+        case .sendTo(let text):
+            level = LauncherLevel(kind: kind, title: "Send to…")
+            level.items = (agents ?? []).filter { !$0.isDefault }.map { agent in
+                LauncherRow(
+                    id: "send-to:\(agent.id)", title: agent.name, subtitle: agent.status, icon: .agent,
+                    action: .sendToAgent(text, agentID: agent.id))
+            }
         }
         levels.append(level)
         refresh(depth)
@@ -392,6 +558,95 @@ public struct LauncherNavigation {
             return [LauncherRow(
                 id: "not-running", title: "\(application.name) is not running", icon: .symbol("macwindow"), isNotice: true)]
         }
+    }
+
+    // MARK: - Agents
+
+    /// The results with named agents on.
+    ///
+    /// - The agents whose names the text matches come first, as contacts: Return opens the
+    ///   agent's chat, and → its level.
+    /// - Then the apps and quick actions it matches.
+    /// - When anything matched, a last row sends the text to the default agent, pinned as
+    ///   "Ask the Agent" was. With no agents it searches the web instead.
+    /// - When nothing matched, the default agent's row comes first, so Return sends to it, then
+    ///   "Send to…" with the other agents, then a web search. With no agents, the text can only
+    ///   be searched: the web first, then Wikipedia, then a quiet way to add an agent.
+    static func results(matches: [LauncherRow], agents: [LauncherAgent], query: String) -> [LauncherRow] {
+        guard !query.isEmpty else { return matches }
+        let agentRows = agents.filter { LauncherFilter.matches($0.name, query: query) }.map(agentRow)
+        let matched = agentRows + matches
+        let defaultAgent = agents.first(where: \.isDefault) ?? agents.first
+        let search = LauncherRow(
+            id: "search-web", title: "Search the Web for \(quoted(query))", subtitle: "Opens in your browser",
+            icon: .symbol("arrow.up.right"), action: .searchWeb(query), isPinned: true)
+        guard let defaultAgent else {
+            if !matched.isEmpty { return matched + [search] }
+            return [
+                search,
+                LauncherRow(
+                    id: "search-wikipedia", title: "Search Wikipedia", subtitle: "Opens in your browser",
+                    icon: .symbol("book.closed"), action: .searchWikipedia(query), isPinned: true),
+                LauncherRow(
+                    id: "add-agent", title: "Add an Agent…", subtitle: "Opens Settings › Agents", icon: .symbol("plus"),
+                    action: .addAgent, isPinned: true, isNotice: true),
+            ]
+        }
+        if !matched.isEmpty {
+            return matched + [LauncherRow(
+                id: "send-default", title: "Send \(quoted(query)) to \(defaultAgent.name)", subtitle: defaultAgent.status,
+                icon: .agent, action: .sendToAgent(query, agentID: defaultAgent.id), isPinned: true)]
+        }
+        var rows = [LauncherRow(
+            id: "send-default", title: "Send to \(defaultAgent.name)", subtitle: "Default agent · \(defaultAgent.status)",
+            icon: .agent, action: .sendToAgent(query, agentID: defaultAgent.id), isPinned: true)]
+        let others = agents.filter { $0.id != defaultAgent.id }
+        if !others.isEmpty {
+            rows.append(LauncherRow(
+                id: "send-to", title: "Send to…", subtitle: others.map(\.name).joined(separator: ", "), icon: .agent,
+                opens: .sendTo(query), isPinned: true))
+        }
+        rows.append(search)
+        return rows
+    }
+
+    /// An agent as a contact in the results: its name over its subtitle and status, its unread
+    /// count, Return to open its chat, and → to its level.
+    static func agentRow(_ agent: LauncherAgent) -> LauncherRow {
+        LauncherRow(
+            id: "agent:\(agent.id)", title: agent.name, subtitle: agent.status, badge: agent.unread, icon: .agent,
+            opens: .agent(agent.id), action: .openChat(agentID: agent.id))
+    }
+
+    /// What can be done with an agent. Opening its chat comes first, so Return does it. Sending
+    /// the clipboard is there only when it holds text or an image.
+    static func agentRows(_ agent: LauncherAgent, clipboard: String?) -> [LauncherRow] {
+        let id = agent.id
+        var rows = [
+            LauncherRow(
+                id: "chat:\(id)", title: "Open \(agent.possessive) Chat", icon: .symbol("macwindow"), action: .openChat(agentID: id)),
+            LauncherRow(id: "message:\(id)", title: "Message \(agent.name)", icon: .symbol("arrow.right"), opens: .message(id)),
+        ]
+        if let clipboard {
+            rows.append(LauncherRow(
+                id: "clipboard:\(id)", title: "Send the Clipboard", subtitle: clipboard, icon: .symbol("list.clipboard"),
+                action: .sendClipboard(agentID: id)))
+        }
+        rows += [
+            LauncherRow(id: "file:\(id)", title: "Send a File…", icon: .symbol("doc"), action: .sendFile(agentID: id)),
+            LauncherRow(id: "about:\(id)", title: "About \(agent.name)", icon: .symbol("info.circle"), action: .showAbout(agentID: id)),
+            LauncherRow(
+                id: "settings:\(id)", title: "Settings for \(agent.name)", icon: .symbol("gearshape"),
+                action: .openAgentSettings(agentID: id)),
+        ]
+        return rows
+    }
+
+    /// The row that sends typed text to an agent.
+    static func sendRow(_ query: String, to agent: LauncherAgent) -> LauncherRow {
+        LauncherRow(
+            id: "send:\(agent.id)", title: "Send \(quoted(query)) to \(agent.name)", icon: .agent,
+            action: .sendToAgent(query, agentID: agent.id), isPinned: true)
     }
 
     /// Typed words in the path or a row: quoted, and cut at the end when long.

@@ -748,6 +748,19 @@ final class AgentSession {
 
     /// A request from the launcher: shows the panel and sends the text to the agent there, in the
     /// one conversation. The field's own text stays. While a task runs it is queued.
+    /// Images, and text when there is some, from the launcher, such as the clipboard or a
+    /// file: attached as a paste would, then sent. While a task runs they stay attached in the
+    /// field with the text, for the owner to send when it ends.
+    func sendFromLauncher(images sources: [ImagePaste.Source], text: String) {
+        showPanel?()
+        let attaching = attach(sources)
+        Task {
+            await attaching.value
+            if !text.isEmpty { draft = text }
+            if !isRunning, !attachments.isEmpty { submitToAgent() }
+        }
+    }
+
     func sendFromLauncher(_ text: String) {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }

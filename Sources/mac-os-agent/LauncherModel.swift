@@ -3,6 +3,21 @@ import MacOSAgentCore
 import Observation
 import SwiftUI
 
+/// What the launcher asks of the agents, with named agents on: who they are, and showing,
+/// sending to, and describing each. `AgentChats` is the app's.
+@MainActor
+protocol LauncherAgentActions: AnyObject {
+    /// The agents in the roster's order, with what each is doing now.
+    func launcherAgents() -> [LauncherAgent]
+    @discardableResult func showChat(agentID: String) -> Bool
+    @discardableResult func send(_ text: String, toAgent agentID: String) -> Bool
+    /// Sends images, with text when there is some, and shows the chat.
+    @discardableResult func send(images: [ImagePaste.Source], text: String, toAgent agentID: String) -> Bool
+    func showAbout(agentID: String)
+    /// Opens Settings at the agent, or at Agents for nil, as far as Settings can.
+    func openSettings(agentID: String?)
+}
+
 /// The launcher's state as its window draws it, and what its rows do. The rules for moving
 /// through the levels are `LauncherNavigation`'s, in the core. This holds that value, gives it
 /// the instant matches and the running apps, and carries out what Return picks.
@@ -23,6 +38,22 @@ final class LauncherModel: LauncherSource {
     @ObservationIgnored var takeInstant: (InstantActionCandidate, String) -> Void = { _, _ in }
     /// Hands a request to the agent in the panel. The app sets it to the session's.
     @ObservationIgnored var askAgent: (String) -> Void = { _ in }
+    /// The agents, with named agents on. Nil leaves the launcher as it was, with Ask the Agent.
+    @ObservationIgnored var agentActions: (any LauncherAgentActions)?
+    /// The clipboard "Send the Clipboard" reads. Tests and previews stand in their own.
+    @ObservationIgnored var clipboard: () -> any ImagePasteboard = { NSPasteboard.general }
+    /// Asks for a file to send, with the open panel. Tests stand in their own.
+    @ObservationIgnored var chooseFile: () -> URL? = {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.prompt = "Send"
+        NSApp.activate()
+        return panel.runModal() == .OK ? panel.url : nil
+    }
+    /// Opens a search in the default browser. Tests stand in their own.
+    @ObservationIgnored var openURL: (URL) -> Void = { NSWorkspace.shared.open($0) }
     /// Opens System Settings at Accessibility. Previews and tests stand in their own.
     @ObservationIgnored var openAccessibilitySettings: () -> Void = {
         if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
@@ -48,6 +79,21 @@ final class LauncherModel: LauncherSource {
 
     func windows(of application: InstalledApplication) -> LauncherWindowList {
         applications.windows(of: application)
+    }
+
+    func agents() -> [LauncherAgent]? {
+        agentActions?.launcherAgents()
+    }
+
+    func clipboardSummary() -> String? {
+        let pasteboard = clipboard()
+        var names: [String] = []
+        var count = 0
+        if case .images(let sources) = pasteboard.imageChoice {
+            count = sources.count
+            names = sources.compactMap { if case .file(let url) = $0 { url.lastPathComponent } else { nil } }
+        }
+        return LauncherClipboard.summary(imageFileNames: names, imageCount: count, text: pasteboard.plainText)
     }
 
     // MARK: - Keys
@@ -89,6 +135,9 @@ final class LauncherModel: LauncherSource {
     }
 
     func type(_ text: String) { navigation.type(text) }
+
+    /// Reads the top level's rows again, such as when an agent was renamed or the default changed.
+    func refresh() { navigation.refresh() }
 
     @discardableResult
     func move(by offset: Int) -> Bool { navigation.move(by: offset) }
@@ -163,6 +212,59 @@ final class LauncherModel: LauncherSource {
         case .openAccessibilitySettings:
             close()
             openAccessibilitySettings()
+        case .openChat(let id):
+            close()
+            agentActions?.showChat(agentID: id)
+        case .sendToAgent(let text, let id):
+            close()
+            agentActions?.send(text, toAgent: id)
+        case .sendClipboard(let id):
+            close()
+            sendClipboard(to: id)
+        case .sendFile(let id):
+            close()
+            guard let url = chooseFile() else { return }
+            sendFile(url, to: id)
+        case .showAbout(let id):
+            close()
+            agentActions?.showAbout(agentID: id)
+        case .openAgentSettings(let id):
+            close()
+            agentActions?.openSettings(agentID: id)
+        case .addAgent:
+            close()
+            agentActions?.openSettings(agentID: nil)
+        case .searchWeb(let text):
+            close()
+            LauncherSearch.webSearch(text).map(openURL)
+        case .searchWikipedia(let text):
+            close()
+            LauncherSearch.wikipedia(text).map(openURL)
+        }
+    }
+
+    /// What the clipboard holds: its images, or its text, as a message.
+    private func sendClipboard(to id: String) {
+        let pasteboard = clipboard()
+        if case .images(let sources) = pasteboard.imageChoice {
+            agentActions?.send(images: sources, text: "", toAgent: id)
+        } else if let text = pasteboard.plainText?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty {
+            agentActions?.send(text, toAgent: id)
+        }
+    }
+
+    /// The message a file that is not an image is sent as: its path, for the agent to read with
+    /// its tools.
+    static func fileMessage(_ url: URL) -> String {
+        "Take a look at this file: \(url.path(percentEncoded: false))"
+    }
+
+    /// An image is attached, as a paste would. Any other file is sent as its path.
+    private func sendFile(_ url: URL, to id: String) {
+        if ImagePreparation.isImageFile(url) {
+            agentActions?.send(images: [.file(url)], text: "", toAgent: id)
+        } else {
+            agentActions?.send(Self.fileMessage(url), toAgent: id)
         }
     }
 }

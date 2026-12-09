@@ -197,6 +197,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 runtime.session.chatTitle = AgentSession.ChatTitle(name: entry.name, subtitle: entry.subtitle)
             }
             followDefaultChat()
+            // The launcher's agent rows and where a request goes follow too.
+            launcher?.model.refresh()
         }
 
         incognito = IncognitoWindowController(makeSession: {
@@ -364,9 +366,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let model = LauncherModel(instantActions: mainSession.instantActions, applications: SystemLauncherApplications())
         model.takeInstant = { [weak self] candidate, typed in self?.mainSession.performFromLauncher(candidate, typed: typed) }
         model.askAgent = { [weak self] text in self?.askFromLauncher(text) }
+        // With named agents on, the agents are contacts in the launcher: their rows, their
+        // levels, and where a request that matches nothing goes.
+        if namedAgents, let chats {
+            chats.openSettingsAt = { [weak self] id in self?.showAgentsSettings(agentID: id) }
+            model.agentActions = chats
+        }
         let launcher = LauncherPanel(model: model)
         self.launcher = launcher
         return launcher
+    }
+
+    /// Settings at Agents: the agent's pane, or the list for nil, as for adding one.
+    private func showAgentsSettings(agentID: String?) {
+        settings.show(.agents)
+        settings.models.agents.showInStack(agentID.map { [$0] } ?? [])
     }
 
     /// Every session there is now: each agent's, the main panel's when it has no agent, then
