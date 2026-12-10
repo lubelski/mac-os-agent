@@ -173,7 +173,7 @@ enum LauncherHints {
         case .hide: "hides"
         case .quit: "quits"
         case .showInFinder: "shows in Finder"
-        case .raise: "brings it forward"
+        case .raise, .bringToFront: "brings it forward"
         case .openAccessibilitySettings: "opens the setting"
         case .openChat(let id): "opens \(navigation?.agent(id)?.possessive ?? "the agent's") chat"
         case .sendToAgent(_, let id): "sends to \(name(id))"

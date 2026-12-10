@@ -9,6 +9,8 @@ public enum LauncherAction: Equatable, Sendable {
     case askAgent(String)
     /// Opens the app, or brings it forward when it runs.
     case open(InstalledApplication)
+    /// Opens the app as any other, with no new window, for one that otherwise opens one.
+    case bringToFront(InstalledApplication)
     case hide(InstalledApplication)
     case quit(InstalledApplication)
     case showInFinder(InstalledApplication)
@@ -487,14 +489,22 @@ public struct LauncherNavigation {
     }
 
     /// What can be done with an app, as it is now: open it, and while it runs, show its windows,
-    /// hide it, and quit it.
+    /// hide it, and quit it. Opening an app that opens as a new window says so while it runs,
+    /// with a row under it that only brings the app forward.
     static func actions(for application: InstalledApplication, state: LauncherApplicationState) -> [LauncherRow] {
         let id = application.path
+        let isRunning = state != .notRunning
+        let opensNewWindow = isRunning && NewWindowBrowser(application) != nil
         var rows = [
             LauncherRow(
-                id: "open:\(id)", title: "Open", detail: state == .notRunning ? nil : "Running",
+                id: "open:\(id)", title: opensNewWindow ? "New Window" : "Open",
+                detail: isRunning && !opensNewWindow ? "Running" : nil,
                 icon: .application(application), action: .open(application)),
         ]
+        if opensNewWindow {
+            rows.append(LauncherRow(
+                id: "front:\(id)", title: "Bring to Front", icon: .symbol("macwindow.stack"), action: .bringToFront(application)))
+        }
         if case .running(let isHidden) = state {
             rows.append(LauncherRow(
                 id: "windows:\(id)", title: "Show Windows", icon: .symbol("macwindow.on.rectangle"),
