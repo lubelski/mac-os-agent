@@ -8,15 +8,19 @@ import MacOSAgentCore
 @MainActor
 enum LauncherPreview {
     static let names = [
-        "launcher-rest", "launcher-results", "launcher-results-list", "launcher-app", "launcher-app-typing", "launcher-windows",
+        "launcher-rest", "launcher-results", "launcher-results-list", "launcher-app", "launcher-app-typing", "launcher-app-chrome", "launcher-windows",
         "launcher-windows-no-access", "launcher-agents", "launcher-agents-unread", "launcher-agent-bob", "launcher-unmatched",
         "launcher-unmatched-no-agents",
     ]
 
+    static let chrome = InstalledApplication(
+        name: "Google Chrome", bundleIdentifier: "com.google.Chrome",
+        url: URL(filePath: "/Applications/Google Chrome.app", directoryHint: .isDirectory))
+
     /// The launcher in a state, with its keys pressed as the owner would to get there.
     static func model(named name: String) -> LauncherModel? {
         guard names.contains(name) else { return nil }
-        let actions = InstantActions(applications: InstantActionPreview.applications)
+        let actions = InstantActions(applications: InstantActionPreview.applications + (name == "launcher-app-chrome" ? [chrome] : []))
         actions.setActions(InstantActionPreview.actions)
         let applications = StandInApplications(windowsNeedAccess: name == "launcher-windows-no-access")
         let model = LauncherModel(instantActions: actions, applications: applications)
@@ -35,6 +39,10 @@ enum LauncherPreview {
             model.type("saf")
             model.openSelected()
             if name == "launcher-app-typing" { model.type("qu") }
+        case "launcher-app-chrome":
+            // Running, so its level has New Window and Bring to Front.
+            model.type("chrome")
+            model.openSelected()
         case "launcher-agents":
             model.type("bo")
         case "launcher-agents-unread":
@@ -85,7 +93,8 @@ enum LauncherPreview {
         var plainText: String?
     }
 
-    /// Safari runs with three windows, one of them minimized. Every other app is not running.
+    /// Safari runs with three windows, one of them minimized, and Google Chrome. Every other app
+    /// is not running.
     final class StandInApplications: LauncherApplications {
         let windowsNeedAccess: Bool
 
@@ -94,7 +103,7 @@ enum LauncherPreview {
         }
 
         func state(of application: InstalledApplication) -> LauncherApplicationState {
-            application.name == "Safari" ? .running(isHidden: false) : .notRunning
+            ["Safari", chrome.name].contains(application.name) ? .running(isHidden: false) : .notRunning
         }
 
         func windows(of application: InstalledApplication) -> LauncherWindowList {

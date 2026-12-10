@@ -103,7 +103,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let sharedTools = factory.sharedTools()
         let shared = AgentSession.Shared(
             toolSources: sharedTools.sourceTitles,
-            instantActions: .live(summaries: sharedTools.summaries),
+            instantActions: .live(summaries: sharedTools.summaries, problems: problems),
             skillCommands: SkillCommandsModel(library: factory.skills))
         let agents = AgentsController(roster: roster, factory: factory, problems: problems) { [problems] agent in
             AgentRuntime(agent, factory: factory, roster: roster, account: account, problems: problems, mcpSettings: mcp.settings, shared: shared)

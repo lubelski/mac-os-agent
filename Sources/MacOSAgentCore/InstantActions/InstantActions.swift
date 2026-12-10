@@ -66,6 +66,9 @@ public struct InstantActionCandidate: Sendable, Equatable, Identifiable {
     /// never offers Finder or Find My.
     public var subjectStartsOwnersName = false
     public var target: InstantActionTarget
+    /// True for an app to open as any app is, though it is one that opens as a new window. See
+    /// `NewWindowOpener`.
+    public var opensAsUsual = false
 
     public init(
         id: String, title: String, detail: String? = nil, strength: InstantMatchStrength, score: Int, target: InstantActionTarget

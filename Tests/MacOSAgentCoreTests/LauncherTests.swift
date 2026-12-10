@@ -166,6 +166,19 @@ import Testing
         #expect(navigation.top.rows.isEmpty)
     }
 
+    /// Google Chrome opens as a new window while it runs, so its level says so and has a row
+    /// that only brings it forward.
+    @Test func chromesLevelOffersANewWindowWhileItRuns() {
+        let chrome = InstalledApplication(
+            name: "Google Chrome", bundleIdentifier: "com.google.Chrome", url: URL(filePath: "/Applications/Google Chrome.app"))
+        let running = LauncherNavigation.actions(for: chrome, state: .running(isHidden: false))
+        #expect(running.map(\.title) == ["New Window", "Bring to Front", "Show Windows", "Hide", "Quit", "Show in Finder"])
+        #expect(running.map(\.action).prefix(2) == [.open(chrome), .bringToFront(chrome)])
+        #expect(LauncherNavigation.actions(for: chrome, state: .notRunning).map(\.title) == ["Open", "Show in Finder"])
+        #expect(LauncherNavigation.actions(for: Self.safari, state: .running(isHidden: false)).map(\.title)
+            == ["Open", "Show Windows", "Hide", "Quit", "Show in Finder"])
+    }
+
     @Test func returnOnAResultTakesItWithTheTypedText() {
         let source = Source()
         var navigation = LauncherNavigation(source: source)

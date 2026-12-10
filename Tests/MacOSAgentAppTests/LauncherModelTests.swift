@@ -49,6 +49,27 @@ import Testing
         #expect(recorder.taken.map(\.1) == ["cal"])
     }
 
+    /// Chrome's level: New Window opens it as the result does, and Bring to Front as any app.
+    @Test func chromesLevelOpensANewWindowOrBringsItToTheFront() async throws {
+        var opened: [String] = []
+        let actions = InstantActions(
+            applications: [LauncherPreview.chrome], open: { opened.append("open \($0.name)") },
+            openAsUsual: { opened.append("as usual \($0.name)") })
+        let model = LauncherModel(
+            instantActions: actions, applications: LauncherPreview.StandInApplications(windowsNeedAccess: false))
+        var taken: [InstantActionCandidate] = []
+        model.takeInstant = { candidate, _ in taken.append(candidate) }
+        for row in 0...1 {
+            model.prepareToShow()
+            model.type("chrome")
+            model.openSelected()
+            model.select(row)
+            model.submit()
+        }
+        for candidate in taken { try await actions.perform(candidate) }
+        #expect(opened == ["open Google Chrome", "as usual Google Chrome"])
+    }
+
     /// With no agents, a request that matches nothing is searched. Sending to an agent is in
     /// `LauncherAgentsAppTests`.
     @Test func withNoAgentsARequestIsSearched() throws {

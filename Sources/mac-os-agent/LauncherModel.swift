@@ -183,6 +183,13 @@ final class LauncherModel: LauncherSource {
         submit()
     }
 
+    /// An app's own level opens it as a result does, so it is kept in the thread the same way.
+    private static func candidate(for application: InstalledApplication) -> InstantActionCandidate {
+        InstantActionCandidate(
+            id: "application:\(application.path)", title: application.name, strength: .exact, score: 0,
+            target: .application(application))
+    }
+
     func perform(_ action: LauncherAction) {
         switch action {
         case .takeInstant(let candidate, let typed):
@@ -194,9 +201,12 @@ final class LauncherModel: LauncherSource {
             askAgent(text)
         case .open(let application):
             close()
-            takeInstant(InstantActionCandidate(
-                id: "application:\(application.path)", title: application.name, strength: .exact, score: 0,
-                target: .application(application)), "")
+            takeInstant(Self.candidate(for: application), "")
+        case .bringToFront(let application):
+            close()
+            var candidate = Self.candidate(for: application)
+            candidate.opensAsUsual = true
+            takeInstant(candidate, "")
         case .hide(let application):
             close()
             applications.hide(application)

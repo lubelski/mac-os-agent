@@ -36,6 +36,8 @@ final class InstantActions {
     @ObservationIgnored private let runningPaths: @MainActor () -> Set<String>
     /// Opens an app and brings it to the front. Tests stand in their own.
     @ObservationIgnored var openApplication: @MainActor (InstalledApplication) async throws -> Void
+    /// Opens an app with no new window, for a candidate that `opensAsUsual`.
+    @ObservationIgnored private let openAsUsual: @MainActor (InstalledApplication) async throws -> Void
     @ObservationIgnored var clock: () -> Date = { Date() }
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
     /// Where quick actions are read from. Nil offers none, as in the incognito window.
@@ -52,6 +54,7 @@ final class InstantActions {
     ///   - catalog: where to read the installed apps from. Nil for a fixed list.
     ///   - store: where learned use is kept. Nil keeps it in memory.
     ///   - open: opens an app and brings it to the front.
+    ///   - openAsUsual: opens an app with no new window. Nil is the same as `open`.
     ///   - learns: false to learn nothing, for the incognito window.
     ///   - history: what was learned before, for a copy that ranks the same without a store.
     ///   - quickActionLibrary: where quick actions are read from. Nil offers none.
@@ -62,6 +65,7 @@ final class InstantActions {
         store: InstantActionHistoryStore? = nil,
         runningPaths: @escaping @MainActor () -> Set<String> = { [] },
         open: @escaping @MainActor (InstalledApplication) async throws -> Void = { _ in },
+        openAsUsual: (@MainActor (InstalledApplication) async throws -> Void)? = nil,
         learns: Bool = true,
         history: InstantActionHistory = InstantActionHistory(),
         quickActionLibrary: QuickActionLibrary? = nil,
@@ -75,6 +79,7 @@ final class InstantActions {
         self.store = store
         self.runningPaths = runningPaths
         openApplication = open
+        self.openAsUsual = openAsUsual ?? open
         self.learns = learns
         memoryHistory = history
         self.applications = applications
@@ -138,12 +143,15 @@ final class InstantActions {
     }
 
     /// The real thing: the installed apps, learned use in Application Support, and Launch Services,
-    /// with Google Chrome kept on the current Space.
-    static func live(summaries: ToolCallSummaries = .builtIn) -> InstantActions {
+    /// with Google Chrome opened as a new window.
+    static func live(summaries: ToolCallSummaries = .builtIn, problems: ProblemLog) -> InstantActions {
         let catalog = ApplicationCatalog()
         let workspace = SystemApplicationWorkspace(catalog: catalog)
-        let opener = CurrentSpaceOpener(system: SystemCurrentSpace()) { application in
+        let openAsUsual: @MainActor (InstalledApplication) async throws -> Void = { application in
             _ = try await workspace.openApplication(at: application.url)
+        }
+        let opener = NewWindowOpener(system: SystemNewWindows(), openAsUsual: openAsUsual) { application, failure in
+            problems.record("Instant action", failure.message(for: application.name))
         }
         let actions = InstantActions(
             catalog: catalog,
@@ -153,6 +161,7 @@ final class InstantActions {
                     .map { $0.hasSuffix("/") ? String($0.dropLast()) : $0 })
             },
             open: { application in try await opener.open(application) },
+            openAsUsual: openAsUsual,
             quickActionLibrary: QuickActionLibrary(), watchesActions: true, summaries: summaries)
         actions.refresh()
         return actions
@@ -261,7 +270,7 @@ final class InstantActions {
     func perform(_ candidate: InstantActionCandidate) async throws {
         switch candidate.target {
         case .application(let application):
-            try await openApplication(application)
+            try await (candidate.opensAsUsual ? openAsUsual : openApplication)(application)
         case .quickAction:
             break
         }
