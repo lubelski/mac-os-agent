@@ -139,24 +139,21 @@ final class LauncherModel: LauncherSource {
     /// Reads the top level's rows again, such as when an agent was renamed or the default changed.
     func refresh() { navigation.refresh() }
 
-    @discardableResult
-    func move(by offset: Int) -> Bool { navigation.move(by: offset) }
+    func move(by offset: Int) { navigation.move(by: offset) }
 
     func select(_ index: Int) { navigation.select(index) }
 
-    /// Opens the selected row's level, whatever has focus.
+    func showCaret() { navigation.showCaret() }
+
+    /// Opens the selected row's level, wherever the caret is.
     @discardableResult
     func openSelected() -> Bool { movingLevels { navigation.openSelected() } }
 
-    /// →. False with focus in the field, so the key moves the caret.
-    func arrowRight() -> Bool { movingLevels { navigation.arrowRight() } }
+    /// →. False when the key is the text's, so it moves the caret.
+    func arrowRight(caretAtEnd: Bool) -> Bool { movingLevels { navigation.arrowRight(caretAtEnd: caretAtEnd) } }
 
-    /// ←. False with focus in the field, so the key moves the caret.
-    func arrowLeft() -> Bool { movingLevels { navigation.arrowLeft() } }
-
-    /// ←. False with only the results open.
-    @discardableResult
-    func goBack() -> Bool { movingLevels { navigation.goBack() } }
+    /// ←. False when the key is the text's, so it moves the caret.
+    func arrowLeft(caretAtStart: Bool) -> Bool { movingLevels { navigation.arrowLeft(caretAtStart: caretAtStart) } }
 
     /// Escape: back one level, or closes the launcher with only the results open.
     func escape() {

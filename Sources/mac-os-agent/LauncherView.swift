@@ -18,7 +18,7 @@ struct LauncherView: View {
                 let frame = LauncherLayout.resultsFrame(rows: results.rows.count)
                 LauncherPanelView(
                     model: model, level: results, isTop: depth == 0, isCovered: depth > 0,
-                    focus: navigation.focus, numbersRows: true)
+                    numbersRows: true)
                     .frame(width: frame.width, height: frame.height)
                     .offset(x: frame.minX, y: frame.minY)
                     .zIndex(1)
@@ -26,8 +26,7 @@ struct LauncherView: View {
             ForEach(Array(navigation.levels.enumerated().dropFirst()), id: \.offset) { index, level in
                 let frame = LauncherLayout.levelFrame(index, depth: depth, rows: level.rows.count, hasHeader: level.header != nil)
                 LauncherPanelView(
-                    model: model, level: level, isTop: index == depth, isCovered: index < depth,
-                    focus: navigation.focus)
+                    model: model, level: level, isTop: index == depth, isCovered: index < depth)
                     .frame(width: frame.width, height: frame.height)
                     .offset(x: frame.minX, y: frame.minY)
                     .transition(levelTransition)
@@ -88,7 +87,7 @@ private struct LauncherBar: View {
         VStack(spacing: 0) {
             LauncherField(
                 model: model, placeholder: model.navigation.placeholder ?? "What would you like to do?", palette: palette,
-                showsCaret: model.navigation.focus == .field)
+                showsCaret: model.navigation.showsCaret)
             .padding(.horizontal, 22)
             .frame(height: LauncherLayout.fieldRowHeight)
             PanelDivider()
@@ -141,25 +140,23 @@ private struct LauncherBreadcrumbs: View {
 /// What the keys do, for the bar's second row, in the style of the panel's own hints.
 @MainActor
 enum LauncherHints {
-    /// The keys for where focus is. In the field: ↓ to reach the list, and what Return does with
-    /// the default row. In the list: the arrows, which move through the rows and the levels.
+    /// The keys that do something now, for the selected row and the level.
     static func text(for navigation: LauncherNavigation) -> String {
-        let row = navigation.top.selectedRow
+        let top = navigation.top
+        let row = top.selectedRow
         let deeper = navigation.depth > 0
         var parts: [String] = []
-        switch navigation.focus {
-        case .field:
-            if navigation.depth == 0, navigation.top.rows.isEmpty {
-                parts.append("Type an app, a quick action, or a request for the agent")
-            }
-            if !navigation.top.rows.isEmpty { parts.append("\(Mark.down) or tab moves to the list") }
-            if let verb = row.flatMap({ returnVerb($0, in: navigation) }) { parts.append("\(Mark.returnKey) \(verb)") }
-            parts.append(deeper ? "esc goes back" : "esc closes")
-        case .list:
-            parts.append("\(Mark.up)\(Mark.down) chooses")
-            if row?.opens != nil, navigation.depth < LauncherLayout.maximumDepth { parts.append("→ shows more") }
-            if let verb = row.flatMap({ returnVerb($0, in: navigation) }) { parts.append("\(Mark.returnKey) \(verb)") }
-            parts.append(deeper ? "← or esc goes back" : "esc closes")
+        if !deeper, top.rows.isEmpty { parts.append("Type an app, a quick action, or a request for the agent") }
+        if top.rows.count > 1 { parts.append("\(Mark.up)\(Mark.down) chooses") }
+        if row?.opens != nil, navigation.depth < LauncherLayout.maximumDepth { parts.append("→ shows more") }
+        if let verb = row.flatMap({ returnVerb($0, in: navigation) }) { parts.append("\(Mark.returnKey) \(verb)") }
+        if !deeper {
+            parts.append("esc closes")
+        } else if navigation.showsCaret, !navigation.text.isEmpty {
+            // ← is moving the caret through what was typed.
+            parts.append("esc goes back")
+        } else {
+            parts.append("← or esc goes back")
         }
         return parts.joined(separator: "   ")
     }
@@ -195,16 +192,8 @@ private struct LauncherPanelView: View {
     let level: LauncherLevel
     let isTop: Bool
     let isCovered: Bool
-    /// Where focus is, which decides how the top panel marks its selected row.
-    var focus = LauncherFocus.list
     /// The results show ⌘1 to ⌘9 at their right, which a level over them covers.
     var numbersRows = false
-
-    /// The top panel marks its row as focused only with focus in the list, and as the default
-    /// with focus in the field. A covered panel marks the row it opened, the way back.
-    private var selectedMark: LauncherRowMark {
-        isTop && focus == .field ? .default : .selected
-    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -223,7 +212,7 @@ private struct LauncherPanelView: View {
                 VStack(spacing: 0) {
                     ForEach(Array(level.rows.enumerated()), id: \.element.id) { index, row in
                         LauncherRowView(
-                            row: row, mark: index == level.selection ? selectedMark : .none,
+                            row: row, isSelected: index == level.selection,
                             shortcut: numbersRows && index < 9 ? "⌘\(index + 1)" : nil)
                             .id(row.id)
                             .contentShape(.rect)
@@ -271,8 +260,7 @@ private struct LauncherLevelHeader: View {
 
 private struct LauncherRowView: View {
     let row: LauncherRow
-    let mark: LauncherRowMark
-    private var isSelected: Bool { mark != .none }
+    let isSelected: Bool
     let shortcut: String?
     @Environment(\.panelPalette) private var palette
 
@@ -320,11 +308,8 @@ private struct LauncherRowView: View {
         .padding(.horizontal, 10)
         .frame(height: LauncherLayout.rowHeight)
         .background {
-            let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
-            switch mark {
-            case .selected: shape.fill(palette.textTint(0.1))
-            case .default: shape.strokeBorder(palette.textTint(0.22), lineWidth: 1)
-            case .none: EmptyView()
+            if isSelected {
+                RoundedRectangle(cornerRadius: 9, style: .continuous).fill(palette.textTint(0.1))
             }
         }
         .padding(.horizontal, 6)
@@ -363,27 +348,17 @@ private struct LauncherBadge: View {
     }
 }
 
-/// How a row is marked.
-enum LauncherRowMark: Equatable {
-    case none
-    /// The row Return runs while focus is in the field: an outline, so it reads as the default
-    /// and not as where focus is.
-    case `default`
-    /// The row focus is on, in the list, and the row a covered panel opened: a fill.
-    case selected
-}
-
 // MARK: - The field
 
 /// The bar's text field: one line, with the arrows, Return, and Escape going to the launcher.
-/// With focus in the field, ← and → move the insertion point. With focus in the list, the caret
-/// is hidden and they move through the levels. See `LauncherFocus`.
+/// It keeps keyboard focus throughout, and hides its caret while the owner chooses a row. See
+/// `LauncherNavigation`.
 struct LauncherField: NSViewRepresentable {
     let model: LauncherModel
     let placeholder: String
     let palette: PanelPalette
-    /// False with focus in the list: the field keeps its text and keyboard focus, so typing still
-    /// lands in it, but draws no caret.
+    /// False while the owner chooses a row. The field keeps keyboard focus, so typing still lands
+    /// in it.
     var showsCaret = true
 
     static let font = NSFont.systemFont(ofSize: 22)
@@ -458,18 +433,18 @@ struct LauncherField: NSViewRepresentable {
 
         func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
             switch selector {
-            case #selector(NSResponder.moveUp(_:)):
-                // In a one-line field ↑ would only jump the caret to the start.
+            // Never the field's, where ↑ and ↓ would jump the caret and Tab would leave it.
+            case #selector(NSResponder.moveUp(_:)), #selector(NSResponder.insertBacktab(_:)):
                 model.move(by: -1)
                 return true
-            case #selector(NSResponder.insertBacktab(_:)):
-                return model.move(by: -1)
             case #selector(NSResponder.moveDown(_:)), #selector(NSResponder.insertTab(_:)):
-                return model.move(by: 1)
+                model.move(by: 1)
+                return true
             case #selector(NSResponder.moveRight(_:)):
-                return model.arrowRight()
+                let end = NSRange(location: (textView.string as NSString).length, length: 0)
+                return model.arrowRight(caretAtEnd: textView.selectedRange() == end)
             case #selector(NSResponder.moveLeft(_:)):
-                return model.arrowLeft()
+                return model.arrowLeft(caretAtStart: textView.selectedRange() == NSRange(location: 0, length: 0))
             case #selector(NSResponder.insertNewline(_:)):
                 model.submit()
                 return true
@@ -477,6 +452,8 @@ struct LauncherField: NSViewRepresentable {
                 model.escape()
                 return true
             default:
+                // Any other key here edits the text or moves through it.
+                model.showCaret()
                 return false
             }
         }

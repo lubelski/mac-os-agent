@@ -247,18 +247,16 @@ public struct LauncherLevel: Equatable, Sendable {
 /// each level opened from a row over the one before. Every rule is here, so it can be tested
 /// without a window.
 ///
-/// Keyboard focus is in one of two places, and only one shows at a time (`LauncherFocus`):
+/// One row is always selected, and keyboard focus never leaves the field. The caret hides while
+/// the owner chooses a row, so it is clear what ← and → will do, and no key is spent on that.
 ///
-/// - In the field, when the launcher opens and after typing. The caret shows, ← and → move it,
-///   and the row Return runs is marked quietly as the default. ↓ or Tab moves focus to the list,
-///   on that row.
-/// - In the list. The caret is hidden, the row is fully marked, ↑ and ↓ move it and stop at the
-///   ends, and ↑ on the first row gives focus back to the field. → opens the row's level and ←
-///   goes back one. Typing gives focus back to the field.
-///
-/// - A level opened with → or Return starts with focus in its list, and going back to a level
-///   finds focus in its list, where it was when the level above opened.
-/// - Return runs the selected row in either place, or opens its level when that is all it does.
+/// - ↓ and ↑ move the selection at once, and stop at the ends. ↓ hides the caret, and ↑ brings
+///   it back on reaching the first row. Typing brings it back too.
+/// - → opens the selected row's level and ← goes back one, with the caret hidden or at that end
+///   of the text. Anywhere else in the text they move the caret.
+/// - A level opens with the caret hidden, except a message's, where typing is all there is to do.
+///   Going back to a level shows it if the first row is selected there.
+/// - Return runs the selected row, or opens its level when that is all it does.
 /// - Escape closes the top level. Escape with only the results open closes the launcher.
 /// - Typing changes the top level's text. At the results it matches apps and quick actions,
 ///   with a last row that sends the text to the agent. At a deeper level it filters the rows,
@@ -266,8 +264,8 @@ public struct LauncherLevel: Equatable, Sendable {
 @MainActor
 public struct LauncherNavigation {
     public private(set) var levels: [LauncherLevel]
-    /// Where keyboard focus is: the field with its caret, or the top panel's list.
-    public private(set) var focus = LauncherFocus.field
+    /// Whether the field draws its caret. Hidden while the owner chooses a row.
+    public private(set) var showsCaret = true
     /// Held weakly, since the window's model is usually both the source and the navigation's
     /// owner.
     public private(set) weak var source: (any LauncherSource)?
@@ -305,13 +303,13 @@ public struct LauncherNavigation {
     /// Starts over, with nothing typed and only the results.
     public mutating func reset() {
         levels = [LauncherLevel(kind: .results, title: "Results")]
-        focus = .field
+        showsCaret = true
     }
 
-    /// The text in the bar changed. Focus goes to the field, which is where the typing went.
+    /// The text in the bar changed. The caret comes back, and the first row is selected.
     public mutating func type(_ text: String) {
+        showCaret()
         guard text != top.query else { return }
-        focus = .field
         levels[depth].query = text
         levels[depth].selection = 0
         refresh(depth)
@@ -355,53 +353,48 @@ public struct LauncherNavigation {
         }
     }
 
-    /// ↓ or Tab (1), ↑ or Shift-Tab (-1). From the field, ↓ moves focus to the list on the
-    /// default row, and ↑ is the field's. In the list they move the selection and stop at the
-    /// ends, and ↑ on the first row gives focus back to the field. False when the key is not the
-    /// launcher's, so the field handles it.
-    @discardableResult
-    public mutating func move(by offset: Int) -> Bool {
-        let count = top.rows.count
-        guard count > 0, offset != 0 else { return false }
-        switch focus {
-        case .field:
-            guard offset > 0 else { return false }
-            focus = .list
-        case .list:
-            if offset < 0, top.selection == 0 {
-                focus = .field
-            } else {
-                levels[depth].selection = min(max(0, top.selection + offset), count - 1)
-            }
+    /// ↓ or Tab (1), ↑ or Shift-Tab (-1): moves the selection, stopping at the ends. Moving down
+    /// hides the caret, and ↑ that ends on the first row brings it back.
+    public mutating func move(by offset: Int) {
+        guard !top.rows.isEmpty, offset != 0 else { return }
+        let from = top.selection
+        let to = min(max(0, from + offset), top.rows.count - 1)
+        levels[depth].selection = to
+        if offset < 0 {
+            showsCaret = showsCaret || to == 0
+        } else if to != from {
+            showsCaret = false
         }
-        return true
     }
 
-    /// →. With focus in the list, opens the selected row's level, and does nothing more on a row
-    /// without one. True then, since the key is the launcher's. False with focus in the field, so
-    /// the key moves the caret.
-    public mutating func arrowRight() -> Bool {
-        guard focus == .list else { return false }
-        openSelected()
-        return true
+    /// →. Opens the selected row's level when the caret is hidden or at the end of the text.
+    /// False when the key is the text's, so it moves the caret.
+    public mutating func arrowRight(caretAtEnd: Bool) -> Bool {
+        guard !showsCaret || caretAtEnd else { return false }
+        return openSelected() || !showsCaret
     }
 
-    /// ←. With focus in the list, goes back one level, and does nothing at the results. True
-    /// then. False with focus in the field, so the key moves the caret.
-    public mutating func arrowLeft() -> Bool {
-        guard focus == .list else { return false }
-        goBack()
-        return true
+    /// ←. Goes back a level when the caret is hidden or at the start of the text. False when the
+    /// key is the text's, as it always is at the results, so it brings the caret back and moves it.
+    public mutating func arrowLeft(caretAtStart: Bool) -> Bool {
+        if !showsCaret || caretAtStart, goBack() { return true }
+        showCaret()
+        return false
     }
 
-    /// Selects a row of the top panel, such as one the pointer clicked, with focus in the list.
+    /// A key that edits or moves through the text, such as ⌥←, brings the caret back.
+    public mutating func showCaret() {
+        showsCaret = true
+    }
+
+    /// Selects a row of the top panel, such as one the pointer clicked.
     public mutating func select(_ index: Int) {
         guard top.rows.indices.contains(index) else { return }
         levels[depth].selection = index
-        focus = .list
+        showsCaret = false
     }
 
-    /// Opens the selected row's level, whatever has focus. False when the row has none, or the
+    /// Opens the selected row's level, wherever the caret is. False when the row has none, or the
     /// stack is as deep as it goes.
     @discardableResult
     public mutating func openSelected() -> Bool {
@@ -410,7 +403,8 @@ public struct LauncherNavigation {
         return true
     }
 
-    /// Opens a level over the top one, with nothing typed in it and focus in its list.
+    /// Opens a level over the top one, with nothing typed in it. The caret shows only where typing
+    /// is all there is to do.
     public mutating func open(_ kind: LauncherLevel.Kind) {
         var level: LauncherLevel
         switch kind {
@@ -441,16 +435,16 @@ public struct LauncherNavigation {
         }
         levels.append(level)
         refresh(depth)
-        focus = .list
+        if case .message = kind { showsCaret = true } else { showsCaret = false }
     }
 
-    /// Closes the top level, leaving focus in the list of the level under it. False with only the
-    /// results open.
+    /// Closes the top level. The caret shows when the level under it has its first row selected.
+    /// False with only the results open.
     @discardableResult
     public mutating func goBack() -> Bool {
         guard depth > 0 else { return false }
         levels.removeLast()
-        focus = .list
+        showsCaret = top.selection == 0
         return true
     }
 
@@ -654,15 +648,6 @@ public struct LauncherNavigation {
         let cut = text.count > limit ? String(text.prefix(limit - 1)) + "…" : text
         return "\u{201C}\(cut)\u{201D}"
     }
-}
-
-/// Where the launcher's keyboard focus is. Only one shows at a time: the caret in the field, or
-/// the fully marked row in the list.
-public enum LauncherFocus: Equatable, Sendable {
-    /// The caret shows and ← and → move it. The row Return runs is marked as the default.
-    case field
-    /// The caret is hidden, the row is marked as selected, and ← and → move through levels.
-    case list
 }
 
 /// What Escape did.

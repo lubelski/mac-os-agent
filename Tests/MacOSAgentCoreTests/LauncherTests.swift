@@ -382,112 +382,186 @@ import Testing
         #expect(navigation.top.rows.isEmpty)
     }
 
-    @Test func focusStartsInTheFieldAndDownMovesItToTheDefaultRow() {
+    // MARK: - The arrow keys and the caret
+
+    /// The launcher as typing leaves it, with the caret showing.
+    private func navigation(typing text: String) -> (LauncherNavigation, Source) {
         let source = Source()
         var navigation = LauncherNavigation(source: source)
-        #expect(navigation.focus == .field)
-        // Nothing listed: ↓ is not the launcher's.
-        let nothing = navigation.move(by: 1)
-        #expect(!nothing)
-        navigation.type("ca")
-        #expect(navigation.focus == .field)
-        // ↑ in the field is the field's.
-        let up = navigation.move(by: -1)
-        #expect(!up)
-        #expect(navigation.focus == .field)
-        // The first ↓ moves focus onto the row Return would run, without moving past it.
-        let down = navigation.move(by: 1)
-        #expect(down)
-        #expect(navigation.focus == .list)
+        navigation.type(text)
+        return (navigation, source)
+    }
+
+    @Test func theFirstDownMovesTheSelectionAndHidesTheCaret() {
+        var (navigation, source) = navigation(typing: "ca")
+        #expect(navigation.showsCaret)
         #expect(navigation.top.selection == 0)
         navigation.move(by: 1)
         #expect(navigation.top.selection == 1)
-    }
-
-    @Test func upOnTheFirstRowGivesFocusBackToTheField() {
-        let source = Source()
-        var navigation = LauncherNavigation(source: source)
-        navigation.type("ca")
+        #expect(!navigation.showsCaret)
+        // It stops at the last row.
         navigation.move(by: 1)
-        navigation.move(by: 1)
-        navigation.move(by: -1)
-        #expect(navigation.focus == .list)
-        #expect(navigation.top.selection == 0)
-        navigation.move(by: -1)
-        #expect(navigation.focus == .field)
-        #expect(navigation.top.selection == 0)
+        #expect(navigation.top.selection == 1)
+        #expect(!navigation.showsCaret)
         #expect(navigation.text == "ca")
+        _ = source
     }
 
-    @Test func theArrowsSidewaysBelongToTheFieldUntilFocusIsInTheList() {
-        let source = Source()
-        var navigation = LauncherNavigation(source: source)
-        navigation.type("saf")
-        // With focus in the field, → and ← move the caret, wherever it is.
-        let rightInField = navigation.arrowRight()
-        #expect(!rightInField)
-        let leftInField = navigation.arrowLeft()
-        #expect(!leftInField)
-        #expect(navigation.depth == 0)
-        // In the list, → opens the row's level, which starts with focus in its list.
+    @Test func downWithNowhereToGoKeepsTheCaret() {
+        // Nothing listed, then one row.
+        var (navigation, source) = navigation(typing: "")
         navigation.move(by: 1)
-        let right = navigation.arrowRight()
-        #expect(right)
-        #expect(navigation.depth == 1)
-        #expect(navigation.focus == .list)
-        // On a row without a level, → is still the launcher's and does nothing.
-        let rightOnOpen = navigation.arrowRight()
-        #expect(rightOnOpen)
-        #expect(navigation.depth == 1)
-        // ← goes back, to the results with focus in their list.
-        let left = navigation.arrowLeft()
-        #expect(left)
-        #expect(navigation.depth == 0)
-        #expect(navigation.focus == .list)
-        #expect(navigation.text == "saf")
-        // At the results ← does nothing, and is still the launcher's.
-        let leftAtResults = navigation.arrowLeft()
-        #expect(leftAtResults)
-        #expect(navigation.depth == 0)
-    }
-
-    @Test func typingGivesFocusBackToTheField() {
-        let source = Source()
-        var navigation = LauncherNavigation(source: source)
-        navigation.type("saf")
-        navigation.move(by: 1)
-        navigation.arrowRight()
-        #expect(navigation.focus == .list)
-        // Typing at a deeper level filters it and puts focus in the field.
-        navigation.type("q")
-        #expect(navigation.focus == .field)
-        #expect(navigation.top.rows.map(\.title) == ["Quit", "Ask the Agent About Safari"])
-        // Return runs the default row from the field.
-        let quit = navigation.submit()
-        #expect(quit == .quit(Self.safari))
-    }
-
-    @Test func escapeBackFindsFocusInTheListAndResetPutsItInTheField() {
-        let source = Source()
-        var navigation = LauncherNavigation(source: source)
+        #expect(navigation.showsCaret)
         navigation.type("saf")
         navigation.openSelected()
-        navigation.type("q")
-        #expect(navigation.focus == .field)
-        let escaped = navigation.escape()
-        #expect(escaped == .wentBack)
-        #expect(navigation.focus == .list)
-        navigation.reset()
-        #expect(navigation.focus == .field)
+        navigation.type("is it up to date")
+        #expect(navigation.top.rows.count == 1)
+        navigation.move(by: 1)
+        #expect(navigation.top.selection == 0)
+        #expect(navigation.showsCaret)
+        _ = source
     }
 
-    @Test func aClickedRowHasFocusInTheList() {
-        let source = Source()
-        var navigation = LauncherNavigation(source: source)
-        navigation.type("sa")
-        navigation.select(1)
-        #expect(navigation.focus == .list)
+    @Test func upToTheFirstRowBringsTheCaretBack() {
+        var (navigation, source) = navigation(typing: "saf")
+        navigation.openSelected()
+        navigation.move(by: 1)
+        navigation.move(by: 1)
+        navigation.move(by: -1)
         #expect(navigation.top.selection == 1)
+        #expect(!navigation.showsCaret)
+        navigation.move(by: -1)
+        #expect(navigation.top.selection == 0)
+        #expect(navigation.showsCaret)
+        navigation.move(by: -1)
+        #expect(navigation.top.selection == 0)
+        #expect(navigation.showsCaret)
+        _ = source
+    }
+
+    /// A level opens on its first row with the caret hidden, so there is no row to move up to.
+    @Test func upOnTheFirstRowOfANewLevelBringsTheCaretBack() {
+        var (navigation, source) = navigation(typing: "saf")
+        navigation.openSelected()
+        #expect(!navigation.showsCaret)
+        navigation.move(by: -1)
+        #expect(navigation.showsCaret)
+        #expect(navigation.depth == 1)
+        _ = source
+    }
+
+    @Test func rightOpensTheLevelFromTheEndOfTheTextOrWithTheCaretHidden() {
+        var (navigation, source) = navigation(typing: "saf")
+        // Inside the text, → is the caret's.
+        let inside = navigation.arrowRight(caretAtEnd: false)
+        #expect(!inside)
+        #expect(navigation.depth == 0)
+        let atEnd = navigation.arrowRight(caretAtEnd: true)
+        #expect(atEnd)
+        #expect(navigation.breadcrumbs == ["Safari"])
+        #expect(!navigation.showsCaret)
+        // With the caret hidden, where it is in the text does not matter.
+        navigation.move(by: 1)
+        let hidden = navigation.arrowRight(caretAtEnd: false)
+        #expect(hidden)
+        #expect(navigation.breadcrumbs == ["Safari", "Windows"])
+        _ = source
+    }
+
+    @Test func rightOnARowWithNoLevelDoesNothing() {
+        var (navigation, source) = navigation(typing: "dark")
+        // At the end of the text the field has the key, and nowhere to move the caret.
+        let shown = navigation.arrowRight(caretAtEnd: true)
+        #expect(!shown)
+        navigation.move(by: 1)
+        let hidden = navigation.arrowRight(caretAtEnd: false)
+        #expect(hidden, "a hidden caret does not move")
+        #expect(navigation.depth == 0)
+        #expect(!navigation.showsCaret)
+        _ = source
+    }
+
+    @Test func leftGoesBackFromTheStartOfTheTextOrWithTheCaretHidden() {
+        var (navigation, source) = navigation(typing: "saf")
+        navigation.openSelected()
+        let hidden = navigation.arrowLeft(caretAtStart: false)
+        #expect(hidden)
+        #expect(navigation.depth == 0)
+        navigation.openSelected()
+        navigation.type("q")
+        // Inside the text, ← is the caret's.
+        let inside = navigation.arrowLeft(caretAtStart: false)
+        #expect(!inside)
+        #expect(navigation.depth == 1)
+        let atStart = navigation.arrowLeft(caretAtStart: true)
+        #expect(atStart)
+        #expect(navigation.depth == 0)
+        #expect(navigation.text == "saf")
+        _ = source
+    }
+
+    @Test func leftAtTheResultsIsAlwaysTheTexts() {
+        var (navigation, source) = navigation(typing: "ca")
+        let shown = navigation.arrowLeft(caretAtStart: true)
+        #expect(!shown)
+        navigation.move(by: 1)
+        let hidden = navigation.arrowLeft(caretAtStart: false)
+        #expect(!hidden)
+        #expect(navigation.showsCaret)
+        #expect(navigation.top.selection == 1)
+        _ = source
+    }
+
+    @Test func goingBackShowsTheCaretOnlyOnTheFirstRow() {
+        var (navigation, source) = navigation(typing: "saf")
+        navigation.openSelected()
+        navigation.move(by: 1)
+        navigation.openSelected()
+        // To Show Windows, the second row, and then to Safari, the first.
+        navigation.goBack()
+        #expect(navigation.top.selection == 1)
+        #expect(!navigation.showsCaret)
+        _ = navigation.escape()
+        #expect(navigation.top.selection == 0)
+        #expect(navigation.showsCaret)
+        _ = source
+    }
+
+    @Test func typingBringsTheCaretBackOnTheFirstRow() {
+        var (navigation, source) = navigation(typing: "saf")
+        navigation.openSelected()
+        navigation.move(by: 1)
+        navigation.type("q")
+        #expect(navigation.showsCaret)
+        #expect(navigation.top.rows.map(\.title) == ["Quit", "Ask the Agent About Safari"])
+        let quit = navigation.submit()
+        #expect(quit == .quit(Self.safari))
+        // So does deleting, and any other key the text takes.
+        navigation.move(by: 1)
+        navigation.type("")
+        #expect(navigation.showsCaret)
+        #expect(navigation.top.selection == 0)
+        navigation.move(by: 1)
+        navigation.showCaret()
+        #expect(navigation.showsCaret)
+        #expect(navigation.top.selection == 1)
+        _ = source
+    }
+
+    @Test func startingOverShowsTheCaret() {
+        var (navigation, source) = navigation(typing: "saf")
+        navigation.openSelected()
+        navigation.reset()
+        #expect(navigation.showsCaret)
+        _ = source
+    }
+
+    @Test func aClickedRowHidesTheCaret() {
+        var (navigation, source) = navigation(typing: "sa")
+        navigation.select(1)
+        #expect(!navigation.showsCaret)
+        #expect(navigation.top.selection == 1)
+        _ = source
     }
 
     @Test func longTypedWordsAreQuotedAndCutAtTheEnd() {
