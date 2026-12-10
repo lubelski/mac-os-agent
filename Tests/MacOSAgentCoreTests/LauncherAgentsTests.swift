@@ -179,6 +179,22 @@ import Testing
         _ = source
     }
 
+    /// Typing is all there is to do there, so the caret shows, and ← still goes back.
+    @Test func theMessageLevelOpensWithTheCaretShowing() {
+        var (navigation, source) = bobsLevel()
+        navigation.move(by: 1)
+        #expect(!navigation.showsCaret)
+        let opened = navigation.arrowRight(caretAtEnd: true)
+        #expect(opened)
+        #expect(navigation.top.kind == .message("bob"))
+        #expect(navigation.showsCaret)
+        let back = navigation.arrowLeft(caretAtStart: true)
+        #expect(back)
+        #expect(navigation.depth == 1)
+        #expect(!navigation.showsCaret)
+        _ = source
+    }
+
     @Test func anAgentsLevelLeavesRoomForItsHeader() {
         let withHeader = LauncherLayout.panelHeight(rows: 6, hasHeader: true)
         #expect(withHeader <= LauncherLayout.panelHeight(rows: LauncherLayout.maximumVisibleRows))

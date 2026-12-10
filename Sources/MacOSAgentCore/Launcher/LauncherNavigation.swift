@@ -254,8 +254,8 @@ public struct LauncherLevel: Equatable, Sendable {
 ///   it back on reaching the first row. Typing brings it back too.
 /// - → opens the selected row's level and ← goes back one, with the caret hidden or at that end
 ///   of the text. Anywhere else in the text they move the caret.
-/// - A level opens with the caret hidden. Going back to a level shows it if the first row is
-///   selected there.
+/// - A level opens with the caret hidden, except a message's, where typing is all there is to do.
+///   Going back to a level shows it if the first row is selected there.
 /// - Return runs the selected row, or opens its level when that is all it does.
 /// - Escape closes the top level. Escape with only the results open closes the launcher.
 /// - Typing changes the top level's text. At the results it matches apps and quick actions,
@@ -403,7 +403,8 @@ public struct LauncherNavigation {
         return true
     }
 
-    /// Opens a level over the top one, with nothing typed in it and the caret hidden.
+    /// Opens a level over the top one, with nothing typed in it. The caret shows only where typing
+    /// is all there is to do.
     public mutating func open(_ kind: LauncherLevel.Kind) {
         var level: LauncherLevel
         switch kind {
@@ -434,7 +435,7 @@ public struct LauncherNavigation {
         }
         levels.append(level)
         refresh(depth)
-        showsCaret = false
+        if case .message = kind { showsCaret = true } else { showsCaret = false }
     }
 
     /// Closes the top level. The caret shows when the level under it has its first row selected.

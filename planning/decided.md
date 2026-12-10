@@ -571,7 +571,7 @@ What has been decided for mac-os-agent and built. [planned.md](planned.md) has w
       - One row is always selected, with a fill. Keyboard focus stays in the field, so typing always lands there.
       - ↓ or Tab moves down a row and hides the caret, so from a fresh search the first ↓ lands on the second row. ↑ or Shift-Tab moves up, and brings the caret back on reaching the first row. They stop at the ends, and never leave the field.
       - → opens the row's level when the caret is hidden or at the end of the text. ← goes back a level when the caret is hidden or at the start of the text. Anywhere else in the text they move the caret. At the results ← is always the text's, and brings a hidden caret back.
-      - A level opens with the caret hidden. Going back to a level shows it if that level's first row is selected. Typing, deleting, pasting, and any other key that moves through the text bring it back.
+      - A level opens with the caret hidden, except an agent's Message level, where typing is all there is to do. Going back to a level shows it if that level's first row is selected. Typing, deleting, pasting, and any other key that moves through the text bring it back.
       - The second row of the bar says what the keys do now, leaving out any that does nothing, and keeps its height.
     - Escape goes back one level, and closes the launcher at the results. Each level keeps its own text, so going back finds the results as they were.
     - A request goes to an agent's chat, which comes forward. While its task runs, the request is queued.
