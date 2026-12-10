@@ -23,7 +23,7 @@ public protocol LauncherApplications: AnyObject {
 @MainActor
 public final class SystemLauncherApplications: LauncherApplications {
     /// How long one Accessibility call may wait on an app that does not answer, in seconds.
-    static let messagingTimeout: Float = 0.5
+    nonisolated static let messagingTimeout: Float = 0.5
 
     public init() {}
 
