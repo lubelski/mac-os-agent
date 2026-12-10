@@ -32,7 +32,7 @@ enum LauncherPreview {
         case "launcher-rest":
             break
         case "launcher-results", "launcher-results-list":
-            // Focus in the field, then with ↓ in the list.
+            // As typed, then with ↓ pressed.
             model.type("cal")
             if name == "launcher-results-list" { model.move(by: 1) }
         case "launcher-app", "launcher-app-typing":
