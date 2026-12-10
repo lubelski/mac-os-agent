@@ -497,7 +497,8 @@ public struct LauncherNavigation {
         let opensNewWindow = isRunning && NewWindowBrowser(application) != nil
         var rows = [
             LauncherRow(
-                id: "open:\(id)", title: opensNewWindow ? "New Window" : "Open", detail: isRunning ? "Running" : nil,
+                id: "open:\(id)", title: opensNewWindow ? "New Window" : "Open",
+                detail: isRunning && !opensNewWindow ? "Running" : nil,
                 icon: .application(application), action: .open(application)),
         ]
         if opensNewWindow {
