@@ -137,10 +137,14 @@ final class InstantActions {
         return copy
     }
 
-    /// The real thing: the installed apps, learned use in Application Support, and Launch Services.
+    /// The real thing: the installed apps, learned use in Application Support, and Launch Services,
+    /// with Google Chrome kept on the current Space.
     static func live(summaries: ToolCallSummaries = .builtIn) -> InstantActions {
         let catalog = ApplicationCatalog()
         let workspace = SystemApplicationWorkspace(catalog: catalog)
+        let opener = CurrentSpaceOpener(system: SystemCurrentSpace()) { application in
+            _ = try await workspace.openApplication(at: application.url)
+        }
         let actions = InstantActions(
             catalog: catalog,
             store: InstantActionHistoryStore(fileURL: AgentPaths.instantActionHistoryFile),
@@ -148,7 +152,7 @@ final class InstantActions {
                 Set(NSWorkspace.shared.runningApplications.compactMap { $0.bundleURL?.standardizedFileURL.path(percentEncoded: false) }
                     .map { $0.hasSuffix("/") ? String($0.dropLast()) : $0 })
             },
-            open: { application in _ = try await workspace.openApplication(at: application.url) },
+            open: { application in try await opener.open(application) },
             quickActionLibrary: QuickActionLibrary(), watchesActions: true, summaries: summaries)
         actions.refresh()
         return actions
