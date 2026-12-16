@@ -154,6 +154,10 @@ extension InstantActionProvider {
 /// - Learned use reorders candidates. A candidate the owner took before for this exact subject
 ///   also lifts the everyday word limit, since the owner has shown what the input means to
 ///   them. It never lifts the shape rule or the function word rule.
+/// - When listing, as the launcher does, the function word and everyday word limits keep the
+///   strong matches instead of dropping them: a name that starts with the text, or has it as a
+///   whole word. The launcher lists apps to choose from, and asking an agent is a row of its own,
+///   so "you" lists YouTube first. Only the panel's instant row reads a fragment as a message.
 public enum InstantActionRule {
     public static let clearLead = 10
     public static let choiceWindow = 5
@@ -169,7 +173,9 @@ public enum InstantActionRule {
     /// kept, best first, up to `maximumMatches`. The matches are empty whenever the choices
     /// are, so nothing is listed for an input that offers nothing, and they start with the
     /// choices in the same order.
-    public static func evaluate(_ phrase: InstantPhrase, candidates: [InstantActionCandidate])
+    /// - Parameter listing: true for a list to choose from, such as the launcher's, where the
+    ///   function word and everyday word limits keep strong matches. See the rule above.
+    public static func evaluate(_ phrase: InstantPhrase, candidates: [InstantActionCandidate], listing: Bool = false)
         -> (choices: [InstantActionCandidate], matches: [InstantActionCandidate])
     {
         let length = phrase.normalizedLength
@@ -179,7 +185,11 @@ public enum InstantActionRule {
         // The first keystroke: "s", "a", or "i" typed alone.
         let firstCharacter = phrase.isSingleCharacterInput
 
-        if phrase.hasFunctionWord, !firstCharacter, !candidates.contains(where: { $0.strength == .exact }) { return ([], []) }
+        let isFragment = phrase.hasFunctionWord && !firstCharacter && !candidates.contains(where: { $0.strength == .exact })
+        if isFragment, !listing { return ([], []) }
+        func isStrong(_ candidate: InstantActionCandidate) -> Bool {
+            candidate.wasPickedForSubject || candidate.strength >= .wordExact
+        }
 
         var kept = candidates.filter { candidate in
             if candidate.wasPickedForSubject { return true }
@@ -192,8 +202,10 @@ public enum InstantActionRule {
             // A name that only starts with the word ("find" for Finder) is never enough.
             kept = kept.filter {
                 $0.strength == .exact || (hasVerb && $0.strength == .wordExact) || $0.subjectStartsOwnersName
+                    || (listing && isStrong($0))
             }
         }
+        if isFragment { kept = kept.filter(isStrong) }
         guard !kept.isEmpty else { return ([], []) }
 
         let ranked = kept.enumerated().sorted { a, b in
@@ -225,7 +237,8 @@ public struct InstantActionEngine: Sendable {
 
     /// The suggestion for the input, or nil when it should go to the agent. See `InstantActionRule`.
     public func suggestion(
-        for input: String, history: InstantActionHistory = InstantActionHistory(), now: Date = Date()
+        for input: String, history: InstantActionHistory = InstantActionHistory(), now: Date = Date(),
+        listing: Bool = false
     ) -> InstantActionSuggestion? {
         guard let phrase = InstantPhrase.parse(input, verbs: verbs) else { return nil }
         var candidates: [InstantActionCandidate] = []
@@ -239,7 +252,7 @@ public struct InstantActionEngine: Sendable {
             candidate.wasPickedForSubject = history.wasPicked(candidate.id, for: phrase.key)
             return candidate
         }
-        let (choices, matches) = InstantActionRule.evaluate(phrase, candidates: candidates)
+        let (choices, matches) = InstantActionRule.evaluate(phrase, candidates: candidates, listing: listing)
         guard !choices.isEmpty else { return nil }
         return InstantActionSuggestion(input: input, phrase: phrase, choices: choices, matches: matches)
     }
