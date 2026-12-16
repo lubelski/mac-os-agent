@@ -247,7 +247,7 @@ final class InstantActions {
     /// character. It leaves this model's own draft and suggestion alone, so the
     /// panel's field is as it was. See `LauncherNavigation`.
     func launcherMatches(for text: String) -> [InstantActionCandidate] {
-        engine.suggestion(for: text, history: history, now: clock())?.matches ?? []
+        engine.suggestion(for: text, history: history, now: clock(), listing: true)?.matches ?? []
     }
 
     /// Learns a match the owner took in the launcher for the text typed there, as Return on the

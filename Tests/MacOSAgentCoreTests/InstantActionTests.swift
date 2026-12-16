@@ -587,3 +587,35 @@ struct InstantActionMeasurements {
         print("instant-actions: messages that would open an app on this Mac: \(triggered.map { "\($0) -> \(engine.suggestion(for: $0)!.choices.map(\.title))" })")
     }
 }
+
+/// The launcher lists what a short word strongly matches, even a word the panel's instant row
+/// reads as part of a message, such as "you" or "find". Asking an agent is a row of its own there.
+@Suite struct InstantActionListingTests {
+    let engine = InstantActionEngine(providers: [ApplicationInstantActions(applications: standInApplications + [
+        app("YouTube", "com.google.Chrome.app.agimnkijcaahngcdmfeangaknmldooml", "/Users/someone/Applications/Chrome Apps.localized"),
+    ])])
+
+    func listed(_ input: String) -> [String] {
+        engine.suggestion(for: input, listing: true)?.matches.map(\.title) ?? []
+    }
+
+    func offered(_ input: String) -> [String] {
+        engine.suggestion(for: input)?.choices.map(\.title) ?? []
+    }
+
+    @Test func aFunctionWordListsTheAppItStarts() {
+        #expect(listed("you").first == "YouTube")
+        #expect(offered("you").isEmpty, "the panel still reads \"you\" as a message")
+    }
+
+    @Test func anEverydayWordListsTheAppsItStarts() {
+        #expect(Set(listed("find")) == ["Finder", "Find My"])
+        #expect(offered("find").isEmpty)
+    }
+
+    @Test func aFragmentListsOnlyStrongMatches() {
+        // No name starts with these or has them as a whole word, so nothing is listed.
+        #expect(listed("is it").isEmpty)
+        #expect(listed("what is this").isEmpty)
+    }
+}
