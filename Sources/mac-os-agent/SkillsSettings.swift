@@ -10,7 +10,6 @@ final class SkillsSettingsModel {
     var selection: Skill.ID? {
         didSet { if selection != oldValue { readContents() } }
     }
-    var filter = ""
     private(set) var contents: SkillContents?
     var errorMessage: String?
     @ObservationIgnored let library: SkillLibrary
@@ -27,13 +26,7 @@ final class SkillsSettingsModel {
         readContents()
     }
 
-    var filteredSkills: [Skill] { skills.filter { $0.matches(filter) } }
     var selectedSkill: Skill? { skills.first { $0.id == selection } }
-
-    var countText: String {
-        let on = skills.filter(\.isAvailable).count
-        return skills.count == 1 ? "1 skill, \(on) on" : "\(skills.count) skills, \(on) on"
-    }
 
     private func readContents() {
         contents = selectedSkill.map(library.contents(of:))
@@ -53,7 +46,6 @@ final class SkillsSettingsModel {
     func create(name: String, description: String) -> String? {
         do {
             let skill = try library.create(name: name, description: description)
-            filter = ""
             reload()
             selection = skill.id
             if let fileURL = skill.fileURL { NSWorkspace.shared.open(fileURL) }
@@ -73,83 +65,13 @@ final class SkillsSettingsModel {
             NSWorkspace.shared.activateFileViewerSelecting([folderURL])
             return
         }
+        revealFolder()
+    }
+
+    /// Opens the skills folder in Finder, making it first if there is none.
+    func revealFolder() {
         try? FileManager.default.createDirectory(at: library.folder, withIntermediateDirectories: true)
         NSWorkspace.shared.open(library.folder)
-    }
-}
-
-/// Skills as a list beside the selected skill's detail, so it works for dozens of skills.
-struct SkillsSettingsView: View {
-    @Bindable var model: SkillsSettingsModel
-    @State private var creating = false
-
-    var body: some View {
-        HStack(spacing: 0) {
-            VStack(spacing: 0) {
-                FilterField(prompt: "Filter Skills", text: $model.filter)
-                    .padding(10)
-                Group {
-                    if model.skills.isEmpty {
-                        ContentUnavailableView {
-                            Label("No Skills Yet", systemImage: "puzzlepiece.extension")
-                        } description: {
-                            Text("Make one with New Skill, or ask the agent to write one.")
-                        }
-                    } else if model.filteredSkills.isEmpty {
-                        ContentUnavailableView.search(text: model.filter)
-                    } else {
-                        ScrollViewReader { proxy in
-                            List(model.filteredSkills, selection: $model.selection) { skill in
-                                SkillRow(skill: skill).tag(skill.id).id(skill.id)
-                            }
-                            .listStyle(.inset)
-                            .scrollContentBackground(.hidden)
-                            .task {
-                                // Waits a moment for the rows, then brings the selected skill into view.
-                                try? await Task.sleep(for: .milliseconds(100))
-                                if let selection = model.selection { proxy.scrollTo(selection, anchor: .center) }
-                            }
-                        }
-                    }
-                }
-                .frame(maxHeight: .infinity)
-                Divider()
-                HStack(spacing: 8) {
-                    Button("New Skill…", systemImage: "plus") { creating = true }
-                        .help("New Skill")
-                    Button("Reload", systemImage: "arrow.clockwise") { model.reload() }
-                        .help("Read the skills folder again")
-                    Spacer()
-                    Text(model.countText)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                .labelStyle(.iconOnly)
-                .buttonStyle(.borderless)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 8)
-            }
-            .frame(width: 260)
-            Divider()
-            Group {
-                if let skill = model.selectedSkill {
-                    SkillDetailView(skill: skill, contents: model.contents, model: model)
-                } else {
-                    VStack(spacing: 12) {
-                        ContentUnavailableView(
-                            "No Skill Selected", systemImage: "puzzlepiece.extension",
-                            description: Text("Skills teach the agent particular tasks. It can write new ones itself."))
-                        Button("Show Skills Folder in Finder") { model.revealInFinder() }
-                    }
-                    .padding(.bottom, 40)
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-        .onAppear { model.reload() }
-        .sheet(isPresented: $creating) {
-            NewSkillView { name, description in model.create(name: name, description: description) }
-        }
     }
 }
 
@@ -173,40 +95,6 @@ struct FilterField: View {
         .padding(.horizontal, 8)
         .padding(.vertical, 5)
         .background(.quaternary.opacity(0.6), in: .capsule)
-    }
-}
-
-struct SkillRow: View {
-    let skill: Skill
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(skill.name)
-                    .foregroundStyle(skill.isEnabled ? .primary : .secondary)
-                Text(skill.problem ?? skill.description)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-            Spacer(minLength: 4)
-            if skill.isPartOfApp {
-                Image(systemName: "lock.fill")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .help("Part of the app")
-                    .accessibilityLabel("Part of the app")
-            } else if skill.problem != nil {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.orange)
-                    .accessibilityLabel("Has a problem")
-            } else if !skill.isEnabled {
-                Text("Off")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .padding(.vertical, 2)
     }
 }
 

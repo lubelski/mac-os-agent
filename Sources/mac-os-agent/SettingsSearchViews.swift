@@ -74,13 +74,14 @@ final class SettingsSearchModel {
         for agent in models.roster.agents {
             named.append(SettingsSearchEntry(.agents, agent.name, words: [agent.subtitle, "agent"], item: agent.id))
         }
-        for skill in models.skills.skills {
-            named.append(SettingsSearchEntry(.skills, skill.name, words: [skill.description, "skill"], item: skill.id))
-        }
-        for entry in models.quickActions.entries {
-            let action = entry.action
-            named.append(SettingsSearchEntry(
-                .quickActions, entry.name, words: [action?.description ?? ""] + (action?.phrases ?? []), item: entry.id))
+        // A skill or quick action's item is its row's id, `skill:<id>` or `quick-action:<id>`.
+        for row in models.skillsAndQuickActions.rows {
+            let words: [String]
+            switch row {
+            case .skill(let skill): words = [skill.description, "skill"]
+            case .quickAction(let entry): words = [entry.action?.description ?? "", "quick action"] + (entry.action?.phrases ?? [])
+            }
+            named.append(SettingsSearchEntry(.skillsAndQuickActions, row.name, words: words, item: row.id))
         }
         for group in models.tools.groups {
             let groupTitle = models.tools.title(of: group)
@@ -116,15 +117,9 @@ final class SettingsSearchModel {
             if entry.anchor == AgentPane.keyboardID { models.agents.previewScrollTarget = AgentPane.keyboardID }
         case .tools:
             if let item = entry.item { models.tools.showInStack(item) }
-        case .skills:
-            if let item = entry.item {
-                models.skills.filter = ""
-                models.skills.selection = item
-            }
-        case .quickActions:
-            if let item = entry.item {
-                models.quickActions.filter = ""
-                models.quickActions.selection = item
+        case .skillsAndQuickActions:
+            if let item = entry.item, let row = models.skillsAndQuickActions.rows.first(where: { $0.id == item }) {
+                models.skillsAndQuickActions.choose(row.kind, id: row.itemID)
             }
         case .mcpServers:
             if let item = entry.item { models.mcpServers.selection = item }

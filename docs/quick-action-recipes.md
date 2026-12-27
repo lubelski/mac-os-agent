@@ -1,6 +1,6 @@
 # Quick action recipes
 
-A quick action is a JSON file in `quick-actions/` in the data folder, one per action, named by its id. The format is described at the top of `Sources/MacOSAgentCore/QuickActions/QuickAction.swift`. Settings > Quick Actions lists the files and says what is wrong with one that does not read.
+A quick action is a JSON file in `quick-actions/` in the data folder, one per action, named by its id. The format is described at the top of `Sources/MacOSAgentCore/QuickActions/QuickAction.swift`. Settings > Skills and Quick Actions lists the files with your skills and says what is wrong with one that does not read.
 
 Each recipe here is a whole file to copy, with placeholders to replace. `QuickActionRecipeTests` reads the recipes from this page and checks that each one parses and fits its tools, so keep each file in a `json` block of its own.
 

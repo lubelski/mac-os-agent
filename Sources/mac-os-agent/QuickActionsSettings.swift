@@ -10,7 +10,6 @@ import SwiftUI
 final class QuickActionsSettingsModel {
     private(set) var entries: [QuickActionEntry] = []
     var selection: QuickActionEntry.ID?
-    var filter = ""
     var errorMessage: String?
     @ObservationIgnored let library: QuickActionLibrary
     /// The tools a step may call, for showing a step that does not fit its tool.
@@ -45,19 +44,7 @@ final class QuickActionsSettingsModel {
         if selection == nil { selection = entries.first?.id }
     }
 
-    var filteredEntries: [QuickActionEntry] {
-        entries.filter { entry in
-            guard let action = entry.action else { return filter.isEmpty || entry.id.localizedCaseInsensitiveContains(filter) }
-            return action.matches(filter)
-        }
-    }
-
     var selectedEntry: QuickActionEntry? { entries.first { $0.id == selection } }
-
-    var countText: String {
-        let on = entries.filter(\.isAvailable).count
-        return entries.count == 1 ? "1 quick action, \(on) on" : "\(entries.count) quick actions, \(on) on"
-    }
 
     /// What is wrong with an action that reads: a step that names no tool, or whose arguments
     /// do not fit it.
@@ -94,121 +81,13 @@ final class QuickActionsSettingsModel {
             NSWorkspace.shared.activateFileViewerSelecting([entry.fileURL])
             return
         }
+        revealFolder()
+    }
+
+    /// Opens the quick actions folder in Finder, making it first if there is none.
+    func revealFolder() {
         try? FileManager.default.createDirectory(at: library.folder, withIntermediateDirectories: true)
         NSWorkspace.shared.open(library.folder)
-    }
-}
-
-/// Quick actions as a list beside the selected action's detail, as Skills is.
-struct QuickActionsSettingsView: View {
-    @Bindable var model: QuickActionsSettingsModel
-
-    var body: some View {
-        VStack(spacing: 0) {
-            // The section's one-line description, as Behaviors and Experiments have, with the
-            // plain explanation under it.
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Just do it.")
-                Text("A quick action is a fixed tool call, or a few, that runs at once when you type its name and press Return.")
-                    .font(.callout)
-            }
-            .foregroundStyle(.secondary)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 20)
-            .padding(.vertical, 12)
-            Divider()
-            list
-        }
-        .onAppear { model.reload() }
-    }
-
-    private var list: some View {
-        HStack(spacing: 0) {
-            VStack(spacing: 0) {
-                FilterField(prompt: "Filter Quick Actions", text: $model.filter)
-                    .padding(10)
-                Group {
-                    if model.entries.isEmpty {
-                        ContentUnavailableView {
-                            Label("No Quick Actions Yet", systemImage: "bolt")
-                        } description: {
-                            Text("Ask the agent to make something it did instant, and it saves it here.")
-                        }
-                    } else if model.filteredEntries.isEmpty {
-                        ContentUnavailableView.search(text: model.filter)
-                    } else {
-                        List(model.filteredEntries, selection: $model.selection) { entry in
-                            QuickActionRow(entry: entry).tag(entry.id)
-                        }
-                        .listStyle(.inset)
-                        .scrollContentBackground(.hidden)
-                    }
-                }
-                .frame(maxHeight: .infinity)
-                Divider()
-                HStack(spacing: 8) {
-                    Button("Show Quick Actions Folder in Finder", systemImage: "folder") {
-                        try? FileManager.default.createDirectory(at: model.library.folder, withIntermediateDirectories: true)
-                        NSWorkspace.shared.open(model.library.folder)
-                    }
-                    .help("Show the quick actions folder in Finder")
-                    Button("Reload", systemImage: "arrow.clockwise") { model.reload() }
-                        .help("Read the quick actions folder again")
-                    Spacer()
-                    Text(model.countText)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                .labelStyle(.iconOnly)
-                .buttonStyle(.borderless)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 8)
-            }
-            .frame(width: 260)
-            Divider()
-            Group {
-                if let entry = model.selectedEntry {
-                    QuickActionDetailView(entry: entry, model: model)
-                } else {
-                    VStack(spacing: 12) {
-                        ContentUnavailableView("No Quick Action Selected", systemImage: "bolt")
-                        Button("Show Quick Actions Folder in Finder") { model.revealInFinder() }
-                    }
-                    .padding(.bottom, 40)
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-    }
-}
-
-struct QuickActionRow: View {
-    let entry: QuickActionEntry
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-            VStack(alignment: .leading, spacing: 2) {
-                // One weight whether the row is selected or not.
-                Text(entry.name)
-                    .fontWeight(.regular)
-                    .foregroundStyle(entry.action?.isEnabled == false ? .secondary : .primary)
-                Text(entry.problem ?? entry.action?.description ?? "")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-            Spacer(minLength: 4)
-            if entry.problem != nil {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.orange)
-                    .accessibilityLabel("Has a problem")
-            } else if entry.action?.isEnabled == false {
-                Text("Off")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .padding(.vertical, 2)
     }
 }
 

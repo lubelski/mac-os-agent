@@ -174,14 +174,16 @@ private final class QuickActionSavingProvider: ModelProvider, @unchecked Sendabl
         #expect(recorder.opened == ["Safari"])
     }
 
-    @Test func actionsIsASectionOfItsOwnAndDebuggingStaysLast() {
+    @Test func quickActionsShareASectionWithSkillsAndDebuggingStaysLast() {
         let sections = SettingsSection.allCases
         #expect(sections.last == .debugging)
-        #expect(sections.firstIndex(of: .quickActions) == sections.firstIndex(of: .skills)! + 1)
-        #expect(SettingsSection.quickActions.title == "Quick Actions")
-        // The stored preference and the `--preview-settings` name are from before the rename.
-        #expect(SettingsSection.quickActions.rawValue == "actions")
-        #expect(SettingsSection(rawValue: "actions") == .quickActions)
+        #expect(sections.firstIndex(of: .experiments) == sections.count - 2)
+        #expect(SettingsSection.skillsAndQuickActions.title == "Skills and Quick Actions")
+        // The stored preference and the `--preview-settings` names from before still open it.
+        #expect(SettingsSection.named("actions") == .skillsAndQuickActions)
+        #expect(SettingsSection.named("skills") == .skillsAndQuickActions)
+        #expect(SettingsNavigation.section(remembered: "actions") == .skillsAndQuickActions)
+        #expect(SettingsNavigation.section(remembered: "skills") == .skillsAndQuickActions)
     }
 
     @Test func anActionTheAgentSavesIsAnnouncedAndOfferedAtOnce() async throws {
@@ -223,11 +225,15 @@ struct QuickActionRenders {
         try library.save(off)
         try Data("{ \"format\": 1, \"name\": \"Half Written\"".utf8).write(to: folder.appending(path: "half-written.json"))
         let registry = ToolRegistry(builtIn: BuiltInTools.make())
-        let model = QuickActionsSettingsModel(library: library, tools: registry.definitions, summaries: registry.summaries, watches: false)
+        let quickActions = QuickActionsSettingsModel(library: library, tools: registry.definitions, summaries: registry.summaries, watches: false)
+        let skillsFolder = folder.appending(path: "skills", directoryHint: .isDirectory)
+        let skills = SkillsSettingsModel(library: SkillLibrary(folder: skillsFolder, settingsFile: skillsFolder.appending(path: "skill-settings.json")))
+        let model = SkillsAndQuickActionsModel(skills: skills, quickActions: quickActions)
+        model.filter = .quickActions
         for (selection, name) in [("start-screensaver", "actions-settings"), ("spotify-focus", "actions-settings-two-steps"), ("half-written", "actions-settings-problem")] {
-            model.selection = selection
+            model.choose(.quickAction, id: selection)
             for dark in [false, true] {
-                try write(QuickActionsSettingsView(model: model).background(Color(nsColor: .windowBackgroundColor)),
+                try write(SkillsAndQuickActionsView(model: model).background(Color(nsColor: .windowBackgroundColor)),
                           size: NSSize(width: 700, height: 560), dark: dark,
                           to: out.appending(path: "\(name)-\(dark ? "dark" : "light").png"))
             }

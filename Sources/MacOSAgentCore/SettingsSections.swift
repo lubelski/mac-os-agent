@@ -12,10 +12,9 @@ public enum SettingsSection: String, CaseIterable, Identifiable, Sendable {
     case coreTools = "core-tools"
     case appearance
     case agents
-    case skills
-    // The raw value stays "actions": it is the section kept in the preferences, and the
-    // name `--preview-settings` takes, from before quick actions were renamed.
-    case quickActions = "actions"
+    /// Skills and quick actions in one list. The names of the two sections it replaced,
+    /// `skills` and `actions`, still open it (`named(_:)`).
+    case skillsAndQuickActions = "skills-and-quick-actions"
     case tools
     case mcpServers = "mcp-servers"
     case history
@@ -34,8 +33,8 @@ public enum SettingsSection: String, CaseIterable, Identifiable, Sendable {
         case .coreTools: "Core Tools"
         case .appearance: "Appearance"
         case .agents: "Agents"
-        case .skills: "Skills"
-        case .quickActions: "Quick Actions"
+        // The one place the name is written.
+        case .skillsAndQuickActions: "Skills and Quick Actions"
         case .tools: "Tools"
         case .mcpServers: "MCP Servers"
         case .history: "History"
@@ -53,14 +52,39 @@ public enum SettingsSection: String, CaseIterable, Identifiable, Sendable {
         case .coreTools: "globe"
         case .appearance: "paintpalette"
         case .agents: "person.2"
-        case .skills: "puzzlepiece.extension"
-        case .quickActions: "bolt"
+        case .skillsAndQuickActions: "puzzlepiece.extension"
         case .tools: "wrench.and.screwdriver"
         case .mcpServers: "server.rack"
         case .history: "clock.arrow.circlepath"
         case .behaviors: "keyboard"
         case .experiments: "flask"
         case .debugging: "ladybug"
+        }
+    }
+}
+
+extension SettingsSection {
+    /// The sections that were merged into another, by the name they were kept under in the
+    /// preferences and given to `--preview-settings`, so an old name still opens its place.
+    public static let formerNames: [String: SettingsSection] = [
+        "skills": .skillsAndQuickActions,
+        "actions": .skillsAndQuickActions,
+    ]
+
+    /// The section a name opens: its own raw value or a former name.
+    public static func named(_ name: String) -> SettingsSection? {
+        SettingsSection(rawValue: name) ?? formerNames[name]
+    }
+}
+
+extension SkillsAndQuickActionsFilter {
+    /// The filter a former section's name stands for: Skills for `skills`, Quick Actions for
+    /// `actions`, and nil for any other name.
+    public init?(formerSectionName name: String) {
+        switch name {
+        case "skills": self = .skills
+        case "actions": self = .quickActions
+        default: return nil
         }
     }
 }
