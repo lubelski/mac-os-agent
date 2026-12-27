@@ -152,9 +152,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         chatsOpenInObserver = NotificationCenter.default.addObserver(
             forName: UserDefaults.didChangeNotification, object: UserDefaults.standard, queue: .main
         ) { [weak chats] _ in
-            MainActor.assumeIsolated { chats?.mode = ChatsOpenIn.current() }
+            MainActor.assumeIsolated {
+                chats?.mode = ChatsOpenIn.current()
+                // The Chat in a menu bar popover switch, which also takes effect at once.
+                chats?.surfaceSwitchMayHaveChanged()
+            }
         }
         self.chats = chats
+        // The chat surface of the Chat in a menu bar popover experiment, which hangs from the
+        // menu bar icon. It is used only while the switch is on.
+        let surface = ChatSurfaceController(memory: ChatSurfaceMemory(defaults: .standard))
+        surface.anchor = { [weak self] in self?.statusItem?.button }
+        surface.session = { [weak chats] id in chats?.panel(for: id)?.session }
+        surface.defaultAgentID = { roster.defaultAgent?.id }
+        surface.model.agents = { [weak chats] in chats?.launcherAgents() ?? [] }
+        surface.model.openSettings = { [weak self] in self?.settings.show() }
+        chats.surface = surface
         // Settings for an agent, from the launcher, About, and the menu.
         chats.openSettingsAt = { [weak self] id in self?.showAgentsSettings(agentID: id) }
         for runtime in runtimes { chats.add(runtime) }
@@ -320,6 +333,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// A click on the menu bar icon: the default agent's chat. With no agents there is no chat,
     /// so it shows the launcher.
     private func statusItemToggle() {
+        // With Chat in a menu bar popover on, the surface: the popover, or its window.
+        if let shown = chats.surfaceMenuBarClick() {
+            if !shown { launcherPanel().toggle() }
+            return
+        }
         // With the drawer, the icon shows or hides whichever agent's chat the window has.
         if chats.mode == .drawer, let id = chats.shownID, let shown = chats.panel(for: id) {
             shown.toggle()
