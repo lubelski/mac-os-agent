@@ -15,6 +15,7 @@ enum ChatSurfacePreview {
         "popover-chat", "popover-working", "popover-go-ahead", "popover-tool-open", "popover-fresh",
         "popover-episodes", "popover-empty", "popover-resized",
         "popover-agents", "popover-commands", "popover-markdown", "popover-window",
+        "popover-app-match", "popover-app-off", "popover-app-sentence", "popover-app-dismissed",
     ]
 
     private static let mac = NamedAgentsPreview.mac
@@ -136,6 +137,18 @@ enum ChatSurfacePreview {
             thread.reply(PanelPreview.markdownReply)
             session = AgentSession(previewEntries: thread.entries, chatTitle: chatTitle(jane))
             model.previewStartsAtTop = false
+        case "popover-app-match", "popover-app-off", "popover-app-sentence", "popover-app-dismissed":
+            // The "Open apps from the chat's field" experiment: "saf" completes to Safari, with
+            // the switch on. Off, the same draft is only text. A sentence that starts with an
+            // app's name never matches, and Escape puts the completion away.
+            agent = mac
+            agents = [agents[0]]
+            session = AgentSession(previewEntries: shortChat().entries, chatTitle: chatTitle(mac))
+            session.instantActions = InstantActions(
+                applications: InstantActionPreview.applications.filter { $0.name != "Safari Technology Preview" })
+            model.previewOpensApps = name != "popover-app-off"
+            session.draft = name == "popover-app-sentence" ? "safari keeps asking for my password" : "saf"
+            if name == "popover-app-dismissed" { model.dismissedCompletionDraft = "saf" }
         case "popover-window":
             agent = bob
             var thread = longerChat()

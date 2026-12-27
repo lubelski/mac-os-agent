@@ -53,6 +53,10 @@ public enum Experiment: String, CaseIterable, Hashable, Sendable, Identifiable {
     // `ExperimentLauncherWithStackedPanels` and `ExperimentNamedAgents`, graduated on
     // 2026-12-08, are left in the owner's preferences and never read.
     case chatInMenuBarPopover
+    /// The chat surface's field completes an app's name as it is typed, and Return opens the
+    /// app without asking the agent. Only on the chat surface, so only with
+    /// `chatInMenuBarPopover` on too. See `ChatFieldAppCompletion`.
+    case openAppsFromChatField
 
     public var id: String { rawValue }
 
@@ -60,6 +64,7 @@ public enum Experiment: String, CaseIterable, Hashable, Sendable, Identifiable {
     public var title: String {
         switch self {
         case .chatInMenuBarPopover: "Chat in a menu bar popover"
+        case .openAppsFromChatField: "Open apps from the chat's field"
         }
     }
 
@@ -69,6 +74,7 @@ public enum Experiment: String, CaseIterable, Hashable, Sendable, Identifiable {
     public var whenAChangeTakesEffect: String {
         switch self {
         case .chatInMenuBarPopover: "Now."
+        case .openAppsFromChatField: "Now."
         }
     }
 
@@ -78,6 +84,7 @@ public enum Experiment: String, CaseIterable, Hashable, Sendable, Identifiable {
     public var key: String {
         switch self {
         case .chatInMenuBarPopover: "ExperimentChatInMenuBarPopover"
+        case .openAppsFromChatField: "ExperimentOpenAppsFromChatField"
         }
     }
 

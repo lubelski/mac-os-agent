@@ -38,6 +38,9 @@ struct InputFooterContent: Equatable {
         /// The slash command list. `completes` is true when Return completes a partly typed
         /// name rather than running the command.
         case commands(count: Int, completes: Bool)
+        /// The chat surface's field completes an app's name, and Return opens it. See
+        /// `ChatFieldAppCompletion`.
+        case appCompletion(name: String)
     }
 
     /// The model's name is in the title bar, so the line leaves it out.
@@ -71,6 +74,11 @@ struct InputFooterContent: Equatable {
                 FooterHint(keys: Mark.up + Mark.down, words: "choose", spokenKeys: "Up and Down Arrow"),
                 FooterHint(keys: "esc", words: "close", spokenKeys: "Escape"),
             ], trailing: ask)
+        case .appCompletion(let name):
+            return InputFooterContent(leading: [
+                FooterHint(keys: Mark.returnKey, words: "open \(name)", spokenKeys: "Return"),
+                FooterHint(keys: "esc", words: "dismiss", spokenKeys: "Escape"),
+            ], trailing: nil)
         case .commands(let count, let completes):
             var hints = [FooterHint(keys: Mark.returnKey, words: completes ? "complete" : "run", spokenKeys: "Return")]
             if count > 1 { hints.append(FooterHint(keys: Mark.up + Mark.down, words: "choose", spokenKeys: "Up and Down Arrow")) }

@@ -33,6 +33,10 @@ struct InputField: NSViewRepresentable {
     /// Tab while the field has text, before `onChoose`. Returns true when it used the key, to
     /// complete the command chosen in the list of slash commands.
     var onComplete: () -> Bool = { false }
+    /// Right Arrow with the insertion point at the end of the text and nothing selected.
+    /// Returns true when it used the key, to take the gray completion as typed text. Otherwise
+    /// the key does what it always does.
+    var onAcceptCompletion: () -> Bool = { false }
     /// Command and a digit from 1 to 9. Returns true when it used the key, to run that row of
     /// the match card without moving to it. Otherwise the key goes on as a key equivalent.
     var onCommandNumber: (Int) -> Bool = { _ in false }
@@ -228,6 +232,12 @@ struct InputField: NSViewRepresentable {
             case .standard:
                 if !textView.string.isEmpty, !textView.hasMarkedText(), selector == #selector(NSResponder.insertTab(_:)),
                    parent.onComplete()
+                {
+                    return true
+                }
+                if selector == #selector(NSResponder.moveRight(_:)), !textView.hasMarkedText(),
+                   textView.selectedRange() == NSRange(location: (textView.string as NSString).length, length: 0),
+                   parent.onAcceptCompletion()
                 {
                     return true
                 }

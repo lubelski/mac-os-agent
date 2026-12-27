@@ -50,6 +50,8 @@ private struct ChatSurfaceContent: View {
     @State private var now = Date()
     /// Read here so the key hints redraw when the switch changes in Settings.
     @AppStorage(HarnessBehavior.recallEarlierMessages.key) private var recallSwitch = HarnessBehavior.recallEarlierMessages.defaultValue
+    /// Read here so the field stops or starts matching apps when the switch changes.
+    @AppStorage(Experiment.openAppsFromChatField.key) private var opensApps = Experiment.openAppsFromChatField.defaultValue
 
     var body: some View {
         VStack(spacing: 0) {
@@ -83,7 +85,23 @@ private struct ChatSurfaceContent: View {
         .onChange(of: session.isRunning) { _, running in
             if !running { focusRequest += 1 }
         }
+        .onChange(of: session.draft) { _, draft in model.draftChanged(draft) }
+        .onChange(of: appMatch?.application.path) { _, _ in
+            // VoiceOver hears what Return will do whenever that changes.
+            NSAccessibility.post(
+                element: NSApp as Any, notification: .announcementRequested,
+                userInfo: [
+                    .announcement: ChatSurfaceModel.announcement(for: appMatch, agentName: session.chatTitle?.name ?? AppName.display()),
+                    .priority: NSAccessibilityPriorityLevel.high.rawValue,
+                ])
+        }
     }
+
+    /// The app Return opens for the draft now, if any.
+    private var appMatch: ChatFieldAppMatch? { model.appMatch(for: session, isOn: opensAppsNow) }
+
+    /// Whether the field matches apps: the switch, or a preview's stand-in for it.
+    private var opensAppsNow: Bool { model.previewOpensApps ?? opensApps }
 
     // MARK: The field
 
@@ -91,10 +109,7 @@ private struct ChatSurfaceContent: View {
     /// in it.
     private var fieldBox: some View {
         HStack(alignment: .top, spacing: 8) {
-            // The app's mark, as the chat window's field has it, in the system's accent color
-            // where the chat window takes its theme's.
-            LogoTriangle()
-                .fill(Color.accentColor)
+            fieldMark
                 .frame(width: 12, height: 12)
                 .frame(height: ChatSurfaceField.metrics.rowHeight)
                 .accessibilityHidden(true)
@@ -103,6 +118,25 @@ private struct ChatSurfaceContent: View {
         .padding(.horizontal, 10)
         .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color(nsColor: .separatorColor), lineWidth: 1))
+    }
+
+    /// The app's mark, as the chat window's field has it, in the system's accent color where
+    /// the chat window takes its theme's. While the draft completes to an app, that app's icon
+    /// takes its place, in the same 12 point room, so nothing moves. It is drawn at 16 points
+    /// over that room, since an app icon's art stops short of its edges, so it looks the
+    /// triangle's size.
+    private var fieldMark: some View {
+        Color.clear.overlay {
+            if let match = appMatch {
+                Image(nsImage: ChatSurfaceModel.fieldIcon(for: match.application))
+                    .resizable()
+                    .interpolation(.high)
+                    .frame(width: 16, height: 16)
+            } else {
+                LogoTriangle()
+                    .fill(Color.accentColor)
+            }
+        }
     }
 
     private var field: some View {
@@ -114,16 +148,21 @@ private struct ChatSurfaceContent: View {
             text: $session.draft,
             placeholder: placeholder,
             focusRequest: focusRequest,
-            onSubmit: session.submit,
-            onCancel: model.escape,
+            onSubmit: {
+                if let match = appMatch { model.open(match, in: session) } else { session.submit() }
+            },
+            onCancel: {
+                if !model.dismissCompletion(for: session, isOn: opensAppsNow) { model.escape() }
+            },
             onSubmitToAgent: session.submitToAgent,
             onChoose: session.chooseInFooter(by:),
-            onComplete: session.completeHint,
+            onComplete: { model.acceptCompletion(for: session, isOn: opensAppsNow) || session.completeHint() },
+            onAcceptCompletion: { model.acceptCompletion(for: session, isOn: opensAppsNow) },
             onRecall: session.recallMessage(by:),
             onInterrupt: session.interrupt,
             onDoubleDelete: session.startNewEpisodeFromKeys,
             onComposingChange: session.composingChanged,
-            inlineCompletion: session.inlineCompletion,
+            inlineCompletion: appMatch.map { InlineCompletion(rest: $0.rest) } ?? session.inlineCompletion,
             metrics: ChatSurfaceField.metrics,
             onAttachImages: { sources in
                 session.attach(sources)
@@ -149,8 +188,9 @@ private struct ChatSurfaceContent: View {
     /// field never moves when it changes.
     private var hints: some View {
         _ = recallSwitch
+        let state = appMatch.map { InputFooterContent.State.appCompletion(name: $0.application.name) } ?? session.footerState
         let content = InputFooterContent.make(
-            session.footerState, recallsMessages: HarnessBehavior.recallEarlierMessages.isOn(session.preferences))
+            state, recallsMessages: HarnessBehavior.recallEarlierMessages.isOn(session.preferences))
         return HStack(spacing: 12) {
             ForEach(Array(content.leading.enumerated()), id: \.offset) { _, hint in
                 Text(verbatim: hint.text).lineLimit(1).fixedSize()
