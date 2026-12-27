@@ -18,7 +18,7 @@ The surface shows one agent's chat at a time. Its header names the agent, and wi
 
 Everything that showed an agent's chat window before shows the surface on that agent: the menu bar icon (the default agent the first time, then whichever agent it last showed), each agent's own shortcut, an agent's row in the menu bar menu, and a request sent from the launcher. An agent's shortcut pressed while the surface is open on that agent closes it.
 
-What does not change: the launcher and its shortcut, the right-click menu, Settings, the incognito window, and an agent's About window. A task belongs to its session, so closing the popover does not stop it, and the menu bar icon still shows a task running, a go-ahead waiting, and unread replies.
+What does not change: the launcher and its shortcut, the right-click menu, Settings, and an agent's About window. The incognito window took the surface's views later the same day (see "The incognito window" below). A task belongs to its session, so closing the popover does not stop it, and the menu bar icon still shows a task running, a go-ahead waiting, and unread replies.
 
 ## What is in it
 
@@ -35,7 +35,7 @@ From the top: a header, a dividing line, the thread, the go-ahead card when one 
 
 ## The styling
 
-The surface takes nothing from the theme system: no palette, no theme file, no "Use glass" switch, and no message layout setting. Settings, Appearance does not reach it.
+The surface takes nothing from the theme system: no palette, no theme file, no "Use glass" switch, and no message layout setting. Settings, Appearance does not reach it, and is now about the launcher alone.
 
 - **Fonts** are the system's text styles at their own sizes: body for messages, a smaller style for tool calls and labels, the system monospaced face for commands and code.
 - **Colors** are the system's semantic ones: the label colors by rank, the separator color, the accent color for your messages' tint and the default button, the system red for an error. They follow light and dark and the accessibility settings by themselves.
@@ -53,7 +53,7 @@ Built as above, with these choices where the shape was silent or came out otherw
 - **The go-ahead card** also has Always Deny and Always Allow where the old chat window's card offered them. A command longer than three lines says how many more there are, with Show All, which opens the long script's window of its own.
 - **The agents menu:** beside the chevron, the count of unread replies in the other agents' chats, so a reply elsewhere shows without opening the menu.
 - **Shown or not** is kept by the surface from its own calls and the popover's and the window's, never asked of the popover, and each showing gets a new popover. Asking the popover left a press of an agent's shortcut doing nothing after it closed the popover, and the popover unable to open again after it was dragged out and docked (owner's first use, 2026-12-27). Only the menu bar icon's own click counts a popover its press just closed as still open. The rule is `ChatSurfacePresence` in the core library.
-- **Keep on Top,** in the header's ⋯ menu with a check, only in the broken-out window: on, the window floats above other apps' windows and stays up when the app is not active (owner, 2026-12-27: yes to bringing it back). It gives way while another of the app's windows, such as Settings or an About window, has the focus, as the old panel's did, and floats again when the focus goes back to it or to another app. In the popover the item is left out, not greyed: a popover closes on a click outside it, so it has nothing to keep on top. The choice is kept across launches, under a key of its own, apart from the themed panel's setting that the incognito window still follows. The rule is `ChatSurfaceWindowLevel` in the core library. Like the old panel's item, it has no key equivalent.
+- **Keep on Top,** in the header's ⋯ menu with a check, only in the broken-out window: on, the window floats above other apps' windows and stays up when the app is not active (owner, 2026-12-27: yes to bringing it back). It gives way while another of the app's windows, such as Settings or an About window, has the focus, as the old panel's did, and floats again when the focus goes back to it or to another app. In the popover the item is left out, not greyed: a popover closes on a click outside it, so it has nothing to keep on top. The choice is kept across launches, under a key of its own. The themed panel's setting, `SummonPanelKeepsOnTop`, went with that panel and is left in the preferences unread. The incognito window has no Keep on Top. The rule is `ChatSurfaceWindowLevel` in the core library. Like the old panel's item, it has no key equivalent.
 - **The text field's icon** is the app's triangle mark, as in the old chat window's field, in the system's accent color. It was the system's sparkle until the owner's first use.
 
 ## Resizing
@@ -72,13 +72,25 @@ Added after the owner's use (2026-12-27: "let's do another experiment we we try 
 
 - **What counts.** One line, no image attached, at least two characters, and the whole draft, ignoring case and accents, is the start of an app's name or of the name from one of its words on: "saf" for Safari, "chr" for Google Chrome. A launch verb does not count, so "open safari" goes to the agent like "open safari and find my tabs". The instant actions' guards hold: a short everyday word such as "find" or a sentence fragment offers nothing. The app has to be the matcher's clear first choice, with no close second, so on a Mac with Safari Technology Preview "saf" offers neither until the owner has opened Safari from it once and the learned use puts it ahead. Apps only, never a quick action. The rule is `ChatFieldAppCompletion` in the core library.
 - **How it shows.** The rest of the name after the insertion point in the tertiary label color, the app's icon in place of the field's triangle, in the same room, and the key hints line saying "↵ open Safari" and "esc dismiss". Nothing changes size or moves. VoiceOver hears "Return opens Safari", and "Return sends to Mac" when the match goes.
-- **Keys.** Return opens the app, empties the field, and closes the popover; the broken-out window stays. Escape puts the completion away for the draft and what is typed after it, so Return sends the text, and a second Escape closes the popover. Typing past the name drops the match. Right Arrow or Tab at the end takes the rest of the name as typed text, and the app stays matched. Command-Return always sends.
-- **The thread.** No line shows. The opening is kept in the shown agent's thread, as the launcher keeps an opening in the default agent's, so it joins that agent's next request. One that lands while a task runs is not kept, as with the launcher.
+- **Keys.** Return opens the app, empties the field, and closes the popover; the broken-out window and the incognito window stay. Escape puts the completion away for the draft and what is typed after it, so Return sends the text, and a second Escape closes the popover. Typing past the name drops the match. Right Arrow or Tab at the end takes the rest of the name as typed text, and the app stays matched. Command-Return always sends.
+- **The thread.** No line shows. The opening is kept in the shown agent's thread, as the launcher keeps an opening in the default agent's, so it joins that agent's next request. One that lands while a task runs is not kept, as with the launcher. The incognito window keeps nothing.
+- **Where.** Agents' chats and the incognito window, which has this and nothing more of the instant actions since it left the themed panel.
 - **Cost.** Matching reads the instant actions' list of apps in memory, never the disk, on each change to the draft. An app's icon is read once, the first time it matches, and kept.
+
+## The incognito window
+
+Added after the owner's use (2026-12-27: "incognito should move to the modern look as well").
+
+- It is an ordinary titled window, "Incognito" in its title bar, drawn by the surface's own views: the thread, the go-ahead card, and the text field with its key hints, in the system's styling. It is a window only, never the popover.
+- Its header, where an agent's chat has the agent's name and subtitle, has the model's name and "Not saved", so it is plain at a glance that this is not an agent's chat. Its menu has Clear Conversation, Close and Discard, and Settings…. The empty thread says "This window opens apps and answers questions, and keeps nothing.", and the field says "Open an app or ask a question".
+- What it is did not change: a conversation held in memory only, on the default agent's model and instructions, with its own loop, store, and three tools, opened by the menu item or `/incognito`. Closing or clearing it with a task running asks first, in a card above the field, and Escape answers no and never closes it.
+- It opens centered at the popover's first size and keeps no size or place. It has no Keep on Top.
+- Its field gets the surface's app completion, under the same switch, and nothing else. The match cards and quick actions it had in the themed panel went with that panel.
+- It is `IncognitoView`, a small sibling of the surface's content that shares its thread and its composer, `ChatSurfaceComposer`, rather than flags through the surface's view. `scripts/render-previews.sh panel:incognito-empty panel:incognito panel:incognito-closing panel:incognito-app-match` draws it.
 
 ## Open, for use to settle
 
 - Whether one surface is enough, or a long chat in a window should leave the popover free for a quick word with another agent. With the floating chat windows gone, the surface is the only way to see two agents' chats, one after the other.
 - Whether a click outside should close the popover while a go-ahead is waiting or a draft is typed. It does for now, since the draft and the card are kept and are there on the next click.
 - Whether opening a tool call in place is enough, or the full inspector's facts are missed.
-- Whether the incognito window and the launcher should take the same styling. Neither does yet.
+- Whether the launcher should take the same styling. It keeps the theme system, and Settings, Appearance is about it alone. The incognito window took the surface's views (2026-12-27).

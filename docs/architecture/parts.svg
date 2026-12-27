@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 820" width="1120" height="820" font-family="-apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif" role="img" aria-labelledby="title desc">
   <title id="title">The parts of mac-os-agent and how they connect</title>
-  <desc id="desc">The app shell holds the sign-in and builds each agent&#8217;s parts, a list of one today, and three windows: the panel, over the first agent, the incognito window, and Settings. On trial behind an experiment, the panel part also has the launcher, which hands requests to the panel's session. Each conversation window has a session. The session sends Return to the instant path or to the agent loop. The loop uses the prompt, the model provider, and the tools. Tools, the prompt, and Settings read and change what the agent keeps on disk.</desc>
+  <desc id="desc">The app shell holds the sign-in and builds each agent&#8217;s parts, and its windows: the chat surface, over one agent at a time, the incognito window, and Settings. Each conversation has a session. The session sends an app completed in the field to the instant path, and a message to the agent loop. The loop uses the prompt, the model provider, and the tools. Tools, the prompt, and Settings read and change what the agent keeps on disk.</desc>
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
       <path d="M0 0 L10 5 L0 10 z" fill="#57606a"/>
@@ -33,13 +33,13 @@
 
   <!-- Row 2: windows -->
   <rect class="app box" x="40" y="120" width="330" height="84" rx="8"/>
-  <text class="t" x="56" y="146">Panel</text>
-  <text class="s" x="56" y="168">The text field and the conversation, on the</text>
-  <text class="s" x="56" y="185">first agent&#8217;s kept thread. On trial: a popover chat.</text>
+  <text class="t" x="56" y="146">Chat surface</text>
+  <text class="s" x="56" y="168">A popover or window with one agent&#8217;s</text>
+  <text class="s" x="56" y="185">kept thread and the text field.</text>
 
   <rect class="app box" x="395" y="120" width="330" height="84" rx="8"/>
   <text class="t" x="411" y="146">Incognito window</text>
-  <text class="s" x="411" y="168">The same panel over a conversation held</text>
+  <text class="s" x="411" y="168">The same views over a conversation held</text>
   <text class="s" x="411" y="185">in memory, with only the three app tools.</text>
 
   <rect class="app box" x="750" y="120" width="330" height="84" rx="8"/>
@@ -54,12 +54,12 @@
   <rect class="app box" x="40" y="240" width="685" height="84" rx="8"/>
   <text class="t" x="56" y="266">Session, one per conversation window</text>
   <text class="s" x="56" y="288">Decides what Return does. Owns the running task, the go-ahead card, and the queue of messages,</text>
-  <text class="s" x="56" y="305">so hiding the panel never stops a task.</text>
+  <text class="s" x="56" y="305">so hiding a chat never stops a task.</text>
 
   <path class="line" d="M205 324 V372" marker-end="url(#arrow)"/>
-  <text class="l" x="215" y="352">Return on a confident match</text>
+  <text class="l" x="215" y="352">Return on an app completed in the field</text>
   <path class="line" d="M560 324 V372" marker-end="url(#arrow)"/>
-  <text class="l" x="570" y="352">anything else, or Command-Return</text>
+  <text class="l" x="570" y="352">a message</text>
 
   <!-- Row 4: instant path, loop, provider -->
   <rect class="core box" x="40" y="374" width="330" height="96" rx="8"/>
