@@ -13,6 +13,7 @@ import SwiftUI
 enum ChatSurfacePreview {
     static let names = [
         "popover-chat", "popover-working", "popover-go-ahead", "popover-tool-open", "popover-fresh",
+        "popover-episodes", "popover-empty",
         "popover-agents", "popover-commands", "popover-markdown", "popover-window",
     ]
 
@@ -76,10 +77,28 @@ enum ChatSurfacePreview {
             session = AgentSession(previewEntries: thread.entries, chatTitle: chatTitle(mac))
             model.openCalls = ["call_2"]
         case "popover-fresh":
-            // A fresh episode after a timeout: an empty page, the earlier one above it.
+            // A just-started episode under the earlier one, with nothing in it yet.
             agent = mac
             agents = [agents[0]]
             session = AgentSession(previewEntries: shortChat().entries, freshStart: true, chatTitle: chatTitle(mac))
+        case "popover-episodes":
+            // Two episodes in one view: one from this morning, and the one under way.
+            agent = mac
+            agents = [agents[0]]
+            var thread = PanelPreview.StandInThread(now: Date())
+            thread.user("how long until my battery is full", minutesAgo: 190)
+            thread.tool("pmset -g batt", output: "Now drawing from 'AC Power'\n -InternalBattery-0 (id=1234)\t81%; charging; 0:42 remaining present: true\n[exit status 0]")
+            thread.reply("About 42 minutes. It’s at 81% and charging.")
+            thread.newEpisode(minutesAgo: 4)
+            thread.user("turn on dark mode", minutesAgo: 4)
+            thread.tool("osascript -e 'tell application \"System Events\" to tell appearance preferences to set dark mode to true'", output: "[exit status 0]")
+            thread.reply("Dark mode is on.")
+            session = AgentSession(previewEntries: thread.entries, chatTitle: chatTitle(mac))
+        case "popover-empty":
+            // A thread with nothing in it yet.
+            agent = mac
+            agents = [agents[0]]
+            session = AgentSession(previewEntries: [], chatTitle: chatTitle(mac))
         case "popover-agents":
             // Three agents, with replies Jane has that have not been read.
             agent = mac

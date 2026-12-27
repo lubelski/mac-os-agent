@@ -8,8 +8,9 @@
 #                                                                   the body of pull request 81
 #   scripts/render-previews.sh --list                               lists the states
 #
-# A state is `panel:<name>`, a `--preview-panel` state, or `settings:<section>[:<item>]`, a
-# `--preview-settings` section with an optional `--preview-item`. Options:
+# A state is `panel:<name>`, a `--preview-panel` state, `settings:<section>[:<item>]`, a
+# `--preview-settings` section with an optional `--preview-item`, or `menubar:states`, the menu
+# bar icon's states at 4x and as pixels at 2x and 1x. Options:
 #
 #   --out <folder>          where the PNGs go, build/renders by default
 #   --appearances "dark"    dark and light by default
@@ -65,6 +66,10 @@ while [[ $# -gt 0 ]]; do
       echo "Panel states (panel:<name>):"
       grep -oE 'case "[a-z0-9-]+"(, "[a-z0-9-]+")*:' Sources/mac-os-agent/PanelPreview.swift Sources/mac-os-agent/*Preview.swift \
         | grep -oE '"[a-z0-9-]+"' | tr -d '"' | sort -u | grep -vE '^(incognito-beside|inspector-.*)$' | sed 's/^/  /'
+      # The chat surface's states, listed in an array.
+      grep -ohE '"popover-[a-z0-9-]+"' Sources/mac-os-agent/ChatSurfacePreview.swift | tr -d '"' | sort -u | sed 's/^/  /'
+      echo "Menu bar icon (menubar:<name>):"
+      echo "  states"
       echo "Settings sections (settings:<section>[:<item>]):"
       awk '/^enum SettingsSection/ { on = 1; next } on && /^}/ { exit }
         on && $1 == "case" && $2 !~ /^\./ { if ($3 == "=") { gsub(/"/, "", $4); print "  " $4 } else print "  " $2 }' \
@@ -105,11 +110,14 @@ for state in "${STATES[@]}"; do
       panel)
         file="$OUT/panel-$name-$appearance.png"
         args=(--preview-panel "$name" ${THEME[@]+"${THEME[@]}"} ${LAYOUT[@]+"${LAYOUT[@]}"} ${GLASS[@]+"${GLASS[@]}"}) ;;
+      menubar)
+        file="$OUT/menubar-$name-$appearance.png"
+        args=(--preview-status-icon "$name") ;;
       settings)
         file="$OUT/settings-$name${item:+-$item}-$appearance.png"
         args=(--preview-settings "$name" ${SETTINGS_WIDTH[@]+"${SETTINGS_WIDTH[@]}"} ${EXPERIMENTS[@]+"${EXPERIMENTS[@]}"})
         [[ -n "$item" ]] && args+=(--preview-item "$item") ;;
-      *) echo "unknown state $state: use panel:<name> or settings:<section>[:<item>]" >&2; exit 2 ;;
+      *) echo "unknown state $state: use panel:<name>, settings:<section>[:<item>], or menubar:states" >&2; exit 2 ;;
     esac
     # A render quits on its own. The timeout is only a guard against a state that never draws.
     if ! timeout 20 "$BIN" --data-folder "$DATA" "${args[@]}" --appearance "$appearance" --render-to "$file"; then

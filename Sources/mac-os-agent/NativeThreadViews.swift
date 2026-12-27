@@ -26,6 +26,17 @@ enum NativeThreadMetrics {
     static let markColumn: CGFloat = 18
     /// The working row's height, kept whether Stop shows or not.
     static let workingRowHeight: CGFloat = 22
+
+    /// The room above a row, by the kind of break. As the chat window's, except around an
+    /// episode's date line: a little more than above a new exchange, so it still reads as a
+    /// break, and not the chat window's wide gap.
+    static func spacing(_ gap: TranscriptRow.Gap) -> CGFloat {
+        switch gap {
+        case .episode: 32
+        case .belowEpisode: 18
+        default: HistoryView.spacing(gap)
+        }
+    }
 }
 
 /// The faint accent tint of the owner's messages. The system's accent, as the owner picked it
