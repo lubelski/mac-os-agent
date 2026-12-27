@@ -225,11 +225,12 @@ func writeLegacyThread() throws -> URL {
         #expect(incognito != kept)
         // Byte for byte the same each time, so the cache holds.
         #expect(AgentInstructions.assembleIncognito(editable: "Hi.") == incognito)
-        // It names its three tools, says nothing is kept, and points to the main panel.
+        // It names its three tools, says nothing is kept, and points to the person's agents.
         for name in BuiltInTools.incognitoNames { #expect(incognito.contains(name)) }
         #expect(incognito.contains("Nothing from it is kept."))
-        #expect(incognito.contains("main panel"))
-        // Skills, the shell, and history are the main panel's.
+        #expect(incognito.contains("suggest asking one of their agents instead"))
+        #expect(!incognito.contains("main panel"), "there is no main panel any more")
+        // Skills, the shell, and history are the agents'.
         #expect(!AgentInstructions.incognitoFixed.contains("tidy"))
         #expect(!AgentInstructions.incognitoFixed.contains(SearchHistoryTool.name))
         #expect(!AgentInstructions.incognitoFixed.contains(ShellCommandTool.name))

@@ -240,13 +240,14 @@ import Testing
     // MARK: - Growing with the text
 
     @Test func theFieldGrowsWithItsLinesUpToTheLimitAndShrinksWhenCleared() async throws {
-        let harness = try ChatHarness(draft: "one line", fieldOnly: true)
+        let harness = try ChatHarness(draft: "one line")
+        let metrics = ChatSurfaceField.metrics
         let oneLine = await harness.fieldHeight()
-        #expect(oneLine == InputField.rowHeight)
+        #expect(oneLine == metrics.rowHeight)
 
         harness.session.draft = "one\ntwo\nthree"
         let threeLines = await harness.fieldHeight()
-        #expect(abs(threeLines - (InputField.lineHeight * 3 + InputFieldMetrics.pill.verticalInset * 2)) <= 1)
+        #expect(abs(threeLines - (metrics.lineHeight * 3 + metrics.verticalInset * 2)) <= 1)
 
         harness.session.draft = "a trailing new line\n"
         let withTrailingLine = await harness.fieldHeight()
