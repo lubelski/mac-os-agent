@@ -188,13 +188,43 @@ final class ChatSurfaceController: NSObject, NSPopoverDelegate, NSWindowDelegate
         let popover = NSPopover()
         popover.behavior = .transient
         popover.animates = true
-        popover.contentSize = ChatSurfaceView.popoverSize
+        let size = ChatSurfaceSize.clamped(memory.popoverSize, visibleHeight: visibleHeight())
+        popover.contentSize = size
         let host = ChatSurfaceHostingController(rootView: ChatSurfaceView(model: model, container: .popover), model: model)
         host.sizingOptions = []
-        host.view.frame = NSRect(origin: .zero, size: ChatSurfaceView.popoverSize)
-        popover.contentViewController = host
+        let container = ChatSurfacePopoverContent(host: host, size: size)
+        container.resize = { [weak self, weak popover] phase in
+            guard let self, let popover else { return }
+            self.resizePopover(popover, phase)
+        }
+        popover.contentViewController = container
         popover.delegate = self
         return popover
+    }
+
+    /// The height of the visible part of the screen the menu bar icon is on.
+    private func visibleHeight() -> CGFloat {
+        (anchor()?.window?.screen ?? NSScreen.main)?.visibleFrame.height ?? ChatSurfaceSize.standard.height + ChatSurfaceSize.screenMargin
+    }
+
+    /// The size the popover started a drag at.
+    private var resizeStart: CGSize?
+
+    /// A drag on the popover's bottom edge or a bottom corner. The popover follows the pointer
+    /// without animating, and keeps the size it is left at.
+    private func resizePopover(_ popover: NSPopover, _ phase: ChatSurfacePopoverContent.ResizePhase) {
+        switch phase {
+        case .began:
+            resizeStart = popover.contentSize
+            popover.animates = false
+        case .changed(let edge, let dx, let dy):
+            guard let start = resizeStart else { return }
+            popover.contentSize = ChatSurfaceSize.resized(from: start, edge: edge, dx: dx, dy: dy, visibleHeight: visibleHeight())
+        case .ended:
+            resizeStart = nil
+            popover.animates = true
+            memory.popoverSize = popover.contentSize
+        }
     }
 
     /// Closes the popover still on screen or closing, and any dragged away, at once and without
@@ -228,7 +258,7 @@ final class ChatSurfaceController: NSObject, NSPopoverDelegate, NSWindowDelegate
     }
 
     private func breakOut() {
-        let popoverFrame = popover?.contentViewController?.view.window?.frame
+        let popoverFrame = popover?.contentViewController.flatMap(Self.screenFrame(of:))
         presence.brokeOut()
         rememberShape()
         let window = window ?? makeWindow(placedAt: popoverFrame)
@@ -256,7 +286,9 @@ final class ChatSurfaceController: NSObject, NSPopoverDelegate, NSWindowDelegate
     /// the popover was.
     private func makeWindow(placedAt frame: CGRect? = nil) -> ChatSurfaceWindow {
         let host = ChatSurfaceHostingController(rootView: ChatSurfaceView(model: model, container: .window), model: model)
-        let window = ChatSurfaceWindow(content: host, remembersFrame: remembersFrame)
+        let window = ChatSurfaceWindow(
+            content: host, size: ChatSurfaceSize.clamped(memory.popoverSize, visibleHeight: visibleHeight()),
+            remembersFrame: remembersFrame)
         window.delegate = self
         if !window.hasSavedFrame {
             if let frame {
@@ -267,6 +299,13 @@ final class ChatSurfaceController: NSObject, NSPopoverDelegate, NSWindowDelegate
         }
         self.window = window
         return window
+    }
+
+    /// Where a popover's content is on screen, without its arrow and border, so the window it
+    /// breaks out into opens at the popover's size.
+    private static func screenFrame(of controller: NSViewController) -> CGRect? {
+        guard let window = controller.view.window else { return nil }
+        return window.convertToScreen(controller.view.convert(controller.view.bounds, to: nil))
     }
 
     /// The number of the mouse click that is being handled, which a mouse-down and its mouse-up
@@ -311,7 +350,7 @@ final class ChatSurfaceController: NSObject, NSPopoverDelegate, NSWindowDelegate
     /// the header's button breaks out into. The popover is set aside, and closed when the
     /// surface docks again, so nothing it says from here on counts.
     func detachableWindow(for popover: NSPopover) -> NSWindow? {
-        let window = window ?? makeWindow(placedAt: popover.contentViewController?.view.window?.frame)
+        let window = window ?? makeWindow(placedAt: popover.contentViewController.flatMap(Self.screenFrame(of:)))
         if popover === self.popover {
             detachedPopovers.append(popover)
             self.popover = nil
@@ -368,9 +407,11 @@ final class ChatSurfaceWindow: NSWindow {
     /// Whether a size and place were read back from an earlier launch.
     private(set) var hasSavedFrame = false
 
-    init(content: NSViewController, remembersFrame: Bool) {
+    /// - Parameter size: Its content's size the first time, before it has a size of its own:
+    ///   the popover's.
+    init(content: NSViewController, size: CGSize = ChatSurfaceView.popoverSize, remembersFrame: Bool) {
         super.init(
-            contentRect: NSRect(origin: .zero, size: ChatSurfaceView.popoverSize),
+            contentRect: NSRect(origin: .zero, size: size),
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered, defer: true)
         isReleasedWhenClosed = false
@@ -382,7 +423,7 @@ final class ChatSurfaceWindow: NSWindow {
         titlebarSeparatorStyle = .line
         if let host = content as? NSHostingController<ChatSurfaceView> { host.sizingOptions = [] }
         contentViewController = content
-        setContentSize(ChatSurfaceView.popoverSize)
+        setContentSize(size)
         contentMinSize = ChatSurfaceView.windowMinimumSize
         if remembersFrame {
             hasSavedFrame = setFrameUsingName(Self.frameName)
@@ -415,5 +456,104 @@ final class ChatSurfaceWindow: NSWindow {
             return menu.performKeyEquivalent(with: event)
         }
         return super.performKeyEquivalent(with: event)
+    }
+}
+
+/// The popover's content: the surface, with its bottom edge and two bottom corners resizing the
+/// popover. There is no grip to see. Over the edge and the corners the pointer becomes the resize
+/// pointer, as on a window's edge.
+final class ChatSurfacePopoverContent: NSViewController {
+    enum ResizePhase {
+        case began
+        case changed(ChatSurfaceSize.Edge, dx: CGFloat, dy: CGFloat)
+        case ended
+    }
+
+    /// How far into the popover the edge reaches, and how wide a corner is.
+    static let edgeThickness: CGFloat = 5
+    static let cornerLength: CGFloat = 14
+
+    private let host: NSViewController
+    private let size: CGSize
+    /// A drag on an edge. Set by the controller.
+    var resize: (ResizePhase) -> Void = { _ in }
+
+    init(host: NSViewController, size: CGSize) {
+        self.host = host
+        self.size = size
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    @MainActor required dynamic init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    override func loadView() {
+        let view = NSView(frame: NSRect(origin: .zero, size: size))
+        addChild(host)
+        host.view.frame = view.bounds
+        host.view.autoresizingMask = [.width, .height]
+        view.addSubview(host.view)
+        let thickness = Self.edgeThickness
+        let corner = Self.cornerLength
+        let edges: [(ChatSurfaceSize.Edge, NSRect, NSView.AutoresizingMask)] = [
+            (.bottom, NSRect(x: corner, y: 0, width: size.width - 2 * corner, height: thickness), [.width, .maxYMargin]),
+            (.bottomLeft, NSRect(x: 0, y: 0, width: corner, height: corner), [.maxXMargin, .maxYMargin]),
+            (.bottomRight, NSRect(x: size.width - corner, y: 0, width: corner, height: corner), [.minXMargin, .maxYMargin]),
+        ]
+        for (edge, frame, mask) in edges {
+            let handle = PopoverResizeEdge(edge: edge, frame: frame)
+            handle.autoresizingMask = mask
+            handle.resize = { [weak self] phase in self?.resize(phase) }
+            view.addSubview(handle)
+        }
+        self.view = view
+    }
+}
+
+/// One edge or corner of the popover that resizes it, with the resize pointer over it.
+final class PopoverResizeEdge: NSView {
+    let edge: ChatSurfaceSize.Edge
+    var resize: (ChatSurfacePopoverContent.ResizePhase) -> Void = { _ in }
+    /// Where the drag started, on screen.
+    private var start: CGPoint?
+
+    init(edge: ChatSurfaceSize.Edge, frame: NSRect) {
+        self.edge = edge
+        super.init(frame: frame)
+        setAccessibilityElement(false)
+    }
+
+    @MainActor required dynamic init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    private var cursor: NSCursor {
+        switch edge {
+        case .bottom: .frameResize(position: .bottom, directions: .all)
+        case .bottomLeft: .frameResize(position: .bottomLeft, directions: .all)
+        case .bottomRight: .frameResize(position: .bottomRight, directions: .all)
+        }
+    }
+
+    override func resetCursorRects() {
+        addCursorRect(bounds, cursor: cursor)
+    }
+
+    override var mouseDownCanMoveWindow: Bool { false }
+
+    override func mouseDown(with event: NSEvent) {
+        start = NSEvent.mouseLocation
+        resize(.began)
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard let start else { return }
+        let location = NSEvent.mouseLocation
+        resize(.changed(edge, dx: location.x - start.x, dy: location.y - start.y))
+        cursor.set()
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        guard start != nil else { return }
+        start = nil
+        resize(.ended)
+        window?.invalidateCursorRects(for: self)
     }
 }

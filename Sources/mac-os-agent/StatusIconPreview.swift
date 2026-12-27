@@ -10,7 +10,7 @@ import MacOSAgentCore
 /// real size.
 @MainActor
 enum StatusIconPreview {
-    static let names = ["states"]
+    static let names = ["states", "states-outlined"]
     static let argument = "--preview-status-icon"
 
     private struct Column {
@@ -32,6 +32,7 @@ enum StatusIconPreview {
     /// Writes the PNG. False for a name that is not a state, or when it could not be written.
     static func render(_ name: String, dark: Bool, to url: URL) -> Bool {
         guard names.contains(name) else { return false }
+        StatusMarkDrawing.outlined = name == "states-outlined"
         let columns = columns()
         let canvas = StatusIcon.canvas
         let ink = dark ? NSColor(white: 1, alpha: 0.9) : NSColor(white: 0, alpha: 0.85)

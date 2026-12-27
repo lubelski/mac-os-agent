@@ -20,34 +20,35 @@ import Testing
         }
     }
 
-    @Test func theBarsStraightEdgesAreWholePixelsAt1xAnd2x() throws {
-        let bar = StatusMarkDrawing.bar
+    @Test func theTrianglesUprightEdgeIsAWholePixelAt1xAnd2x() throws {
+        let left = StatusMarkDrawing.left
         for scale: CGFloat in [1, 2] {
             let image = try #require(StatusMarkDrawing.image(.idle, scale: scale))
-            let line = Int(StatusMarkDrawing.lineWidth(scale: scale) * scale)
-            // Down the middle of the bottom edge: the outline's pixels solid, the next clear.
-            let x = Int(bar.midX * scale)
-            let bottom = Int((StatusMarkDrawing.canvas.height - bar.minY) * scale) - 1
-            for offset in 0..<line {
-                #expect(try alpha(image, x: x, y: bottom - offset) == 255, "scale \(scale)")
-            }
-            #expect(try alpha(image, x: x, y: bottom - line) == 0, "scale \(scale)")
-            #expect(try alpha(image, x: x, y: bottom + 1) == 0, "scale \(scale)")
+            let middle = Int(StatusMarkDrawing.canvas.height / 2 * scale)
+            #expect(try alpha(image, x: Int(left * scale), y: middle) == 255, "scale \(scale)")
+            #expect(try alpha(image, x: Int(left * scale) - 1, y: middle) == 0, "scale \(scale)")
         }
     }
 
-    @Test func idleHasTheCursorAndWorkingHasDotsInItsPlace() throws {
+    @Test func theTriangleLooksCenteredBySittingALittleRightOfTheMiddle() {
+        // Its box's middle is right of the canvas's, by less than a point and a half.
+        let width = StatusMarkDrawing.side * (3 as CGFloat).squareRoot() / 2
+        let boxMiddle = StatusMarkDrawing.left + width / 2
+        #expect(boxMiddle > StatusMarkDrawing.canvas.width / 2)
+        #expect(boxMiddle - StatusMarkDrawing.canvas.width / 2 < 1.5)
+    }
+
+    @Test func workingIsThreeTrianglesInARowWithinTheCanvas() throws {
         let scale: CGFloat = 2
-        let bar = StatusMarkDrawing.bar
-        let middle = Int((StatusMarkDrawing.canvas.height - bar.midY) * scale)
-        let cursorX = Int((bar.minX + 4) * scale) + 1
-        let idle = try #require(StatusMarkDrawing.image(.idle, scale: scale))
-        let working = try #require(StatusMarkDrawing.image(.working, scale: scale))
-        // Near the cursor's top, above where the dots run.
-        let upper = middle - 4
-        #expect(try alpha(idle, x: cursorX, y: upper) == 255)
-        #expect(try alpha(working, x: cursorX, y: upper) == 0)
-        #expect(try alpha(working, x: Int(bar.midX * scale), y: middle) > 200)
-        #expect(try alpha(idle, x: Int(bar.midX * scale), y: middle) == 0)
+        let image = try #require(StatusMarkDrawing.image(.working, scale: scale))
+        let middle = Int((StatusMarkDrawing.canvas.height - StatusMarkDrawing.workingMidY) * scale)
+        let width = StatusMarkDrawing.workingSide * (3 as CGFloat).squareRoot() / 2
+        #expect(StatusMarkDrawing.workingLefts.count == 3)
+        #expect((StatusMarkDrawing.workingLefts.last ?? 0) + width <= StatusMarkDrawing.canvas.width)
+        for left in StatusMarkDrawing.workingLefts {
+            // Each one is drawn just right of its upright edge, and the gap after it is clear.
+            #expect(try alpha(image, x: Int(left * scale) + 1, y: middle) > 100)
+            #expect(try alpha(image, x: Int((left + width) * scale) + 1, y: middle) == 0)
+        }
     }
 }
