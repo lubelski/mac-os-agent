@@ -35,7 +35,7 @@
   <rect class="app box" x="40" y="120" width="330" height="84" rx="8"/>
   <text class="t" x="56" y="146">Panel</text>
   <text class="s" x="56" y="168">The text field and the conversation, on the</text>
-  <text class="s" x="56" y="185">first agent&#8217;s kept thread. On trial: the launcher.</text>
+  <text class="s" x="56" y="185">first agent&#8217;s kept thread. On trial: a popover chat.</text>
 
   <rect class="app box" x="395" y="120" width="330" height="84" rx="8"/>
   <text class="t" x="411" y="146">Incognito window</text>

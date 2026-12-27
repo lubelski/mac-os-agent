@@ -107,8 +107,9 @@ private struct ChatSurfaceContent: View {
 
     private var field: some View {
         // The panel's own text field, for its keys: Return sends, Up recalls, Tab completes a
-        // command, Control-C and Delete twice when they are on. The surface sets no theme, so
-        // it draws in the system's label colors and accent.
+        // command, Control-C and Delete twice when they are on. It reads its colors from
+        // `\.panelPalette`, which the surface never sets, so it gets the default: the system's
+        // label colors and its accent.
         InputField(
             text: $session.draft,
             placeholder: placeholder,

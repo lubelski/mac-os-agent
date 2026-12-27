@@ -460,15 +460,19 @@ struct NativeWorkingRow: View {
     let stop: () -> Void
 
     var body: some View {
-        HStack(spacing: 8) {
+        // The progress mark in the tool calls' mark column, so "Working…" starts where their
+        // text does.
+        HStack(spacing: 0) {
             ProgressView()
                 .controlSize(.small)
+                .scaleEffect(0.8, anchor: .leading)
                 .frame(width: NativeThreadMetrics.markColumn, alignment: .leading)
             Text(verbatim: PanelWorkingRow.title)
                 .foregroundStyle(.secondary)
             Button(PanelWorkingRow.stopTitle, action: stop)
                 .controlSize(.small)
                 .help(PanelWorkingRow.stopHelp)
+                .padding(.leading, 10)
             Spacer(minLength: 0)
         }
         .font(.callout)
@@ -669,6 +673,9 @@ private struct NativeCodeBlock: View {
 /// wider than the reply scrolls sideways.
 private struct NativeMarkdownTable: View {
     let table: MarkdownTable
+    /// A long column wraps at this width, narrow enough that a table of three columns fits
+    /// the popover.
+    static let wrappingWidth: CGFloat = 150
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
@@ -706,7 +713,7 @@ private struct NativeMarkdownTable: View {
             Text(text)
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
-                .frame(width: 200, alignment: .leading)
+                .frame(width: Self.wrappingWidth, alignment: .leading)
         } else {
             Text(text)
                 .textSelection(.enabled)
