@@ -42,47 +42,43 @@ public enum HarnessBehavior: String, CaseIterable, Sendable, Identifiable {
 
 /// A feature being tried, behind a switch in Settings, Experiments. Every experiment is off
 /// until the owner turns it on, and may change or go. Kept in the app's preferences.
-public enum Experiment: CaseIterable, Hashable, Sendable, Identifiable {
-    // No feature is being tried now. A new one is a case here, with its title, when a change
-    // takes effect, and its key below, and the raw value its key's name, as
-    // `launcherWithStackedPanels` and `namedAgents` were before they graduated (2026-12-08).
-    // Their keys, `ExperimentLauncherWithStackedPanels` and `ExperimentNamedAgents`, are left in
-    // the owner's preferences and never read.
-
-    /// The name the agent's settings tools and previews know the experiment by.
-    public var rawValue: String {
-        switch self {}
-    }
-
-    public init?(rawValue: String) {
-        guard let match = Self.named(rawValue) else { return nil }
-        self = match
-    }
-
-    /// The experiment with this key's name, among every case there is.
-    private static func named(_ rawValue: String) -> Experiment? {
-        allCases.first { $0.rawValue == rawValue }
-    }
+public enum Experiment: String, CaseIterable, Hashable, Sendable, Identifiable {
+    /// A click on the menu bar icon opens an agent's chat in a popover under the icon, on the
+    /// Space in front, drawn with system styling and not the theme. It breaks out into an
+    /// ordinary window and docks back. Everything that showed an agent's chat window shows it
+    /// instead. Read at each click, shortcut, and send, so it takes effect now. See
+    /// `ChatSurfaceRouting` and `planning/menu-bar-popover.md`.
+    //
+    // The raw value is the key's name. The keys of earlier experiments,
+    // `ExperimentLauncherWithStackedPanels` and `ExperimentNamedAgents`, graduated on
+    // 2026-12-08, are left in the owner's preferences and never read.
+    case chatInMenuBarPopover
 
     public var id: String { rawValue }
 
     /// The switch's title in Settings, Experiments.
     public var title: String {
-        switch self {}
+        switch self {
+        case .chatInMenuBarPopover: "Chat in a menu bar popover"
+        }
     }
 
     /// When a change to the switch takes effect, in a sentence. An experiment that changes the
     /// tool list or the instructions would be read at launch, since both stay fixed for a run,
     /// and would say so here.
     public var whenAChangeTakesEffect: String {
-        switch self {}
+        switch self {
+        case .chatInMenuBarPopover: "Now."
+        }
     }
 
     /// Every experiment is off until the owner turns it on.
     public var defaultValue: Bool { false }
 
     public var key: String {
-        switch self {}
+        switch self {
+        case .chatInMenuBarPopover: "ExperimentChatInMenuBarPopover"
+        }
     }
 
     public func isOn(_ defaults: UserDefaults = .standard) -> Bool {
