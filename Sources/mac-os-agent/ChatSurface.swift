@@ -42,14 +42,20 @@ final class ChatSurfaceModel {
 final class ChatSurfaceController: NSObject, NSPopoverDelegate, NSWindowDelegate {
     let model = ChatSurfaceModel()
     private let memory: ChatSurfaceMemory
-    private let popover = NSPopover()
+    /// Whether the surface is on screen, in which shape, kept from the controller's own calls and
+    /// the delegate calls, never read from `NSPopover.isShown`. See `ChatSurfacePresence`.
+    private var presence: ChatSurfacePresence
+    /// The popover on screen, or closing. Each showing gets a new one, so a popover that is still
+    /// closing, or that was dragged away into the window, can never stand in the way of the next.
+    private var popover: NSPopover?
+    /// Popovers dragged away into the window. Closed and let go when the surface docks again.
+    private var detachedPopovers: [NSPopover] = []
+    /// Set while old popovers are closed. A popover dragged away may take its window with it as
+    /// it closes, which must not count as the owner closing the window.
+    private var isDiscardingPopovers = false
     private var window: ChatSurfaceWindow?
     /// Whether the window keeps its size and place across launches. Off for previews.
     private let remembersFrame: Bool
-    /// When the popover last closed. A click on the menu bar icon closes a transient popover on
-    /// the press, before the icon's action runs on the release, so a click that closed it must
-    /// not open it again.
-    private var popoverClosedAt: Date?
 
     /// The menu bar icon's button, which the popover hangs from. Set by the app.
     var anchor: () -> NSView? = { nil }
@@ -61,51 +67,33 @@ final class ChatSurfaceController: NSObject, NSPopoverDelegate, NSWindowDelegate
     init(memory: ChatSurfaceMemory, remembersFrame: Bool = true) {
         self.memory = memory
         self.remembersFrame = remembersFrame
+        presence = ChatSurfacePresence(shape: memory.shape)
         super.init()
         model.shape = memory.shape
         model.agentID = memory.agentID
         model.toggleShape = { [weak self] in self?.toggleShape() }
-        model.choose = { [weak self] id in self?.perform(.show(agentID: id)) }
+        model.choose = { [weak self] id in self?.carryOut(.show(agentID: id)) }
         model.escape = { [weak self] in self?.escape() }
-        popover.behavior = .transient
-        popover.animates = true
-        popover.delegate = self
-        popover.contentSize = ChatSurfaceView.popoverSize
-        let host = ChatSurfaceHostingController(rootView: ChatSurfaceView(model: model, container: .popover), model: model)
-        host.sizingOptions = []
-        host.view.frame = NSRect(origin: .zero, size: ChatSurfaceView.popoverSize)
-        popover.contentViewController = host
     }
 
     // MARK: - Requests
-
-    /// The surface as a request finds it.
-    var state: ChatSurfaceState {
-        switch model.shape {
-        case .docked:
-            // Closed by the press of the same click, it still counts as open.
-            let closedJustNow = popoverClosedAt.map { Date().timeIntervalSince($0) < 0.3 } ?? false
-            return ChatSurfaceState(shape: .docked, isShown: popover.isShown || closedJustNow, hasFocus: true, agentID: model.agentID)
-        case .brokenOut:
-            let window = window
-            return ChatSurfaceState(
-                shape: .brokenOut, isShown: window?.isVisible == true,
-                hasFocus: window?.isKeyWindow == true && NSApp.isActive, agentID: model.agentID)
-        }
-    }
 
     /// Carries out a request to show an agent's chat. False when there is no agent to show,
     /// so the menu bar icon shows the launcher instead.
     @discardableResult
     func handle(_ request: ChatSurfaceRequest, agents: [String]) -> Bool {
+        let window = window
+        let state = presence.state(
+            for: request, click: request == .menuBarIcon ? Self.currentClickNumber() : nil,
+            windowHasFocus: window?.isKeyWindow == true && NSApp.isActive, agentID: model.agentID)
         guard let action = ChatSurfaceRouting.action(for: request, given: state, agents: agents, defaultAgentID: defaultAgentID())
         else { return true }
         if action == .showLauncher { return false }
-        perform(action)
+        carryOut(action)
         return true
     }
 
-    private func perform(_ action: ChatSurfaceAction) {
+    private func carryOut(_ action: ChatSurfaceAction) {
         switch action {
         case .show(let id): show(agentID: id)
         case .hide: hide()
@@ -117,10 +105,11 @@ final class ChatSurfaceController: NSObject, NSPopoverDelegate, NSWindowDelegate
     func show(agentID id: String) {
         guard let session = session(id) else { return }
         select(id, session: session)
-        switch model.shape {
+        switch presence.shape {
         case .docked: showPopover()
         case .brokenOut: showWindow()
         }
+        presence.record(.show(agentID: id))
         session.panelDidAppear()
     }
 
@@ -134,25 +123,27 @@ final class ChatSurfaceController: NSObject, NSPopoverDelegate, NSWindowDelegate
 
     /// Closes the popover, or orders the window out. A window ordered out stays broken out.
     func hide() {
-        switch model.shape {
-        case .docked: popover.performClose(nil)
+        switch presence.shape {
+        case .docked: popover?.performClose(nil)
         case .brokenOut: window?.orderOut(nil)
         }
+        presence.record(.hide)
     }
 
     /// Closes the popover and orders the window out, keeping the shape, as when the switch is
     /// turned off.
     func hideEverything() {
-        if popover.isShown { popover.close() }
+        discardPopovers()
         window?.orderOut(nil)
+        presence.hidAll()
     }
 
     /// Whether the owner has this agent's chat in front: shown, and focused. Read when a reply
     /// arrives, to tell whether it is unread.
     func isAttending(_ id: String) -> Bool {
         guard model.agentID == id, NSApp.isActive else { return false }
-        switch model.shape {
-        case .docked: return popover.isShown
+        switch presence.shape {
+        case .docked: return presence.popoverIsOpen
         case .brokenOut: return window?.isKeyWindow == true
         }
     }
@@ -173,7 +164,7 @@ final class ChatSurfaceController: NSObject, NSPopoverDelegate, NSWindowDelegate
     /// stays, as an ordinary window does.
     private func escape() {
         if model.session?.dismissSuggestionOrHint() == true { return }
-        if model.shape == .docked { hide() }
+        if presence.shape == .docked { hide() }
     }
 
     // MARK: - The two shapes
@@ -181,10 +172,43 @@ final class ChatSurfaceController: NSObject, NSPopoverDelegate, NSWindowDelegate
     private func showPopover() {
         guard let anchor = anchor() else { return }
         NSApp.activate()
-        if !popover.isShown {
-            popover.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .minY)
+        // Already open, as when the agents menu changes agents: it stays, and takes the focus.
+        if presence.popoverIsOpen, let popover, popover.isShown {
+            popover.contentViewController?.view.window?.makeKey()
+            return
         }
+        discardPopovers()
+        let popover = makePopover()
+        self.popover = popover
+        popover.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .minY)
         popover.contentViewController?.view.window?.makeKey()
+    }
+
+    private func makePopover() -> NSPopover {
+        let popover = NSPopover()
+        popover.behavior = .transient
+        popover.animates = true
+        popover.contentSize = ChatSurfaceView.popoverSize
+        let host = ChatSurfaceHostingController(rootView: ChatSurfaceView(model: model, container: .popover), model: model)
+        host.sizingOptions = []
+        host.view.frame = NSRect(origin: .zero, size: ChatSurfaceView.popoverSize)
+        popover.contentViewController = host
+        popover.delegate = self
+        return popover
+    }
+
+    /// Closes the popover still on screen or closing, and any dragged away, at once and without
+    /// telling the controller, which has already recorded what it did.
+    private func discardPopovers() {
+        isDiscardingPopovers = true
+        defer { isDiscardingPopovers = false }
+        for old in [popover].compactMap({ $0 }) + detachedPopovers {
+            old.delegate = nil
+            old.animates = false
+            if old.isShown { old.close() }
+        }
+        popover = nil
+        detachedPopovers = []
     }
 
     private func showWindow() {
@@ -197,33 +221,34 @@ final class ChatSurfaceController: NSObject, NSPopoverDelegate, NSWindowDelegate
     /// The header's button: the popover breaks out into the window where it was, and the window
     /// docks back into the menu bar, opening the popover there.
     func toggleShape() {
-        switch model.shape {
+        switch presence.shape {
         case .docked: breakOut()
-        case .brokenOut: dock(opensPopover: true)
+        case .brokenOut: dock()
         }
     }
 
     private func breakOut() {
-        let popoverFrame = popover.contentViewController?.view.window?.frame
-        setShape(.brokenOut)
+        let popoverFrame = popover?.contentViewController?.view.window?.frame
+        presence.brokeOut()
+        rememberShape()
         let window = window ?? makeWindow(placedAt: popoverFrame)
-        if popover.isShown { popover.close() }
+        discardPopovers()
         NSApp.activate()
         window.makeKeyAndOrderFront(nil)
         model.session?.panelDidAppear()
     }
 
-    private func dock(opensPopover: Bool) {
-        setShape(.docked)
+    private func dock() {
+        presence.docked()
+        rememberShape()
         window?.orderOut(nil)
-        if opensPopover, let id = model.agentID {
-            show(agentID: id)
-        }
+        discardPopovers()
+        if let id = model.agentID { show(agentID: id) }
     }
 
-    private func setShape(_ shape: ChatSurfaceShape) {
-        model.shape = shape
-        memory.shape = shape
+    private func rememberShape() {
+        model.shape = presence.shape
+        memory.shape = presence.shape
     }
 
     /// The window the surface breaks out into: titled, resizable, with the app's name centered
@@ -244,20 +269,55 @@ final class ChatSurfaceController: NSObject, NSPopoverDelegate, NSWindowDelegate
         return window
     }
 
+    /// The number of the mouse click that is being handled, which a mouse-down and its mouse-up
+    /// share. Nil when the event is not a left click, as for VoiceOver's press.
+    private static func currentClickNumber() -> Int? {
+        guard let event = NSApp.currentEvent, [.leftMouseDown, .leftMouseUp].contains(event.type) else { return nil }
+        return event.eventNumber
+    }
+
+    /// The press on the menu bar icon under way, if there is one: the mouse-down being handled,
+    /// if it is in the icon's window, or else the left button held down over the icon.
+    private func iconPressUnderWay() -> ChatSurfacePresence.IconPress? {
+        guard let button = anchor(), let buttonWindow = button.window else { return nil }
+        if let event = NSApp.currentEvent, [.leftMouseDown, .leftMouseDragged].contains(event.type),
+           event.window === buttonWindow
+        {
+            return .numbered(event.eventNumber)
+        }
+        let frame = buttonWindow.convertToScreen(button.convert(button.bounds, to: nil))
+        if NSEvent.pressedMouseButtons & 1 != 0, frame.contains(NSEvent.mouseLocation) { return .unnumbered }
+        return nil
+    }
+
     // MARK: - NSPopoverDelegate
 
+    /// The popover starts to close: by a click outside it, the menu bar icon's press among
+    /// them, or by Escape, or by the controller. Only the current popover's calls count.
+    func popoverWillClose(_ notification: Notification) {
+        guard let closing = notification.object as? NSPopover, closing === popover else { return }
+        presence.popoverClosed(duringIconPress: iconPressUnderWay())
+    }
+
     func popoverDidClose(_ notification: Notification) {
-        popoverClosedAt = Date()
+        guard let closed = notification.object as? NSPopover, closed === popover else { return }
+        popover = nil
     }
 
     /// Dragging the popover away from the menu bar breaks it out, as a popover on macOS does.
     func popoverShouldDetach(_ popover: NSPopover) -> Bool { true }
 
     /// The window a dragged-away popover becomes: the surface's own, so it is the same window
-    /// the header's button breaks out into.
+    /// the header's button breaks out into. The popover is set aside, and closed when the
+    /// surface docks again, so nothing it says from here on counts.
     func detachableWindow(for popover: NSPopover) -> NSWindow? {
-        setShape(.brokenOut)
         let window = window ?? makeWindow(placedAt: popover.contentViewController?.view.window?.frame)
+        if popover === self.popover {
+            detachedPopovers.append(popover)
+            self.popover = nil
+        }
+        presence.brokeOut()
+        rememberShape()
         DispatchQueue.main.async { [weak self] in self?.model.session?.panelDidAppear() }
         return window
     }
@@ -267,8 +327,9 @@ final class ChatSurfaceController: NSObject, NSPopoverDelegate, NSWindowDelegate
     /// Closing the window docks the surface again. The chat is not lost: the next click on the
     /// menu bar icon opens it in the popover.
     func windowWillClose(_ notification: Notification) {
-        guard model.shape == .brokenOut else { return }
-        setShape(.docked)
+        guard presence.shape == .brokenOut, !isDiscardingPopovers else { return }
+        presence.windowClosed()
+        rememberShape()
     }
 
     func windowDidBecomeKey(_ notification: Notification) {
