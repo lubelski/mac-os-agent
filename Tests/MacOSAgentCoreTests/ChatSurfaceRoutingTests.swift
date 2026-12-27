@@ -107,7 +107,36 @@ import Testing
         let memory = ChatSurfaceMemory(defaults: nil)
         memory.shape = .brokenOut
         memory.agentID = "bob"
+        memory.keepsOnTop = true
         #expect(memory.shape == .docked)
         #expect(memory.agentID == nil)
+        #expect(!memory.keepsOnTop)
+    }
+
+    // MARK: Keep on Top
+
+    @Test func keepOnTopIsKeptAndStartsOff() throws {
+        let name = "mac-os-agent-chat-surface-tests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { UserDefaults.standard.removePersistentDomain(forName: name) }
+        let memory = ChatSurfaceMemory(defaults: defaults)
+        #expect(!memory.keepsOnTop)
+        memory.keepsOnTop = true
+        #expect(ChatSurfaceMemory(defaults: defaults).keepsOnTop)
+        // Apart from the themed panel's setting, which the incognito window follows.
+        #expect(defaults.object(forKey: "SummonPanelKeepsOnTop") == nil)
+    }
+
+    @Test func keepOnTopIsOfferedOnlyInTheWindow() {
+        #expect(ChatSurfaceWindowLevel.offersKeepOnTop(in: .brokenOut))
+        #expect(!ChatSurfaceWindowLevel.offersKeepOnTop(in: .docked))
+    }
+
+    @Test func theWindowFloatsUnlessAnotherOfTheAppsWindowsHasTheFocus() {
+        let level = ChatSurfaceWindowLevel.level
+        #expect(level(true, false) == .floating)
+        #expect(level(true, true) == .normal, "Settings or an About window comes in front")
+        #expect(level(false, false) == .normal)
+        #expect(level(false, true) == .normal)
     }
 }
