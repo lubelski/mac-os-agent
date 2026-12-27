@@ -213,7 +213,17 @@ public struct Transcript: Equatable, Sendable {
             if let pending = pendingSeparator {
                 rows[pending].kind = .episodeStart(date: entry.date)
             } else {
-                append(TranscriptRow(id: "episode-\(entry.id.uuidString)", kind: .episodeStart(date: entry.date)))
+                let separator = TranscriptRow(id: "episode-\(entry.id.uuidString)", kind: .episodeStart(date: entry.date))
+                // An episode that put no row under its date line, such as one that held only
+                // an app the owner opened where those show nothing, leaves no line behind:
+                // the next episode's line takes its place.
+                if let last = rows.last, case .episodeStart = last.kind {
+                    indexByID[last.id] = nil
+                    indexByID[separator.id] = rows.count - 1
+                    rows[rows.count - 1] = separator
+                } else {
+                    append(separator)
+                }
                 currentEpisodeStartRow = rows.count - 1
             }
             lastUserDate = nil
