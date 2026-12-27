@@ -66,6 +66,16 @@ Added after the owner's use (2026-12-27: "let's make the popover resizable (with
 - The size is kept across launches. One kept on a larger screen is shown clamped to this one and kept as it was. The broken-out window opens the first time at the popover's size.
 - The limits and the drag rule are `ChatSurfaceSize` in the core library.
 
+## Opening apps from the field
+
+Added after the owner's use (2026-12-27: "let's do another experiment we we try to sneak app launching back into the popover. it shoudl be minimal visually and feel like an autocomplete. if it's recognized, it activates without waking the agent"). It is behind its own switch, "Open apps from the chat's field", and works only on the chat surface.
+
+- **What counts.** One line, no image attached, at least two characters, and the whole draft, ignoring case and accents, is the start of an app's name or of the name from one of its words on: "saf" for Safari, "chr" for Google Chrome. A launch verb does not count, so "open safari" goes to the agent like "open safari and find my tabs". The main panel's guards hold: a short everyday word such as "find" or a sentence fragment offers nothing. The app has to be the matcher's clear first choice, with no close second, so on a Mac with Safari Technology Preview "saf" offers neither until the owner has opened Safari from it once and the learned use puts it ahead. Apps only, never a quick action. The rule is `ChatFieldAppCompletion` in the core library.
+- **How it shows.** The rest of the name after the insertion point in the tertiary label color, the app's icon in place of the field's triangle, in the same room, and the key hints line saying "↵ open Safari" and "esc dismiss". Nothing changes size or moves. VoiceOver hears "Return opens Safari", and "Return sends to Mac" when the match goes.
+- **Keys.** Return opens the app, empties the field, and closes the popover; the broken-out window stays. Escape puts the completion away for the draft and what is typed after it, so Return sends the text, and a second Escape closes the popover. Typing past the name drops the match. Right Arrow or Tab at the end takes the rest of the name as typed text, and the app stays matched. Command-Return always sends.
+- **The thread.** No line shows. The opening is kept in the shown agent's thread, as the launcher keeps an opening in the default agent's, so it joins that agent's next request. One that lands while a task runs is not kept, as with the launcher.
+- **Cost.** Matching reads the instant actions' list of apps in memory, never the disk, on each change to the draft. An app's icon is read once, the first time it matches, and kept.
+
 ## Open, for use to settle
 
 - Whether one surface is enough, or a long chat in a window should leave the popover free for a quick word with another agent.

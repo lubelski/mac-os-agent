@@ -28,6 +28,14 @@ final class ChatSurfaceModel {
     @ObservationIgnored var openSettings: () -> Void = {}
     /// Escape in the field, once the field has nothing of its own to dismiss.
     @ObservationIgnored var escape: () -> Void = {}
+    /// The draft the owner put the app completion away for with Escape. See
+    /// `ChatFieldAppOpening.swift`.
+    var dismissedCompletionDraft: String?
+    /// For a preview: whether the field matches apps, in place of the experiment's switch, so
+    /// a render never reads or writes the owner's preferences.
+    @ObservationIgnored var previewOpensApps: Bool?
+    /// Closes the popover once an app is opened from the field. The window stays.
+    @ObservationIgnored var closeAfterOpeningApp: () -> Void = {}
 }
 
 /// The chat surface of the "Chat in a menu bar popover" experiment: one agent's chat at a time,
@@ -74,6 +82,10 @@ final class ChatSurfaceController: NSObject, NSPopoverDelegate, NSWindowDelegate
         model.toggleShape = { [weak self] in self?.toggleShape() }
         model.choose = { [weak self] id in self?.carryOut(.show(agentID: id)) }
         model.escape = { [weak self] in self?.escape() }
+        model.closeAfterOpeningApp = { [weak self] in
+            guard let self, presence.shape == .docked else { return }
+            hide()
+        }
     }
 
     // MARK: - Requests

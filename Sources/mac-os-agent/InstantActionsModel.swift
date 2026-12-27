@@ -73,6 +73,7 @@ final class InstantActions {
         summaries: ToolCallSummaries = .builtIn
     ) {
         engine = InstantActionEngine(providers: [ApplicationInstantActions(applications: applications)])
+        applicationEngine = engine
         self.quickActionLibrary = quickActionLibrary
         self.summaries = summaries
         self.catalog = catalog
@@ -125,8 +126,20 @@ final class InstantActions {
     private func rebuildEngine() {
         var providers: [any InstantActionProvider] = []
         if quickActionLibrary != nil || offersFixedActions { providers.append(QuickActionInstantActions(actions: actions, summaries: summaries)) }
-        providers.append(ApplicationInstantActions(applications: applications, runningPaths: runningPaths()))
+        let applicationProvider = ApplicationInstantActions(applications: applications, runningPaths: runningPaths())
+        providers.append(applicationProvider)
         engine = InstantActionEngine(providers: providers)
+        applicationEngine = InstantActionEngine(providers: [applicationProvider])
+    }
+
+    /// The apps alone, for the chat surface's field, which offers no quick actions.
+    @ObservationIgnored private var applicationEngine = InstantActionEngine(providers: [])
+
+    /// What the apps alone offer for a text, ranked with what was learned, for the chat
+    /// surface's field. It leaves this model's own draft and suggestion alone, since the main
+    /// panel's field uses them. It reads only what is in memory. See `ChatFieldAppCompletion`.
+    func applicationSuggestion(for text: String) -> InstantActionSuggestion? {
+        applicationEngine.suggestion(for: text, history: history, now: clock())
     }
 
     /// The incognito window's instant actions: the same apps, ranked by what the main panel has
