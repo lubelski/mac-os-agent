@@ -93,9 +93,11 @@ private struct ChatSurfaceContent: View {
     /// in it.
     private var fieldBox: some View {
         HStack(alignment: .top, spacing: 8) {
-            Image(systemName: "sparkle")
-                .font(.system(size: 12))
-                .foregroundStyle(.secondary)
+            // The app's mark, as the chat window's field has it, in the system's accent color
+            // where the chat window takes its theme's.
+            LogoTriangle()
+                .fill(Color.accentColor)
+                .frame(width: 12, height: 12)
                 .frame(height: ChatSurfaceField.metrics.rowHeight)
                 .accessibilityHidden(true)
             field

@@ -159,10 +159,15 @@ import Testing
     // MARK: - The menu bar icon
 
     @Test func theIconHasADotWhileRepliesAreUnreadAndStaysATemplate() throws {
-        let plain = try #require(StatusIcon.image(symbol: "sparkle", description: "mac-os-agent", unread: false))
-        let dotted = try #require(StatusIcon.image(symbol: "sparkle", description: "mac-os-agent", unread: true))
+        let plain = StatusIcon.image(.idle, description: "mac-os-agent", unread: false)
+        let dotted = StatusIcon.image(.idle, description: "mac-os-agent", unread: true)
         #expect(plain.isTemplate && dotted.isTemplate)
+        // Every state on one canvas, so nothing in the menu bar moves when it changes.
+        for state in StatusIcon.State.allCases {
+            #expect(StatusIcon.image(state, description: "mac-os-agent", unread: false).size == StatusIcon.canvas)
+        }
         #expect(dotted.size == StatusIcon.canvas)
+        #expect(plain.accessibilityDescription == "mac-os-agent")
         #expect(dotted.accessibilityDescription == "mac-os-agent, with unread replies")
         // Its top right corner is drawn, where the dot is, and the plain one's is not.
         #expect(alpha(dotted, atTopRight: true) > 0.5)

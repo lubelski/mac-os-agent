@@ -1,4 +1,5 @@
 import AppKit
+import MacOSAgentCore
 
 /// The app's name as macOS shows it, from the bundle: its display name, else its name. The
 /// menu bar menu names the app by it. A run with no bundle, such as the tests, has neither and
@@ -14,40 +15,56 @@ enum AppName {
     }
 }
 
-/// The menu bar icon: a symbol for what the app is doing, and with named agents on, a small
-/// dot at its top right while any agent has replies the owner has not seen. It stays a
-/// template image, so the menu bar draws it in its own color, light or dark.
+/// The menu bar icon: the app's own mark for what the app is doing, the summoned bar with a text
+/// cursor in it, or three dots while a task runs, or a raised hand while a go-ahead waits. With
+/// named agents on, a small dot sits at its top right while any agent has replies the owner has
+/// not seen. Every state is drawn on one canvas, so nothing in the menu bar moves when it
+/// changes, and it stays a template image, so the menu bar draws it in its own color.
 enum StatusIcon {
-    /// The dot's diameter, and the clear ring cut around it so it reads against the symbol.
+    /// The dot's diameter, and the clear ring cut around it so it reads against the mark.
     static let dotSize: CGFloat = 6
     static let ringWidth: CGFloat = 1.5
-    static let canvas = NSSize(width: 20, height: 16)
+    static let canvas = NSSize(width: StatusMarkDrawing.canvas.width, height: StatusMarkDrawing.canvas.height)
 
-    static func image(symbol: String, description: String, unread: Bool) -> NSImage? {
-        guard let base = NSImage(systemSymbolName: symbol, accessibilityDescription: description)?
-            .withSymbolConfiguration(.init(pointSize: 13, weight: .regular))
-        else { return nil }
-        guard unread else {
-            base.isTemplate = true
-            return base
-        }
+    enum State: CaseIterable {
+        case idle
+        case working
+        case waitingForGoAhead
+    }
+
+    static func image(_ state: State, description: String, unread: Bool) -> NSImage {
+        let hand = state == .waitingForGoAhead
+            ? NSImage(systemSymbolName: "hand.raised.fill", accessibilityDescription: nil)?
+                .withSymbolConfiguration(.init(pointSize: 13, weight: .regular))
+            : nil
         let image = NSImage(size: canvas, flipped: false) { rect in
-            let size = base.size
-            let symbolRect = CGRect(
-                x: ((rect.width - size.width) / 2).rounded(), y: ((rect.height - size.height) / 2).rounded(),
-                width: size.width, height: size.height)
-            base.draw(in: symbolRect)
-            let dot = CGRect(x: rect.maxX - dotSize, y: rect.maxY - dotSize, width: dotSize, height: dotSize)
-            // A clear ring first, so the dot stands apart from the symbol under it.
-            NSGraphicsContext.current?.compositingOperation = .clear
-            NSBezierPath(ovalIn: dot.insetBy(dx: -ringWidth, dy: -ringWidth)).fill()
-            NSGraphicsContext.current?.compositingOperation = .sourceOver
-            NSColor.black.setFill()
-            NSBezierPath(ovalIn: dot).fill()
+            guard let context = NSGraphicsContext.current?.cgContext else { return false }
+            switch state {
+            case .idle, .working:
+                // Pixels to a point, so the outline can stay on whole pixels at 1x.
+                let scale = context.userSpaceToDeviceSpaceTransform.a
+                StatusMarkDrawing.draw(state == .idle ? .idle : .working, in: context, scale: scale)
+            case .waitingForGoAhead:
+                if let hand {
+                    let size = hand.size
+                    hand.draw(in: CGRect(
+                        x: ((rect.width - size.width) / 2).rounded(), y: ((rect.height - size.height) / 2).rounded(),
+                        width: size.width, height: size.height))
+                }
+            }
+            if unread {
+                let dot = CGRect(x: rect.maxX - dotSize, y: rect.maxY - dotSize, width: dotSize, height: dotSize)
+                // A clear ring first, so the dot stands apart from the mark under it.
+                NSGraphicsContext.current?.compositingOperation = .clear
+                NSBezierPath(ovalIn: dot.insetBy(dx: -ringWidth, dy: -ringWidth)).fill()
+                NSGraphicsContext.current?.compositingOperation = .sourceOver
+                NSColor.black.setFill()
+                NSBezierPath(ovalIn: dot).fill()
+            }
             return true
         }
         image.isTemplate = true
-        image.accessibilityDescription = "\(description), with unread replies"
+        image.accessibilityDescription = unread ? "\(description), with unread replies" : description
         return image
     }
 }

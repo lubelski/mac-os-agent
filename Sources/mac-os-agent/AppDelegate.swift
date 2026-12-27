@@ -421,23 +421,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// The icon shows a task running, or waiting for a go-ahead, in any window.
     private func updateStatusIcon() {
-        let symbol: String
+        let state: StatusIcon.State
         let description: String
         let sessions = allSessions
         let name = AppName.display()
         if sessions.contains(where: { $0.pendingConfirmation != nil }) {
-            symbol = "hand.raised.fill"
+            state = .waitingForGoAhead
             description = "\(name) is waiting for your go-ahead"
         } else if sessions.contains(where: \.isRunning) {
-            symbol = "sparkle.magnifyingglass"
+            state = .working
             description = "\(name) is working"
         } else {
-            symbol = "sparkle"
+            state = .idle
             description = name
         }
         // A dot while any agent has replies the owner has not seen.
         let unread = runtimes.contains { $0.session.unreadReplies.count > 0 }
-        statusItem.button?.image = StatusIcon.image(symbol: symbol, description: description, unread: unread)
+        statusItem.button?.image = StatusIcon.image(state, description: description, unread: unread)
         // The tooltip names the shortcut, read when the pointer rests on the icon.
         statusItem.button?.toolTip = summonTrigger?.displayName.map { "\(description)\n\($0) shows the launcher" } ?? description
         // A task ending, a go-ahead answered, or the incognito window closing can be what an

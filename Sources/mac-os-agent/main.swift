@@ -118,6 +118,13 @@ MainActor.assumeIsolated {
         app.run()
         return
     }
+    if let index = arguments.firstIndex(of: StatusIconPreview.argument), index + 1 < arguments.count,
+       let target = PreviewRender.target
+    {
+        // The menu bar icon's states, drawn into a bitmap. No window.
+        let appearance = arguments.firstIndex(of: "--appearance").flatMap { $0 + 1 < arguments.count ? arguments[$0 + 1] : nil }
+        exit(StatusIconPreview.render(arguments[index + 1], dark: appearance != "light", to: target) ? 0 : 1)
+    }
     if let index = arguments.firstIndex(of: "--preview-panel"), index + 1 < arguments.count,
        let window = ChatSurfacePreview.window(named: arguments[index + 1])
     {
