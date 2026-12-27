@@ -588,4 +588,9 @@ What has been decided for mac-os-agent and built. [planned.md](planned.md) has w
     - Afterward: what is deleted if it wins, and what is deleted if it loses.
   - An experiment that wins replaces what it was tried against. The old path is deleted in the pull request that makes the experiment the default, and its switch goes with it. An experiment that loses is deleted whole: its switch, code, tests, previews, and its lines in this file. Whether a winner may instead keep the old path as a setting is not decided. See Open in [planned.md](planned.md).
   - An experiment is judged against [VISION.md](../VISION.md): it has to make one of the three kinds of request faster or more certain without slowing the other two.
-  - No feature is being tried now. "Named agents" and "Launcher with a bar and stacked panels" won and are above.
+  - "Named agents" and "Launcher with a bar and stacked panels" won and are above. One feature is being tried now.
+  - **Chat in a menu bar popover.** A click on the menu bar icon opens an agent's chat in a popover under the icon, in system styling, and the chat can break out into a window. The shape is in [menu-bar-popover.md](menu-bar-popover.md).
+    - Question: is a popover under the menu bar icon, reachable from every Space, a better home for quick chats than a floating window, and does system styling serve the chat as well as the theme does?
+    - Wins when: the owner leaves the switch on and stops reaching for the floating chat window, and breaking out covers the chats that outgrow the popover.
+    - Decide by: a week of daily use with the switch on.
+    - Afterward: if it wins, the popover and its window become the chat, and the borderless chat windows, the drawer, "Chats open in", and whatever of the theme system only they used are deleted. If it loses, the switch, the popover, its window, its views, tests, and previews, and these lines are deleted. If only the styling wins, or only the popover, that half is kept and the other deleted.
