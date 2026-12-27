@@ -140,7 +140,7 @@ public struct Transcript: Equatable, Sendable {
     /// its own to be found by its call, as Settings, History finds one for its command pane
     /// (`HistoryPanes.call`). An opening then shows nothing.
     public let showsLines: Bool
-    /// False in a chat window of the named agents experiment, which is only a chat: what the
+    /// False in an agent's chat, which is only a chat: what the
     /// owner did without a message, an app opened or a quick action run, shows nothing at all,
     /// not even a line. It is still in the thread. Read only with `showsLines` on.
     public let showsOwnerActions: Bool

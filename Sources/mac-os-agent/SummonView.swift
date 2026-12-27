@@ -28,12 +28,7 @@ struct SummonView: View {
                 incognito: session.isIncognito
                     ? .init(canClear: canClear, clear: { session.requestDiscard(.clear) })
                     : nil,
-                modelID: session.modelID,
-                chat: session.chatTitle.map { title in
-                    .init(
-                        name: title.name, subtitle: title.subtitle, showAbout: { session.showAbout?() },
-                        drawerIsOpen: session.drawerIsOpen, toggleDrawer: { session.toggleDrawer?() })
-                })
+                modelID: session.modelID)
             PanelDivider()
             HistoryView(session: session, now: now)
             if let discard = session.pendingDiscard {

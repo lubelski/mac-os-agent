@@ -85,8 +85,8 @@ public struct AgentChatFigures: Equatable, Sendable {
     }
 }
 
-/// How many of an agent's replies arrived while its chat window was not in front of the
-/// owner, as a person's chat counts unread messages. Showing the window clears it.
+/// How many of an agent's replies arrived while its chat was not in front of the owner, as a
+/// person's chat counts unread messages. Showing the chat clears it.
 public struct UnreadReplies: Equatable, Sendable {
     public private(set) var count = 0
 

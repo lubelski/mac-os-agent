@@ -17,15 +17,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var agents: AgentsController!
     /// Every agent while the app runs, in the roster's order.
     private var runtimes: [AgentRuntime] { agents?.runtimes ?? [] }
-    /// The default agent's chat window, which the menu bar icon shows and the incognito window
-    /// opens beside. Nil with no agents.
-    private var panel: SummonPanel?
-    /// Each agent's chat window, a window each or one window with a drawer.
+    /// Each agent's chat, shown in the chat surface under the menu bar icon.
     private var chats: AgentChats!
     /// What Return does without the model, which the launcher matches against. One for the app.
     private var instantActions: InstantActions!
-    /// Follows "Chats open in" in Settings › Agents.
-    private var chatsOpenInObserver: (any NSObjectProtocol)?
     private var incognito: IncognitoWindowController!
     private var summonTrigger: SummonTriggerController!
     /// Each agent's own shortcut, which shows or hides its chat from any app.
@@ -143,35 +138,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         for session in runtimes.map(\.session) {
             wire(session)
         }
-        // Each agent has a chat window of its own, made before its session starts, and the
-        // default agent's is the one the menu bar icon shows. With no agents there is none,
-        // and the launcher still opens apps and runs quick actions.
-        let chats = AgentChats(roster: roster, usageLog: usageLog)
-        // A window each, or one window with a drawer. A change in Settings applies at once.
-        chats.mode = ChatsOpenIn.current()
-        chatsOpenInObserver = NotificationCenter.default.addObserver(
-            forName: UserDefaults.didChangeNotification, object: UserDefaults.standard, queue: .main
-        ) { [weak chats] _ in
-            MainActor.assumeIsolated {
-                chats?.mode = ChatsOpenIn.current()
-                // The Chat in a menu bar popover switch, which also takes effect at once.
-                chats?.surfaceSwitchMayHaveChanged()
-            }
-        }
-        self.chats = chats
-        // The chat surface of the Chat in a menu bar popover experiment, which hangs from the
-        // menu bar icon. It is used only while the switch is on.
+        // Every agent's chat shows in the chat surface, which hangs from the menu bar icon: a
+        // popover that breaks out into a window. Each agent's chat is made before its session
+        // starts. With no agents there is none, and the launcher still opens apps and runs
+        // quick actions.
         let surface = ChatSurfaceController(memory: ChatSurfaceMemory(defaults: .standard))
         surface.anchor = { [weak self] in self?.statusItem?.button }
-        surface.session = { [weak chats] id in chats?.panel(for: id)?.session }
-        surface.defaultAgentID = { roster.defaultAgent?.id }
-        surface.model.agents = { [weak chats] in chats?.launcherAgents() ?? [] }
         surface.model.openSettings = { [weak self] in self?.settings.show() }
-        chats.surface = surface
+        let chats = AgentChats(roster: roster, usageLog: usageLog, surface: surface)
+        self.chats = chats
         // Settings for an agent, from the launcher, About, and the menu.
         chats.openSettingsAt = { [weak self] id in self?.showAgentsSettings(agentID: id) }
         for runtime in runtimes { chats.add(runtime) }
-        followDefaultChat()
         // A change made while the app was not running, or while it runs, is journaled as made
         // outside the app, so the history has no holes.
         for runtime in runtimes {
@@ -181,28 +159,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         agents.didAdd = { [weak self] runtime in
             wire(runtime.session)
             runtime.watchMemory()
-            // Its chat window, before its session starts, as at launch.
+            // Its chat, before its session starts, as at launch.
             self?.chats.add(runtime)
             Task { await runtime.session.start() }
-            self?.followDefaultChat()
             self?.updateStatusIcon()
         }
         agents.willRemove = { [weak self] runtime in self?.chats.remove(agentID: runtime.definition.id) }
         agents.didRemove = { [weak self] in
-            self?.followDefaultChat()
             self?.updateStatusIcon()
         }
-        // A chat's title bar follows a rename in Settings, and the menu bar icon the default.
+        // A chat's header follows a rename in Settings.
         agents.namesChanged = { [weak self] in
             guard let self else { return }
             for runtime in runtimes {
                 guard let entry = roster.agent(runtime.definition.id) else { continue }
                 runtime.session.chatTitle = AgentSession.ChatTitle(name: entry.name, subtitle: entry.subtitle)
             }
-            followDefaultChat()
-            // The launcher's agent rows and where a request goes follow too, and the drawer.
+            // The launcher's agent rows and where a request goes follow too, and the surface's
+            // menu of agents.
             launcher?.model.refresh()
-            chats.refreshDrawer()
+            chats.refreshAgents()
         }
 
         incognito = IncognitoWindowController(makeSession: {
@@ -213,7 +189,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             incognito.imageInputSupported = imageInputSupported(incognito)
             return incognito
         })
-        incognito.mainPanelFrame = { [weak self] in self?.panel?.placedFrame }
         incognito.onChange = { [weak self] in self?.updateStatusIcon() }
 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
@@ -222,7 +197,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         statusItem.button?.target = self
         statusItem.button?.action = #selector(statusItemPressed(_:))
         statusItem.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
-        statusItem.button?.setAccessibilityHelp("Shows or hides the default agent's chat. Opens the menu with a right click or Control-click.")
+        statusItem.button?.setAccessibilityHelp("Shows or hides the chat, in a popover under the icon. Opens the menu with a right click or Control-click.")
         statusItem.button?.setAccessibilityCustomActions([
             NSAccessibilityCustomAction(name: "Show or Hide the Chat") { [weak self] in
                 self?.statusItemToggle()
@@ -241,8 +216,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if let problem = summonTrigger.start() {
             problems.record("Shortcut", problem)
         }
-        // Each agent's shortcut shows or hides its chat: brought forward with its field ready,
-        // back from the Dock, or into the drawer's window, and hidden when already in front.
+        // Each agent's shortcut shows or hides its chat in the surface: shown with its field
+        // ready, and hidden when already in front.
         agentShortcuts = AgentShortcutsController(roster: roster, launcher: summonTrigger)
         agentShortcuts.pressed = { [weak self] id in self?.chats.toggleChat(agentID: id) }
         for problem in agentShortcuts.start() {
@@ -269,17 +244,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         let updater = AppUpdater { [weak self] in self?.relaunchActivity() ?? .init() }
         self.updater = updater
-        // The panel menu's Check for Updates runs the same check as the menu bar menu's, and
-        // like it is there only in a build with a feed. The incognito window's menu has none.
-        if updater.isAvailable {
-            let updateCheck = PanelPlacement.UpdateCheck(
-                canCheck: { updater.canCheck },
-                check: { [weak self] in self?.checkForUpdates() })
-            panel?.placement.updateCheck = updateCheck
-            // Every chat window's menu has it, including one made later.
-            for chat in chats.panels.values { chat.placement.updateCheck = updateCheck }
-            chats.configure = { $0.placement.updateCheck = updateCheck }
-        }
         settings = SettingsWindowController(
             account: account, roster: roster, prompt: agents.defaultRuntime?.prompt ?? factory.prompt(for: .first),
             usageLog: usageLog, tools: agents.defaultRuntime?.tools ?? sharedTools, history: agents.defaultRuntime?.thread,
@@ -296,9 +260,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         Task { await mcp.start() }
 
-        // For checking the panel without pressing the hotkey, such as from a script.
-        if CommandLine.arguments.contains("--summon-at-launch") {
-            panel?.summon()
+        // For checking the chat without clicking the menu bar icon, such as from a script.
+        if CommandLine.arguments.contains("--summon-at-launch"), let id = roster.defaultAgent?.id {
+            chats.showChat(agentID: id)
         }
 
         for (runtime, error) in unopenedThreads {
@@ -310,12 +274,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             NSApp.activate()
             alert.runModal()
         }
-    }
-
-    /// The default agent's chat, which the menu bar icon shows, follows the default as Settings
-    /// adds, deletes, or picks agents. With no agents there is none.
-    private func followDefaultChat() {
-        panel = roster.defaultAgent.flatMap { chats.panel(for: $0.id) }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -331,30 +289,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         launcherPanel().toggle()
     }
 
-    /// A click on the menu bar icon: the default agent's chat. With no agents there is no chat,
-    /// so it shows the launcher.
+    /// A click on the menu bar icon: the chat surface, in the popover or its window, on the
+    /// agent it showed last or the default agent. With no agents there is no chat, so it shows
+    /// the launcher.
     private func statusItemToggle() {
-        // With Chat in a menu bar popover on, the surface: the popover, or its window.
-        if let shown = chats.surfaceMenuBarClick() {
-            if !shown { launcherPanel().toggle() }
-            return
-        }
-        // With the drawer, the icon shows or hides whichever agent's chat the window has.
-        if chats.mode == .drawer, let id = chats.shownID, let shown = chats.panel(for: id) {
-            shown.toggle()
-            return
-        }
-        if let panel {
-            panel.toggle()
-        } else {
-            launcherPanel().toggle()
-        }
+        if !chats.menuBarClick() { launcherPanel().toggle() }
     }
 
     // MARK: - Reaching an agent
 
-    /// Brings an agent's chat window forward. For the launcher's agent rows and the menu's
-    /// agents. False with no such agent.
+    /// Shows an agent's chat. For the launcher's agent rows and the menu's agents. False with
+    /// no such agent.
     @discardableResult
     func showChat(agentID: String) -> Bool {
         chats.showChat(agentID: agentID)
@@ -578,8 +523,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func stopIncognitoTask() { incognito.session?.stop() }
 
-    /// Opens the incognito window beside the default agent's chat, or brings it forward. The
-    /// chat stays as it is.
+    /// Opens the incognito window, or brings it forward. The chat stays as it is.
     @objc private func openIncognito() {
         incognito.open()
     }

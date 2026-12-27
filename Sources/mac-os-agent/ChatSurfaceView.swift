@@ -120,8 +120,8 @@ private struct ChatSurfaceContent: View {
         .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color(nsColor: .separatorColor), lineWidth: 1))
     }
 
-    /// The app's mark, as the chat window's field has it, in the system's accent color where
-    /// the chat window takes its theme's. While the draft completes to an app, that app's icon
+    /// The app's mark, as the themed panel's field has it, in the system's accent color where
+    /// the themed panel takes its theme's. While the draft completes to an app, that app's icon
     /// takes its place, in the same 12 point room, so nothing moves. It is drawn at 16 points
     /// over that room, since an app icon's art stops short of its edges, so it looks the
     /// triangle's size.
@@ -342,7 +342,7 @@ private struct ChatSurfaceHeader: View {
 // MARK: - The thread
 
 /// The whole thread, oldest at the top, in plain order: a new episode is the next thing in it,
-/// under its date line, with no page of its own. The chat window gives a fresh episode an empty
+/// under its date line, with no page of its own. The themed panel gives a fresh episode an empty
 /// page that holds the earlier ones out of view. The surface does not. It opens at the latest
 /// row and follows new rows while the owner is at the bottom.
 struct NativeThread: View {

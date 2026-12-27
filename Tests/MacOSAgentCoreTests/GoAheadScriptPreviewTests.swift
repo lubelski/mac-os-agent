@@ -2,21 +2,6 @@ import Foundation
 import Testing
 @testable import MacOSAgentCore
 
-@Suite struct ChatsOpenInTests {
-    let suiteName = "mac-os-agent-chats-open-in-\(UUID().uuidString)"
-
-    @Test func aWindowEachUntilChangedAndTheChoicesNamed() throws {
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
-        defer { defaults.removePersistentDomain(forName: suiteName) }
-        #expect(ChatsOpenIn.current(defaults) == .windowEach)
-        ChatsOpenIn.set(.drawer, defaults)
-        #expect(ChatsOpenIn.current(defaults) == .drawer)
-        defaults.set("nonsense", forKey: ChatsOpenIn.key)
-        #expect(ChatsOpenIn.current(defaults) == .windowEach)
-        #expect(ChatsOpenIn.allCases.map(\.title) == ["A Window Each", "One Window with a Drawer"])
-    }
-}
-
 @Suite struct GoAheadScriptPreviewTests {
     @Test func aScriptThatFitsShowsWholeWithNoWindow() {
         let preview = GoAheadScriptPreview("cd ~/Downloads\nls\nrm a.dmg\necho done")

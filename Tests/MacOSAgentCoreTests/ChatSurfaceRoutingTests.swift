@@ -110,15 +110,4 @@ import Testing
         #expect(memory.shape == .docked)
         #expect(memory.agentID == nil)
     }
-
-    @Test func theExperimentIsOffByDefaultAndTakesEffectNow() throws {
-        let name = "mac-os-agent-chat-surface-tests-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: name))
-        defer { UserDefaults.standard.removePersistentDomain(forName: name) }
-        #expect(!Experiment.chatInMenuBarPopover.isOn(defaults))
-        Experiment.chatInMenuBarPopover.set(true, defaults)
-        #expect(Experiment.chatInMenuBarPopover.isOn(defaults))
-        #expect(Experiment(rawValue: "chatInMenuBarPopover") == .chatInMenuBarPopover)
-        #expect(Experiment.chatInMenuBarPopover.whenAChangeTakesEffect == "Now.")
-    }
 }

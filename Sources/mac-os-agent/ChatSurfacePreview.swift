@@ -2,7 +2,7 @@ import AppKit
 import MacOSAgentCore
 import SwiftUI
 
-/// Stand-in states of the chat surface, the "Chat in a menu bar popover" experiment, for
+/// Stand-in states of the chat surface, where every agent's chat shows, for
 /// `scripts/render-previews.sh panel:<name>`. Placeholder agents and data only: Mac, Bob, and
 /// Jane, and the folders of a stand-in owner.
 ///

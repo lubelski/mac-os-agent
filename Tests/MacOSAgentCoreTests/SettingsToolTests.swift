@@ -285,14 +285,14 @@ private let sampleServers = """
 
     @Test func experimentsListEveryKeyWithItsSwitchAndWhenAChangeTakesEffect() async throws {
         let setup = try Setup()
-        Experiment.chatInMenuBarPopover.set(true, setup.defaults)
+        Experiment.openAppsFromChatField.set(true, setup.defaults)
         let tool = ReadSettingsTool(access: setup.access(pool: .empty))
         let result = try #require(JSONValue.parse(await tool.run(arguments: ["area": "experiments"], context: context())))
         let experiments = try #require(result["experiments"]?.arrayValue)
         #expect(experiments.compactMap { $0["key"]?.stringValue } == Experiment.allCases.map(\.rawValue))
-        let popover = try #require(experiments.first { $0["key"] == "chatInMenuBarPopover" })
-        #expect(popover["on"] == true)
-        #expect(popover["takes_effect"] == "Now.")
+        let opensApps = try #require(experiments.first { $0["key"] == "openAppsFromChatField" })
+        #expect(opensApps["on"] == true)
+        #expect(opensApps["takes_effect"] == "Now.")
     }
 
     @Test func anUnknownAreaIsAnError() async throws {
@@ -401,9 +401,9 @@ private let sampleServers = """
         }
         #expect(setup.serversText == before)
         #expect(pool.settings.isEnabled("weather"))
-        let experiment = await tool.run(arguments: ["area": "experiments", "change": ["experiment": "chatInMenuBarPopover", "on": true]], context: context(approve: false))
+        let experiment = await tool.run(arguments: ["area": "experiments", "change": ["experiment": "openAppsFromChatField", "on": true]], context: context(approve: false))
         #expect(experiment == ChangeSettingsTool.declinedOutput)
-        #expect(!Experiment.chatInMenuBarPopover.isOn(setup.defaults))
+        #expect(!Experiment.openAppsFromChatField.isOn(setup.defaults))
     }
 
     @Test func removingAServerKeepsTheOthers() async throws {
@@ -442,19 +442,20 @@ private let sampleServers = """
         let setup = try Setup()
         let asked = Asked()
         let tool = ChangeSettingsTool(access: setup.access(pool: .empty))
-        let on = await tool.run(arguments: ["area": "experiments", "change": ["experiment": "chatInMenuBarPopover", "on": true]], context: context(asked: asked))
-        #expect(Experiment.chatInMenuBarPopover.isOn(setup.defaults))
+        let on = await tool.run(arguments: ["area": "experiments", "change": ["experiment": "openAppsFromChatField", "on": true]], context: context(asked: asked))
+        #expect(Experiment.openAppsFromChatField.isOn(setup.defaults))
         #expect(on.contains("Takes effect: Now."))
-        #expect(asked.requests.first?.text.contains("Turn on the experiment “Chat in a menu bar popover”") == true)
-        let again = await tool.run(arguments: ["area": "experiments", "change": ["experiment": "chatInMenuBarPopover", "on": true]], context: context(asked: asked))
+        #expect(asked.requests.first?.text.contains("Turn on the experiment “Open apps from the chat's field”") == true)
+        let again = await tool.run(arguments: ["area": "experiments", "change": ["experiment": "openAppsFromChatField", "on": true]], context: context(asked: asked))
         #expect(again.contains("already on"))
         #expect(asked.requests.count == 1)
-        let off = await tool.run(arguments: ["area": "experiments", "change": ["experiment": "chatInMenuBarPopover", "on": false]], context: context())
+        let off = await tool.run(arguments: ["area": "experiments", "change": ["experiment": "openAppsFromChatField", "on": false]], context: context())
         #expect(off.contains("Turned off"))
-        #expect(!Experiment.chatInMenuBarPopover.isOn(setup.defaults))
+        #expect(!Experiment.openAppsFromChatField.isOn(setup.defaults))
         let unknown = await tool.run(arguments: ["area": "experiments", "change": ["experiment": "darkMode", "on": true]], context: context())
-        #expect(unknown.hasPrefix("Error:") && unknown.contains("chatInMenuBarPopover"))
+        #expect(unknown.hasPrefix("Error:") && unknown.contains("openAppsFromChatField"))
         #expect(setup.defaults.object(forKey: "ExperimentNamedAgents") == nil)
+        #expect(setup.defaults.object(forKey: "ExperimentChatInMenuBarPopover") == nil)
     }
 
     @Test func throughUseToolTheCardIsOnTheUseToolRowAndItsRowReadsAsTheChange() async throws {

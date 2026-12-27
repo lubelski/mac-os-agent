@@ -1,10 +1,10 @@
 # The chat in a menu bar popover
 
-An agent's chat is a free-floating window today. It sits on one Space, so from any other Space it is out of reach. This tries another shape: a click on the menu bar icon opens the chat in a popover under the icon, on whichever Space is in front, for quick chats. A longer chat can be broken out into a window.
+Every agent's chat is in a popover under the menu bar icon, on whichever Space is in front, for quick chats. A longer chat can be broken out into a window. Before this, an agent's chat was a free-floating window that sat on one Space, so from any other Space it was out of reach.
 
 The owner asked for it on 2026-12-27, to try: a menu bar item that opens a popover "for quick chats", reachable "from any space", with "a way to break it out for longer chats", in "more native styling and not our theme system". Messages keep "the left aligned shape" and tool calls their "concise" descriptions. The rest of the presentation was left to be rethought. No mockups were drawn. The design details below are the builder's choices, and any of them can change.
 
-It is built behind the "Chat in a menu bar popover" switch in Settings, Experiments. With the switch off the app is as it was. The four lines every experiment carries are in [decided.md](decided.md) under Experiments.
+It was built behind the "Chat in a menu bar popover" switch in Settings, Experiments, and it won the same day (owner, 2026-12-27: "the popover experiment can graduate. it's great."). The switch, the floating chat windows, the drawer, and "Chats open in" were deleted. The record, with the four lines it was tried with, is under "The chat surface" in [decided.md](decided.md).
 
 ## The shape
 
@@ -16,7 +16,7 @@ There is one chat surface, and it has two shapes.
 
 The surface shows one agent's chat at a time. Its header names the agent, and with more than one agent the name is a menu of the agents, each with its unread count. So there is one popover for every agent, and no popover or menu bar icon per agent.
 
-Everything that showed an agent's chat window shows the surface on that agent instead: the menu bar icon (the default agent the first time, then whichever agent it last showed), each agent's own shortcut, an agent's row in the menu bar menu, and a request sent from the launcher. An agent's shortcut pressed while the surface is open on that agent closes it.
+Everything that showed an agent's chat window before shows the surface on that agent: the menu bar icon (the default agent the first time, then whichever agent it last showed), each agent's own shortcut, an agent's row in the menu bar menu, and a request sent from the launcher. An agent's shortcut pressed while the surface is open on that agent closes it.
 
 What does not change: the launcher and its shortcut, the right-click menu, Settings, the incognito window, and an agent's About window. A task belongs to its session, so closing the popover does not stop it, and the menu bar icon still shows a task running, a go-ahead waiting, and unread replies.
 
@@ -28,7 +28,7 @@ From the top: a header, a dividing line, the thread, the go-ahead card when one 
 - **Your messages:** across the full width, text at the left, in a box with a faint tint of the accent color.
 - **The agent's replies:** plain text with no box, starting at the same left edge as the text in your messages. Only your words are boxed, so a turn reads as a prompt and what came of it.
 - **Tool calls:** one line each, as today: the tool's name, then the short description of the call, cut at the end of the line. They are set smaller and in the secondary color, with a mark at the left that turns while the call runs and says so if it failed. Calls made one after another sit close together. A click on a line opens its input and output in place, under the line. There is no inspector window beside a popover.
-- **Episodes:** a date between hairlines, as today. A new episode is the next thing in the thread, with a little more room around its date line than above a new exchange. The chat window's fresh page, an empty page as tall as the view with the earlier episodes held above it, is not used here (owner, 2026-12-27: "it should just be a more normal chronology"). A thread with nothing in it shows one quiet line.
+- **Episodes:** a date between hairlines, as today. A new episode is the next thing in the thread, with a little more room around its date line than above a new exchange. The old chat window's fresh page, an empty page as tall as the view with the earlier episodes held above it, is not used here (owner, 2026-12-27: "it should just be a more normal chronology"). A thread with nothing in it shows one quiet line.
 - **Working:** a small system progress mark, "Working…", and Stop, last in the thread.
 - **The go-ahead card:** the question, the command in a monospaced box that keeps to three lines, then Deny and Allow Once as system buttons, with Allow Once the default.
 - **The text field:** under a dividing line that runs the full width, so where the thread stops scrolling is never in doubt. It holds one icon at its left and the text, as the repo's rule says. Slash commands list in the surface, directly above the field, not in a window of their own. Attached images show as thumbnails above the field.
@@ -49,12 +49,11 @@ Built as above, with these choices where the shape was silent or came out otherw
 
 - **The menu bar icon and a broken-out window:** a click brings the window to the Space in front, as above, unless it is already in front with the focus. Then the click puts it away, the way a second click closes the popover. It stays broken out, and the next click brings it back. An agent's shortcut does the same for that agent.
 - **Docking** with the header's button opens the popover at once, on the same chat. The first time it breaks out, the window opens where the popover was.
-- **Escape** closes the slash command list first, then the popover. In the window it closes nothing, as in an ordinary window. While a go-ahead is waiting, Escape answers Deny and Return Allow Once, as on the chat window's card.
-- **The go-ahead card** also has Always Deny and Always Allow where the chat window's card offers them. A command longer than three lines says how many more there are, with Show All, which opens the window the chat window uses for a long script.
+- **Escape** closes the slash command list first, then the popover. In the window it closes nothing, as in an ordinary window. While a go-ahead is waiting, Escape answers Deny and Return Allow Once, as on the old chat window's card.
+- **The go-ahead card** also has Always Deny and Always Allow where the old chat window's card offered them. A command longer than three lines says how many more there are, with Show All, which opens the long script's window of its own.
 - **The agents menu:** beside the chevron, the count of unread replies in the other agents' chats, so a reply elsewhere shows without opening the menu.
-- **Turning the switch on** hides any chat window that is showing. Turning it off closes the surface.
 - **Shown or not** is kept by the surface from its own calls and the popover's and the window's, never asked of the popover, and each showing gets a new popover. Asking the popover left a press of an agent's shortcut doing nothing after it closed the popover, and the popover unable to open again after it was dragged out and docked (owner's first use, 2026-12-27). Only the menu bar icon's own click counts a popover its press just closed as still open. The rule is `ChatSurfacePresence` in the core library.
-- **The text field's icon** is the app's triangle mark, as in the chat window's field, in the system's accent color. It was the system's sparkle until the owner's first use.
+- **The text field's icon** is the app's triangle mark, as in the old chat window's field, in the system's accent color. It was the system's sparkle until the owner's first use.
 
 ## Resizing
 
@@ -68,9 +67,9 @@ Added after the owner's use (2026-12-27: "let's make the popover resizable (with
 
 ## Opening apps from the field
 
-Added after the owner's use (2026-12-27: "let's do another experiment we we try to sneak app launching back into the popover. it shoudl be minimal visually and feel like an autocomplete. if it's recognized, it activates without waking the agent"). It is behind its own switch, "Open apps from the chat's field", and works only on the chat surface.
+Added after the owner's use (2026-12-27: "let's do another experiment we we try to sneak app launching back into the popover. it shoudl be minimal visually and feel like an autocomplete. if it's recognized, it activates without waking the agent"). It is behind its own switch, "Open apps from the chat's field", in Settings, Experiments, and is still being tried.
 
-- **What counts.** One line, no image attached, at least two characters, and the whole draft, ignoring case and accents, is the start of an app's name or of the name from one of its words on: "saf" for Safari, "chr" for Google Chrome. A launch verb does not count, so "open safari" goes to the agent like "open safari and find my tabs". The main panel's guards hold: a short everyday word such as "find" or a sentence fragment offers nothing. The app has to be the matcher's clear first choice, with no close second, so on a Mac with Safari Technology Preview "saf" offers neither until the owner has opened Safari from it once and the learned use puts it ahead. Apps only, never a quick action. The rule is `ChatFieldAppCompletion` in the core library.
+- **What counts.** One line, no image attached, at least two characters, and the whole draft, ignoring case and accents, is the start of an app's name or of the name from one of its words on: "saf" for Safari, "chr" for Google Chrome. A launch verb does not count, so "open safari" goes to the agent like "open safari and find my tabs". The instant actions' guards hold: a short everyday word such as "find" or a sentence fragment offers nothing. The app has to be the matcher's clear first choice, with no close second, so on a Mac with Safari Technology Preview "saf" offers neither until the owner has opened Safari from it once and the learned use puts it ahead. Apps only, never a quick action. The rule is `ChatFieldAppCompletion` in the core library.
 - **How it shows.** The rest of the name after the insertion point in the tertiary label color, the app's icon in place of the field's triangle, in the same room, and the key hints line saying "↵ open Safari" and "esc dismiss". Nothing changes size or moves. VoiceOver hears "Return opens Safari", and "Return sends to Mac" when the match goes.
 - **Keys.** Return opens the app, empties the field, and closes the popover; the broken-out window stays. Escape puts the completion away for the draft and what is typed after it, so Return sends the text, and a second Escape closes the popover. Typing past the name drops the match. Right Arrow or Tab at the end takes the rest of the name as typed text, and the app stays matched. Command-Return always sends.
 - **The thread.** No line shows. The opening is kept in the shown agent's thread, as the launcher keeps an opening in the default agent's, so it joins that agent's next request. One that lands while a task runs is not kept, as with the launcher.
@@ -78,7 +77,7 @@ Added after the owner's use (2026-12-27: "let's do another experiment we we try 
 
 ## Open, for use to settle
 
-- Whether one surface is enough, or a long chat in a window should leave the popover free for a quick word with another agent.
+- Whether one surface is enough, or a long chat in a window should leave the popover free for a quick word with another agent. With the floating chat windows gone, the surface is the only way to see two agents' chats, one after the other.
 - Whether a click outside should close the popover while a go-ahead is waiting or a draft is typed. It does for now, since the draft and the card are kept and are there on the next click.
 - Whether opening a tool call in place is enough, or the full inspector's facts are missed.
 - Whether the incognito window and the launcher should take the same styling. Neither does yet.
