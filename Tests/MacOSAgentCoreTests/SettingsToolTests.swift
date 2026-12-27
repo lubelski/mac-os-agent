@@ -283,14 +283,16 @@ private let sampleServers = """
         #expect(added["servers"]?.arrayValue?.first?["status"]?.stringValue?.contains("added after launch") == true)
     }
 
-    /// Every experiment, by its key. No feature is being tried now, so the list is empty.
-    @Test func experimentsListEveryKey() async throws {
+    @Test func experimentsListEveryKeyWithItsSwitchAndWhenAChangeTakesEffect() async throws {
         let setup = try Setup()
+        Experiment.chatInMenuBarPopover.set(true, setup.defaults)
         let tool = ReadSettingsTool(access: setup.access(pool: .empty))
         let result = try #require(JSONValue.parse(await tool.run(arguments: ["area": "experiments"], context: context())))
         let experiments = try #require(result["experiments"]?.arrayValue)
         #expect(experiments.compactMap { $0["key"]?.stringValue } == Experiment.allCases.map(\.rawValue))
-        #expect(experiments.isEmpty)
+        let popover = try #require(experiments.first { $0["key"] == "chatInMenuBarPopover" })
+        #expect(popover["on"] == true)
+        #expect(popover["takes_effect"] == "Now.")
     }
 
     @Test func anUnknownAreaIsAnError() async throws {
@@ -399,6 +401,9 @@ private let sampleServers = """
         }
         #expect(setup.serversText == before)
         #expect(pool.settings.isEnabled("weather"))
+        let experiment = await tool.run(arguments: ["area": "experiments", "change": ["experiment": "chatInMenuBarPopover", "on": true]], context: context(approve: false))
+        #expect(experiment == ChangeSettingsTool.declinedOutput)
+        #expect(!Experiment.chatInMenuBarPopover.isOn(setup.defaults))
     }
 
     @Test func removingAServerKeepsTheOthers() async throws {
@@ -433,14 +438,22 @@ private let sampleServers = """
         #expect(unknown.hasPrefix("Error:"))
     }
 
-    /// With no feature being tried, a change to an experiment is an error and asks nothing.
-    @Test func withNoExperimentsAChangeIsAnErrorAndAsksNothing() async throws {
+    @Test func anExperimentIsTurnedOnAndOffByItsKey() async throws {
         let setup = try Setup()
         let asked = Asked()
         let tool = ChangeSettingsTool(access: setup.access(pool: .empty))
-        let output = await tool.run(arguments: ["area": "experiments", "change": ["experiment": "namedAgents", "on": true]], context: context(asked: asked))
-        #expect(output.hasPrefix("Error:") && output.contains("no feature is being tried"))
-        #expect(asked.requests.isEmpty)
+        let on = await tool.run(arguments: ["area": "experiments", "change": ["experiment": "chatInMenuBarPopover", "on": true]], context: context(asked: asked))
+        #expect(Experiment.chatInMenuBarPopover.isOn(setup.defaults))
+        #expect(on.contains("Takes effect: Now."))
+        #expect(asked.requests.first?.text.contains("Turn on the experiment “Chat in a menu bar popover”") == true)
+        let again = await tool.run(arguments: ["area": "experiments", "change": ["experiment": "chatInMenuBarPopover", "on": true]], context: context(asked: asked))
+        #expect(again.contains("already on"))
+        #expect(asked.requests.count == 1)
+        let off = await tool.run(arguments: ["area": "experiments", "change": ["experiment": "chatInMenuBarPopover", "on": false]], context: context())
+        #expect(off.contains("Turned off"))
+        #expect(!Experiment.chatInMenuBarPopover.isOn(setup.defaults))
+        let unknown = await tool.run(arguments: ["area": "experiments", "change": ["experiment": "darkMode", "on": true]], context: context())
+        #expect(unknown.hasPrefix("Error:") && unknown.contains("chatInMenuBarPopover"))
         #expect(setup.defaults.object(forKey: "ExperimentNamedAgents") == nil)
     }
 

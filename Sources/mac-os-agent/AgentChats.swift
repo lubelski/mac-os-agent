@@ -67,6 +67,16 @@ final class AgentChats {
     var openSettingsAt: (String?) -> Void = { _ in }
     /// An agent's own shortcut as menus show it, for its About window. Set by the app.
     var shortcutName: (String) -> String? = { _ in nil }
+    /// The chat surface of the "Chat in a menu bar popover" experiment: a popover under the
+    /// menu bar icon that breaks out into a window. Set by the app. While the switch is on,
+    /// everything that shows an agent's chat window shows the surface on that agent instead.
+    var surface: ChatSurfaceController? {
+        didSet { surfaceWasOn = routesToSurface }
+    }
+    /// Whether the switch is on. Read at each request, so a change takes effect at once.
+    var surfaceIsOn: () -> Bool = { Experiment.chatInMenuBarPopover.isOn() }
+    /// The switch as last seen, to tell when it changed.
+    private var surfaceWasOn = false
 
     /// - Parameter defaults: Where the drawer's open state is kept. Nil keeps it in memory.
     init(
@@ -94,6 +104,7 @@ final class AgentChats {
         session.chatTitle = AgentSession.ChatTitle(name: runtime.definition.name, subtitle: runtime.definition.subtitle)
         session.showAbout = { [weak self] in self?.showAbout(agentID: id) }
         let panel = makePanel(session, .agent(id))
+        routeThroughSurface(session, agentID: id)
         if let previous = order.last.flatMap({ panels[$0] }) {
             panel.cascadesFrom = { [weak previous] in previous?.placedFrame }
         }
@@ -123,6 +134,7 @@ final class AgentChats {
 
     /// Takes the agent's chat window away, and its About window.
     func remove(agentID id: String) {
+        surface?.agentRemoved(id)
         if shownID == id {
             drawerWindow?.detach()
             shownID = nil
@@ -149,6 +161,7 @@ final class AgentChats {
             return ChatDrawerModel.Item(id: entry.id, name: entry.name, subtitle: entry.subtitle, session: runtime.session)
         }
         drawerModel.selectedID = shownID
+        surface?.model.agentsVersion += 1
     }
 
     /// Opens or closes the drawer beside the shown chat, and keeps the choice.
@@ -284,6 +297,10 @@ final class AgentChats {
     @discardableResult
     func showChat(agentID: String) -> Bool {
         guard let panel = panels[agentID] else { return false }
+        if let surface = activeSurface {
+            surface.handle(.show(agentID), agents: surfaceAgents)
+            return true
+        }
         panel.summon()
         return true
     }
@@ -294,6 +311,10 @@ final class AgentChats {
     @discardableResult
     func toggleChat(agentID: String) -> Bool {
         guard let panel = panels[agentID] else { return false }
+        if let surface = activeSurface {
+            surface.handle(.agentShortcut(agentID), agents: surfaceAgents)
+            return true
+        }
         panel.toggle()
         return true
     }
@@ -304,7 +325,11 @@ final class AgentChats {
     @discardableResult
     func send(_ text: String, toAgent agentID: String) -> Bool {
         guard let panel = panels[agentID] else { return false }
-        if !panel.isPresented { panel.summon() }
+        if let surface = activeSurface {
+            surface.handle(.show(agentID), agents: surfaceAgents)
+        } else if !panel.isPresented {
+            panel.summon()
+        }
         panel.session.sendFromLauncher(text)
         return true
     }
@@ -314,9 +339,70 @@ final class AgentChats {
     @discardableResult
     func send(images: [ImagePaste.Source], text: String, toAgent agentID: String) -> Bool {
         guard let panel = panels[agentID] else { return false }
-        if !panel.isPresented { panel.summon() }
+        if let surface = activeSurface {
+            surface.handle(.show(agentID), agents: surfaceAgents)
+        } else if !panel.isPresented {
+            panel.summon()
+        }
         panel.session.sendFromLauncher(images: images, text: text)
         return true
+    }
+
+    // MARK: - The chat surface
+
+    /// The surface, while the switch is on.
+    private var activeSurface: ChatSurfaceController? {
+        routesToSurface ? surface : nil
+    }
+
+    private var routesToSurface: Bool { surface != nil && surfaceIsOn() }
+
+    /// The agents the surface can show, in the roster's order.
+    private var surfaceAgents: [String] {
+        roster.agents.map(\.id).filter { panels[$0] != nil }
+    }
+
+    /// The session's own ways to show, hide, and tell whether it is in front go to the surface
+    /// while the switch is on, and to its chat window otherwise, so a request sent from the
+    /// launcher or a task that needs the chat finds whichever is in use.
+    private func routeThroughSurface(_ session: AgentSession, agentID id: String) {
+        let showPanel = session.showPanel
+        let hidePanel = session.hidePanel
+        let windowIsAttended = session.windowIsAttended
+        session.showPanel = { [weak self] in
+            guard let self, let surface = activeSurface else { return showPanel?() ?? () }
+            surface.handle(.show(id), agents: surfaceAgents)
+        }
+        session.hidePanel = { [weak self] in
+            guard let self, let surface = activeSurface else { return hidePanel?() ?? () }
+            if surface.model.agentID == id { surface.hide() }
+        }
+        session.windowIsAttended = { [weak self] in
+            guard let self, let surface = activeSurface else { return windowIsAttended() }
+            return surface.isAttending(id)
+        }
+    }
+
+    /// A click on the menu bar icon while the switch is on. False when there is no agent to
+    /// show, so the app shows the launcher instead. Nil while the switch is off.
+    func surfaceMenuBarClick() -> Bool? {
+        guard let surface = activeSurface else { return nil }
+        return surface.handle(.menuBarIcon, agents: surfaceAgents)
+    }
+
+    /// The switch changed: turned on, the chat windows that are showing hide, since chats now
+    /// show in the surface. Turned off, the surface closes, and chats show in their windows
+    /// again. Called as the app's preferences change.
+    func surfaceSwitchMayHaveChanged() {
+        let on = routesToSurface
+        guard on != surfaceWasOn else { return }
+        surfaceWasOn = on
+        if on {
+            drawerWindow?.detach()
+            for panel in panels.values where panel.isPresented || panel.isMinimized { panel.dismiss() }
+        } else {
+            surface?.hideEverything()
+        }
     }
 
     /// Opens the agent's About window, or brings it forward.

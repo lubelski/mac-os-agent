@@ -119,6 +119,26 @@ MainActor.assumeIsolated {
         return
     }
     if let index = arguments.firstIndex(of: "--preview-panel"), index + 1 < arguments.count,
+       let window = ChatSurfacePreview.window(named: arguments[index + 1])
+    {
+        // The chat surface of Chat in a menu bar popover, drawn offscreen or shown without
+        // taking focus: its content at the popover's size, or the window it breaks out into.
+        if let index = arguments.firstIndex(of: "--appearance"), index + 1 < arguments.count {
+            app.appearance = NSAppearance(named: arguments[index + 1] == "light" ? .aqua : .darkAqua)
+        }
+        if PreviewRender.isRendering {
+            PreviewRender.render(window)
+        } else {
+            window.orderFrontRegardless()
+        }
+        Timer.scheduledTimer(withTimeInterval: 4, repeats: false) { _ in
+            _ = window
+            exit(0)
+        }
+        app.run()
+        return
+    }
+    if let index = arguments.firstIndex(of: "--preview-panel"), index + 1 < arguments.count,
        let session = PanelPreview.session(named: arguments[index + 1])
     {
         // Shows the panel with stand-in data and nothing else: no menu bar item, no hotkey,

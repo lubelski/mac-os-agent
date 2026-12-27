@@ -1,0 +1,64 @@
+# The chat in a menu bar popover
+
+An agent's chat is a free-floating window today. It sits on one Space, so from any other Space it is out of reach. This tries another shape: a click on the menu bar icon opens the chat in a popover under the icon, on whichever Space is in front, for quick chats. A longer chat can be broken out into a window.
+
+The owner asked for it on 2026-12-27, to try: a menu bar item that opens a popover "for quick chats", reachable "from any space", with "a way to break it out for longer chats", in "more native styling and not our theme system". Messages keep "the left aligned shape" and tool calls their "concise" descriptions. The rest of the presentation was left to be rethought. No mockups were drawn. The design details below are the builder's choices, and any of them can change.
+
+It is built behind the "Chat in a menu bar popover" switch in Settings, Experiments. With the switch off the app is as it was. The four lines every experiment carries are in [decided.md](decided.md) under Experiments.
+
+## The shape
+
+There is one chat surface, and it has two shapes.
+
+- **Docked,** it is a popover under the menu bar icon. A click on the icon opens it and a second click closes it. It also closes on Escape and on a click anywhere outside it, as a menu bar popover does. It opens on the Space in front, over a full-screen app too.
+- **Broken out,** it is an ordinary window: a title bar with the app's name centered, the three window buttons, and a size and place it remembers. A click on the menu bar icon brings the window to the Space in front.
+- **Moving between the two:** a button at the right of the surface's header breaks the popover out into the window, and the same button in the window puts it back in the menu bar. Dragging the popover away from the menu bar also breaks it out, which is what a popover on macOS does. Closing the window docks the surface again. The shape is remembered across launches.
+
+The surface shows one agent's chat at a time. Its header names the agent, and with more than one agent the name is a menu of the agents, each with its unread count. So there is one popover for every agent, and no popover or menu bar icon per agent.
+
+Everything that showed an agent's chat window shows the surface on that agent instead: the menu bar icon (the default agent the first time, then whichever agent it last showed), each agent's own shortcut, an agent's row in the menu bar menu, and a request sent from the launcher. An agent's shortcut pressed while the surface is open on that agent closes it.
+
+What does not change: the launcher and its shortcut, the right-click menu, Settings, the incognito window, and an agent's About window. A task belongs to its session, so closing the popover does not stop it, and the menu bar icon still shows a task running, a go-ahead waiting, and unread replies.
+
+## What is in it
+
+From the top: a header, a dividing line, the thread, the go-ahead card when one is waiting, a dividing line, and the text field with its line of key hints. The popover has one fixed size, about 420 by 560 points. It does not grow or shrink with the conversation, so nothing moves when a reply arrives.
+
+- **The header:** the agent's name with its subtitle beside it in the secondary color. At the right, the button that breaks out or docks, and a menu with New Episode, About the agent, Incognito Window, and Settings.
+- **Your messages:** across the full width, text at the left, in a box with a faint tint of the accent color.
+- **The agent's replies:** plain text with no box, starting at the same left edge as the text in your messages. Only your words are boxed, so a turn reads as a prompt and what came of it.
+- **Tool calls:** one line each, as today: the tool's name, then the short description of the call, cut at the end of the line. They are set smaller and in the secondary color, with a mark at the left that turns while the call runs and says so if it failed. Calls made one after another sit close together. A click on a line opens its input and output in place, under the line. There is no inspector window beside a popover.
+- **Episodes:** a date between hairlines, as today.
+- **Working:** a small system progress mark, "Working…", and Stop, last in the thread.
+- **The go-ahead card:** the question, the command in a monospaced box that keeps to three lines, then Deny and Allow Once as system buttons, with Allow Once the default.
+- **The text field:** under a dividing line that runs the full width, so where the thread stops scrolling is never in doubt. It holds one icon at its left and the text, as the repo's rule says. Slash commands list in the surface, directly above the field, not in a window of their own. Attached images show as thumbnails above the field.
+
+## The styling
+
+The surface takes nothing from the theme system: no palette, no theme file, no "Use glass" switch, and no message layout setting. Settings, Appearance does not reach it.
+
+- **Fonts** are the system's text styles at their own sizes: body for messages, a smaller style for tool calls and labels, the system monospaced face for commands and code.
+- **Colors** are the system's semantic ones: the label colors by rank, the separator color, the accent color for your messages' tint and the default button, the system red for an error. They follow light and dark and the accessibility settings by themselves.
+- **Materials** are whatever the popover and the window give. Nothing is drawn behind the content.
+- **Controls** are the system's buttons, menus, and progress marks, unstyled.
+- **State never changes a font's weight.** Hover, focus, and selection show by color or a background.
+
+## Built
+
+Built as above, with these choices where the shape was silent or came out otherwise:
+
+- **The menu bar icon and a broken-out window:** a click brings the window to the Space in front, as above, unless it is already in front with the focus. Then the click puts it away, the way a second click closes the popover. It stays broken out, and the next click brings it back. An agent's shortcut does the same for that agent.
+- **Docking** with the header's button opens the popover at once, on the same chat. The first time it breaks out, the window opens where the popover was.
+- **Escape** closes the slash command list first, then the popover. In the window it closes nothing, as in an ordinary window. While a go-ahead is waiting, Escape answers Deny and Return Allow Once, as on the chat window's card.
+- **The go-ahead card** also has Always Deny and Always Allow where the chat window's card offers them. A command longer than three lines says how many more there are, with Show All, which opens the window the chat window uses for a long script.
+- **The agents menu:** beside the chevron, the count of unread replies in the other agents' chats, so a reply elsewhere shows without opening the menu.
+- **Turning the switch on** hides any chat window that is showing. Turning it off closes the surface.
+- **The text field's icon** is the system's sparkle.
+
+## Open, for use to settle
+
+- Whether one surface is enough, or a long chat in a window should leave the popover free for a quick word with another agent.
+- Whether a click outside should close the popover while a go-ahead is waiting or a draft is typed. It does for now, since the draft and the card are kept and are there on the next click.
+- Whether the popover wants a second, taller size.
+- Whether opening a tool call in place is enough, or the full inspector's facts are missed.
+- Whether the incognito window and the launcher should take the same styling. Neither does yet.
