@@ -32,8 +32,9 @@ struct GeneralSettingsView: View {
                 .padding(.vertical, 4)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityElement(children: .combine)
-                .settingsSearchAnchor(Entry.about)
+                .settingsSearchMark(Entry.about)
             }
+            .settingsSearchGroup(Entry.about)
             Section {
                 LabeledContent(Entry.version.label) {
                     HStack {
@@ -44,7 +45,7 @@ struct GeneralSettingsView: View {
                         }
                     }
                 }
-                .settingsSearchAnchor(Entry.version)
+                .settingsSearchMark(Entry.version, Entry.checkForUpdates)
                 if updater.isAvailable {
                     Toggle(Entry.updateAutomatically.label, isOn: Binding(
                         get: { updatesAutomatically },
@@ -53,7 +54,7 @@ struct GeneralSettingsView: View {
                             updatesAutomatically = $0
                         }
                     ))
-                    .settingsSearchAnchor(Entry.updateAutomatically)
+                    .settingsSearchMark(Entry.updateAutomatically)
                 }
             } header: {
                 Text("Updates")
@@ -63,6 +64,7 @@ struct GeneralSettingsView: View {
                      : "This build does not update itself. Only a release build does.")
                     .foregroundStyle(.secondary)
             }
+            .settingsSearchGroup(Entry.version)
             Section {
                 LabeledContent(Entry.launcherShortcut.label) {
                     HStack {
@@ -71,7 +73,7 @@ struct GeneralSettingsView: View {
                             .disabled(shortcut.controller.isDefault && shortcut.controller.problem == nil)
                     }
                 }
-                .settingsSearchAnchor(Entry.launcherShortcut)
+                .settingsSearchMark(Entry.launcherShortcut)
             } header: {
                 Text("Keyboard")
             } footer: {
@@ -86,6 +88,7 @@ struct GeneralSettingsView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
+            .settingsSearchGroup(Entry.launcherShortcut)
         }
         .formStyle(.grouped)
         .onAppear { updatesAutomatically = updater.updatesAutomatically }

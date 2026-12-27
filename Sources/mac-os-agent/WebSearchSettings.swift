@@ -68,7 +68,7 @@ struct WebSearchSettingsSection: View {
                     Text(setting.title).tag(setting.rawValue)
                 }
             }
-            .settingsSearchAnchor(SettingsSearchEntry.CoreTools.webSearch)
+            .settingsSearchMark(SettingsSearchEntry.CoreTools.webSearch)
             if choice == .brave {
                 LabeledContent(SettingsSearchEntry.CoreTools.braveKey.label) {
                     if model.keySaved {
@@ -88,6 +88,7 @@ struct WebSearchSettingsSection: View {
                     }
                 }
                 .disabled(!model.canKeepKey)
+                .settingsSearchMark(SettingsSearchEntry.CoreTools.braveKey)
             }
         } header: {
             Text("Web search")
@@ -109,5 +110,6 @@ struct WebSearchSettingsSection: View {
             }
             .fixedSize(horizontal: false, vertical: true)
         }
+        .settingsSearchGroup(SettingsSearchEntry.CoreTools.webSearch)
     }
 }

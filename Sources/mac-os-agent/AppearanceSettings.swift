@@ -26,13 +26,14 @@ struct AppearanceSettingsView: View {
         Form {
             Section {
                 grid(model.builtInEntries)
-                    .settingsSearchAnchor(SettingsSearchEntry.Appearance.builtInThemes)
+                    .settingsSearchMark(SettingsSearchEntry.Appearance.builtInThemes)
             } header: {
                 Text(SettingsSearchEntry.Appearance.builtInThemes.label)
             } footer: {
                 Text("Click a theme to use it in the panel. Built-in themes cannot be changed. Duplicate one to make your own.")
                     .foregroundStyle(.secondary)
             }
+            .settingsSearchGroup(SettingsSearchEntry.Appearance.builtInThemes)
 
             Section {
                 let own = model.ownEntries
@@ -45,7 +46,7 @@ struct AppearanceSettingsView: View {
                         grid(readable)
                     }
                 }
-                .settingsSearchAnchor(SettingsSearchEntry.Appearance.yourThemes)
+                .settingsSearchMark(SettingsSearchEntry.Appearance.yourThemes)
                 ForEach(own.filter { $0.theme == nil }) { entry in
                     BrokenThemeRow(entry: entry, model: model, deleting: $deleting)
                 }
@@ -55,6 +56,7 @@ struct AppearanceSettingsView: View {
                 Text("Each theme is a JSON file in the themes folder in Application Support. A new or changed file shows here and in the panel straight away.")
                     .foregroundStyle(.secondary)
             }
+            .settingsSearchGroup(SettingsSearchEntry.Appearance.yourThemes)
 
             Section {
                 HStack {
@@ -67,15 +69,16 @@ struct AppearanceSettingsView: View {
                     Spacer()
                     Button(SettingsSearchEntry.Appearance.showThemesFolder.label) { model.revealFolder() }
                 }
-                .settingsSearchAnchor(SettingsSearchEntry.Appearance.showThemesFolder)
+                .settingsSearchMark(SettingsSearchEntry.Appearance.showThemesFolder)
                 if let error = model.errorMessage {
                     Text(error).font(.callout).foregroundStyle(.red)
                 }
             }
+            .settingsSearchGroup(SettingsSearchEntry.Appearance.showThemesFolder)
 
             Section {
                 Toggle(SettingsSearchEntry.Appearance.useGlass.label, isOn: Binding(get: { model.usesGlass }, set: { model.setUsesGlass($0) }))
-                    .settingsSearchAnchor(SettingsSearchEntry.Appearance.useGlass)
+                    .settingsSearchMark(SettingsSearchEntry.Appearance.useGlass)
             } header: {
                 Text("Glass")
             } footer: {
@@ -84,6 +87,7 @@ struct AppearanceSettingsView: View {
                      : "When this is off, every theme draws on its solid fill, without Liquid Glass or blur. The panel does the same while Reduce Transparency is on in Accessibility settings.")
                     .foregroundStyle(.secondary)
             }
+            .settingsSearchGroup(SettingsSearchEntry.Appearance.useGlass)
 
             Section {
                 Picker(SettingsSearchEntry.Appearance.messageLayout.label, selection: Binding(get: { model.messageLayout }, set: { model.setMessageLayout($0) })) {
@@ -92,14 +96,15 @@ struct AppearanceSettingsView: View {
                     }
                 }
                 .pickerStyle(.radioGroup)
-                // Its anchor, "messages", is also where `--preview-item messages` scrolls.
-                .settingsSearchAnchor(SettingsSearchEntry.Appearance.messageLayout)
+                .settingsSearchMark(SettingsSearchEntry.Appearance.messageLayout)
             } header: {
                 Text("Messages")
             } footer: {
                 Text("Full width puts your messages and the agent's at the left, across the whole conversation, with fainter outlines. Time labels and the lines for apps opened and quick actions run move to the left too.")
                     .foregroundStyle(.secondary)
             }
+            // Also where `--preview-item messages` scrolls.
+            .settingsSearchGroup(SettingsSearchEntry.Appearance.messageLayout)
         }
         .formStyle(.grouped)
         .confirmationDialog(

@@ -305,16 +305,23 @@ struct SettingsSearchResults: View {
 // MARK: - Marking a setting a result opened
 
 extension View {
-    /// Makes a row in a section's pane a place a search result can open: it can be scrolled to,
-    /// and it is marked for a moment by a tint that fades when a result opens it. The entry is
-    /// the row's own, from `SettingsSearchEntry`, so the row and the index name it alike.
-    func settingsSearchAnchor(_ entry: SettingsSearchEntry) -> some View {
-        modifier(SettingsSearchAnchor(entry: entry))
+    /// Marks a row for a moment, with a tint that fades, when a search result for one of its
+    /// entries opens it. The entries are the row's own, from `SettingsSearchEntry`, so the row
+    /// and the index name it alike.
+    func settingsSearchMark(_ entries: SettingsSearchEntry...) -> some View {
+        modifier(SettingsSearchMark(ids: Set(entries.map(\.id))))
+    }
+
+    /// Makes a group of rows, a form's `Section`, a place a result scrolls to, by the anchor its
+    /// entries share. It goes on the group, not a row: a form finds a group it has not drawn
+    /// yet, but not a row inside one.
+    func settingsSearchGroup(_ entry: SettingsSearchEntry) -> some View {
+        id(entry.anchor ?? entry.id)
     }
 }
 
-private struct SettingsSearchAnchor: ViewModifier {
-    let entry: SettingsSearchEntry
+private struct SettingsSearchMark: ViewModifier {
+    let ids: Set<String>
     @Environment(SettingsSearchModel.self) private var search: SettingsSearchModel?
     @State private var tint = 0.0
 
@@ -329,15 +336,12 @@ private struct SettingsSearchAnchor: ViewModifier {
                     .padding(.vertical, -3)
                     .allowsHitTesting(false)
             }
-            .id(entry.anchor)
             .onAppear { markIfRevealed() }
             .onChange(of: search?.revealed?.token) { _, _ in markIfRevealed() }
     }
 
     private func markIfRevealed() {
-        guard let revealed = search?.revealed, revealed.entry.section == entry.section,
-              revealed.entry.anchor == entry.anchor
-        else { return }
+        guard let revealed = search?.revealed, ids.contains(revealed.entry.id) else { return }
         tint = 1
         // A render draws the mark at its strongest.
         guard !PreviewRender.isRendering else { return }
@@ -359,9 +363,13 @@ struct SettingsSearchScroller<Content: View>: View {
                     guard let revealed = search?.revealed, revealed.entry.section == section,
                           let anchor = revealed.entry.anchor
                     else { return }
-                    // After the pane has slid in and laid out its rows.
-                    try? await Task.sleep(for: .milliseconds(120))
-                    withAnimation { proxy.scrollTo(anchor, anchor: .center) }
+                    // After the pane has slid in and laid out its rows, and once more for a pane
+                    // that reads what it shows after it appears, such as Debugging.
+                    for delay in [150, 350] {
+                        try? await Task.sleep(for: .milliseconds(delay))
+                        guard !Task.isCancelled else { return }
+                        proxy.scrollTo(anchor, anchor: .center)
+                    }
                 }
         }
     }

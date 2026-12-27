@@ -4,9 +4,10 @@ import Foundation
 /// section, a section itself, or a named thing a section lists, such as an agent or a tool.
 ///
 /// The fixed entries are declared below, one list per section in the order its pane shows
-/// them, and each row in the app takes its label and its anchor from its entry
-/// (`settingsSearchAnchor` in the app), so the label a person sees and the label the search
-/// finds are one string. The named things are made by the app from what each section has at
+/// them. Each row in the app takes its label from its entry and is marked by it
+/// (`settingsSearchMark` in the app), and each group of rows takes its entries' anchor
+/// (`settingsSearchGroup`), so the label a person sees and the label the search finds are one
+/// string. The named things are made by the app from what each section has at
 /// hand when the search runs.
 public struct SettingsSearchEntry: Hashable, Sendable, Identifiable {
     public var section: SettingsSection
@@ -14,7 +15,8 @@ public struct SettingsSearchEntry: Hashable, Sendable, Identifiable {
     public var label: String
     /// Other words a person might type for it, such as "hotkey" for a shortcut.
     public var words: [String]
-    /// The row in the section's pane to scroll to and mark, or nil to open the pane at its top.
+    /// The group in the section's pane to scroll to, whose row for this entry is marked, or nil
+    /// to open the pane at its top. Entries in one group of rows share it.
     public var anchor: String?
     /// What the section opens, for a named thing or a setting deeper than the section's first
     /// pane: dot-separated words in the form `--preview-item` takes for that section, such as
@@ -116,7 +118,7 @@ extension SettingsSearchEntry {
         public static let checkForUpdates = SettingsSearchEntry(
             .general, "Check for Updates", words: ["upgrade", "sparkle", "new version"], anchor: "updates")
         public static let updateAutomatically = SettingsSearchEntry(
-            .general, "Update automatically", words: ["updates", "auto", "sparkle", "relaunch"], anchor: "update-automatically")
+            .general, "Update automatically", words: ["updates", "auto", "sparkle", "relaunch"], anchor: "updates")
         public static let launcherShortcut = SettingsSearchEntry(
             .general, "Show or hide the launcher",
             words: ["shortcut", "hotkey", "hot key", "keyboard", "summon", "key", "restore default"], anchor: "launcher-shortcut")
@@ -136,9 +138,9 @@ extension SettingsSearchEntry {
             words: ["chatgpt", "openai", "sign in", "sign out", "log in", "login", "different account", "gateway", "proxy"],
             anchor: "account")
         public static let modelAndThinking = SettingsSearchEntry(
-            .inference, "Model and thinking", words: ["reasoning", "effort", "gpt", "agents", "llm"], anchor: "model")
+            .inference, "Model and thinking", words: ["reasoning", "effort", "gpt", "agents", "llm"], anchor: "models")
         public static let ollama = SettingsSearchEntry(
-            .inference, "Ollama", words: ["local", "models", "offline", "llama"], anchor: "ollama")
+            .inference, "Ollama", words: ["local", "models", "offline", "llama"], anchor: "models")
         public static let episodeTimeout = SettingsSearchEntry(
             .inference, "Start a new episode after",
             words: ["episodes", "timeout", "idle", "inactive", "fresh", "context"], anchor: "episode-timeout")
@@ -155,9 +157,9 @@ extension SettingsSearchEntry {
         public static let braveKey = SettingsSearchEntry(
             .coreTools, "API key", words: ["brave", "search", "token", "secret"], anchor: "web-search")
         public static let calendars = SettingsSearchEntry(
-            .coreTools, "Calendars", words: ["calendar", "events", "privacy", "permission", "access"], anchor: "calendars")
+            .coreTools, "Calendars", words: ["calendar", "events", "privacy", "permission", "access"], anchor: "privacy")
         public static let reminders = SettingsSearchEntry(
-            .coreTools, "Reminders", words: ["todo", "to-do", "privacy", "permission", "access"], anchor: "reminders")
+            .coreTools, "Reminders", words: ["todo", "to-do", "privacy", "permission", "access"], anchor: "privacy")
 
         public static let all: [SettingsSearchEntry] = [
             .section(.coreTools, words: ["basic tools", "web", "privacy"]), webSearch, braveKey, calendars, reminders,
@@ -237,15 +239,17 @@ extension SettingsSearchEntry {
     }
 
     public enum Behaviors {
+        /// The one group of switches.
+        static let habits = "habits"
         public static let recallEarlierMessages = SettingsSearchEntry(
             .behaviors, "Up Arrow recalls earlier messages", words: ["history", "previous", "recall"],
-            anchor: HarnessBehavior.recallEarlierMessages.rawValue)
+            anchor: habits)
         public static let controlCStopsOrClears = SettingsSearchEntry(
             .behaviors, "Control-C stops or clears", words: ["ctrl", "interrupt", "cancel"],
-            anchor: HarnessBehavior.controlCStopsOrClears.rawValue)
+            anchor: habits)
         public static let doubleDeleteStartsNewEpisode = SettingsSearchEntry(
             .behaviors, "Delete twice starts a new episode", words: ["backspace", "double", "new"],
-            anchor: HarnessBehavior.doubleDeleteStartsNewEpisode.rawValue)
+            anchor: habits)
 
         public static let all: [SettingsSearchEntry] = [
             .section(.behaviors, words: ["habits", "keys", "terminal", "claude code"]), recallEarlierMessages,

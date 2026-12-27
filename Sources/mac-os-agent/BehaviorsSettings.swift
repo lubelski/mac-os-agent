@@ -20,23 +20,24 @@ struct BehaviorsSettingsView: View {
                     Text(SettingsSearchEntry.Behaviors.recallEarlierMessages.label)
                     Text("Up Arrow on the field's first line puts your previous message in it, and each press goes further back. Down Arrow on the last line comes forward, then brings back what you were typing.")
                 }
-                .settingsSearchAnchor(SettingsSearchEntry.Behaviors.recallEarlierMessages)
+                .settingsSearchMark(SettingsSearchEntry.Behaviors.recallEarlierMessages)
                 Toggle(isOn: $controlCStopsOrClears) {
                     Text(SettingsSearchEntry.Behaviors.controlCStopsOrClears.label)
                     Text("Control-C stops the running task, as Command-Period does. With no task running, it clears the field. Command-C still copies.")
                 }
-                .settingsSearchAnchor(SettingsSearchEntry.Behaviors.controlCStopsOrClears)
+                .settingsSearchMark(SettingsSearchEntry.Behaviors.controlCStopsOrClears)
                 Toggle(isOn: $doubleDeleteStartsNewEpisode) {
                     Text(SettingsSearchEntry.Behaviors.doubleDeleteStartsNewEpisode.label)
                     Text("Pressing Delete twice quickly in an empty field does what /new does: a new episode, or in the incognito window a cleared conversation. Holding Delete down does not.")
                 }
-                .settingsSearchAnchor(SettingsSearchEntry.Behaviors.doubleDeleteStartsNewEpisode)
+                .settingsSearchMark(SettingsSearchEntry.Behaviors.doubleDeleteStartsNewEpisode)
             } header: {
                 Text("Habits from terminal coding agents such as Claude Code, pi, and Codex.")
                     .font(.body)
                     .foregroundStyle(.secondary)
                     .textCase(nil)
             }
+            .settingsSearchGroup(SettingsSearchEntry.Behaviors.recallEarlierMessages)
         }
         .formStyle(.grouped)
     }

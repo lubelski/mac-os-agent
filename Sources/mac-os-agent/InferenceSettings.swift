@@ -21,7 +21,7 @@ struct InferenceSettingsView: View {
         Form {
             Section {
                 ChatGPTAccountRow(account: account)
-                    .settingsSearchAnchor(Entry.account)
+                    .settingsSearchMark(Entry.account, Entry.chatGPT)
             } header: {
                 Text(Entry.chatGPT.label)
             } footer: {
@@ -30,6 +30,7 @@ struct InferenceSettingsView: View {
                         .foregroundStyle(.secondary)
                 }
             }
+            .settingsSearchGroup(Entry.account)
             Section {
                 LabeledContent {
                     Button("Open Agents", action: openAgents)
@@ -37,7 +38,7 @@ struct InferenceSettingsView: View {
                     Text(Entry.modelAndThinking.label)
                     Text("Each agent has its own, chosen in its pane in Agents.")
                 }
-                .settingsSearchAnchor(Entry.modelAndThinking)
+                .settingsSearchMark(Entry.modelAndThinking)
                 LabeledContent {
                     Text(ollamaStatus)
                 } label: {
@@ -46,10 +47,11 @@ struct InferenceSettingsView: View {
                         .lineLimit(2)
                         .truncationMode(.tail)
                 }
-                .settingsSearchAnchor(Entry.ollama)
+                .settingsSearchMark(Entry.ollama)
             } header: {
                 Text("Models")
             }
+            .settingsSearchGroup(Entry.modelAndThinking)
             Section {
                 Picker(Entry.episodeTimeout.label, selection: $episodeTimeout) {
                     ForEach(EpisodeTimeoutSetting.choices, id: \.self) { minutes in
@@ -59,13 +61,14 @@ struct InferenceSettingsView: View {
                         Text(EpisodeTimeoutSetting.describe(TimeInterval(episodeTimeout * 60))).tag(episodeTimeout)
                     }
                 }
-                .settingsSearchAnchor(Entry.episodeTimeout)
+                .settingsSearchMark(Entry.episodeTimeout)
             } header: {
                 Text("Episodes")
             } footer: {
                 Text("A message sent after this long without activity starts a new episode, and the agent sees only the current one. Type /new to start one sooner.")
                     .foregroundStyle(.secondary)
             }
+            .settingsSearchGroup(Entry.episodeTimeout)
         }
         .formStyle(.grouped)
         .task { ollamaModels = await localModels() }
@@ -145,6 +148,7 @@ struct CoreToolsSettingsView: View {
                 Text("macOS decides whether the agent may read and change these. The buttons open the pane in Privacy & Security where you allow it.")
                     .foregroundStyle(.secondary)
             }
+            .settingsSearchGroup(Entry.calendars)
         }
         .formStyle(.grouped)
         // The status only, which never asks the owner for anything.
@@ -167,6 +171,6 @@ private struct PrivacyAccessRow: View {
                 Button("Open Privacy Settings") { NSWorkspace.shared.open(kind.systemSettingsURL) }
             }
         }
-        .settingsSearchAnchor(entry)
+        .settingsSearchMark(entry)
     }
 }
