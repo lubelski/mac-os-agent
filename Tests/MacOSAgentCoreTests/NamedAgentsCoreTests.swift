@@ -38,6 +38,28 @@ import Testing
         #expect(messages.count == 3)
     }
 
+    @Test func anEpisodeThatShowsNothingLeavesNoDateLine() {
+        func opened(_ offset: TimeInterval) -> [ThreadEntry] {
+            [ThreadEntry(date: now.addingTimeInterval(offset), item: .episodeStart(.init(reason: .timeout))),
+             ThreadEntry(date: now.addingTimeInterval(offset + 1), item: .appOpened(.init(
+                name: "Calendar", bundleIdentifier: "com.apple.iCal", path: "/System/Applications/Calendar.app",
+                message: "The owner opened Calendar.")))]
+        }
+        let last = now.addingTimeInterval(30_000)
+        let entries = opened(0) + opened(10_000) + opened(20_000) + [
+            ThreadEntry(date: last, item: .episodeStart(.init(reason: .timeout))),
+            ThreadEntry(date: last.addingTimeInterval(1), item: .userMessage(text: "hello")),
+        ]
+        let chat = Transcript(entries: entries, showsLines: true, showsOwnerActions: false)
+        let dates = chat.rows.compactMap { if case .episodeStart(let date) = $0.kind { date } else { nil } }
+        #expect(dates == [last])
+        #expect(chat.rows.count == 2)
+        #expect(chat.currentEpisodeStartRow == 0)
+        // Where openings show as lines, every episode has a row and keeps its date line.
+        let panel = Transcript(entries: entries, showsLines: true)
+        #expect(panel.rows.filter { if case .episodeStart = $0.kind { true } else { false } }.count == 4)
+    }
+
     @Test func aRunningQuickActionShowsNothingInAChat() {
         var chat = Transcript(showsLines: true, showsOwnerActions: false)
         chat.beginActionRun(QuickActionRunStart(entryID: UUID(), date: now, text: "focus", name: "Focus"))
