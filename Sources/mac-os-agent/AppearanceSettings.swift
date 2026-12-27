@@ -224,7 +224,12 @@ struct ThemeSample: View {
     static let pieceCornerRadius: CGFloat = 6
 
     var body: some View {
-        let palette = PanelPalette(theme: theme, dark: dark, allowsGlass: allowsGlass)
+        // Glass and blur need the window server. Drawn offscreen, an untinted glass piece comes
+        // out clear, so the backdrop's lines run through the sample's text, a tinted one comes
+        // out blank with none of its content, and a blur draws only its tint. So a render draws
+        // each piece with the theme's own opaque fill, as the launcher's render does with Use
+        // glass off.
+        let palette = PanelPalette(theme: theme, dark: dark, allowsGlass: allowsGlass && !PreviewRender.isRendering)
         ZStack {
             SampleBackdrop(dark: palette.isDark)
             VStack(alignment: .leading, spacing: 5) {
