@@ -22,7 +22,7 @@ What does not change: the launcher and its shortcut, the right-click menu, Setti
 
 ## What is in it
 
-From the top: a header, a dividing line, the thread, the go-ahead card when one is waiting, a dividing line, and the text field with its line of key hints. The popover has one fixed size, about 420 by 560 points. It does not grow or shrink with the conversation, so nothing moves when a reply arrives.
+From the top: a header, a dividing line, the thread, the go-ahead card when one is waiting, a dividing line, and the text field with its line of key hints. The popover opens at about 420 by 560 points, or at the size the owner last dragged it to (see Resizing). It does not grow or shrink with the conversation, so nothing moves when a reply arrives.
 
 - **The header:** the agent's name with its subtitle beside it in the secondary color. At the right, the button that breaks out or docks, and a menu with New Episode, About the agent, Incognito Window, and Settings.
 - **Your messages:** across the full width, text at the left, in a box with a faint tint of the accent color.
@@ -56,10 +56,19 @@ Built as above, with these choices where the shape was silent or came out otherw
 - **Shown or not** is kept by the surface from its own calls and the popover's and the window's, never asked of the popover, and each showing gets a new popover. Asking the popover left a press of an agent's shortcut doing nothing after it closed the popover, and the popover unable to open again after it was dragged out and docked (owner's first use, 2026-12-27). Only the menu bar icon's own click counts a popover its press just closed as still open. The rule is `ChatSurfacePresence` in the core library.
 - **The text field's icon** is the app's triangle mark, as in the chat window's field, in the system's accent color. It was the system's sparkle until the owner's first use.
 
+## Resizing
+
+Added after the owner's use (2026-12-27: "let's make the popover resizable (within reason)").
+
+- The popover's bottom edge and its two bottom corners resize it. There is no grip to see. Over them the pointer becomes the resize pointer, as on a window's edge.
+- It hangs from the icon by its top center, so a corner widens it on both sides, and the corner stays under the pointer.
+- It goes no smaller than 360 by 420 points, the broken-out window's minimum, and no larger than 720 wide and the screen's visible height less 48 points.
+- The size is kept across launches. One kept on a larger screen is shown clamped to this one and kept as it was. The broken-out window opens the first time at the popover's size.
+- The limits and the drag rule are `ChatSurfaceSize` in the core library.
+
 ## Open, for use to settle
 
 - Whether one surface is enough, or a long chat in a window should leave the popover free for a quick word with another agent.
 - Whether a click outside should close the popover while a go-ahead is waiting or a draft is typed. It does for now, since the draft and the card are kept and are there on the next click.
-- Whether the popover wants a second, taller size.
 - Whether opening a tool call in place is enough, or the full inspector's facts are missed.
 - Whether the incognito window and the launcher should take the same styling. Neither does yet.

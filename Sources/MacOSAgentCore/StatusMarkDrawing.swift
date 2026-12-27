@@ -56,30 +56,8 @@ public enum StatusMarkDrawing {
         return path
     }
 
-    /// TEMPORARY: a second style to compare in a render.
-    nonisolated(unsafe) public static var outlined = false
-
     /// Draws `state` in black, in a context whose units are points with y pointing up.
     public static func draw(_ state: State, in context: CGContext) {
-        if outlined {
-            let scale = context.userSpaceToDeviceSpaceTransform.a
-            context.setStrokeColor(CGColor(gray: 0, alpha: 1))
-            context.setLineWidth(scale >= 2 ? 1.5 : 1)
-            context.setLineJoin(.round)
-            let inset = scale >= 2 ? 0.75 : 0.5
-            switch state {
-            case .idle:
-                context.addPath(triangle(left: left + inset, midY: canvas.height / 2, side: side - 2 * inset))
-                context.strokePath()
-            case .working:
-                for (left, strength) in zip(workingLefts, workingStrengths) {
-                    context.setFillColor(CGColor(gray: 0, alpha: strength))
-                    context.addPath(triangle(left: left, midY: workingMidY, side: workingSide))
-                    context.fillPath()
-                }
-            }
-            return
-        }
         context.saveGState()
         defer { context.restoreGState() }
         let midY = canvas.height / 2
