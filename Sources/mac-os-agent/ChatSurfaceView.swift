@@ -301,9 +301,10 @@ private struct ChatSurfaceHeader: View {
 
 // MARK: - The thread
 
-/// The whole thread, oldest at the top, read as episodes, as the panel's history is: a fresh
-/// episode is an empty page as tall as the view, with the earlier ones above it. It opens at
-/// the latest row and follows new rows while the owner is at the bottom.
+/// The whole thread, oldest at the top, in plain order: a new episode is the next thing in it,
+/// under its date line, with no page of its own. The chat window gives a fresh episode an empty
+/// page that holds the earlier ones out of view. The surface does not. It opens at the latest
+/// row and follows new rows while the owner is at the bottom.
 struct NativeThread: View {
     let session: AgentSession
     let now: Date
@@ -311,7 +312,6 @@ struct NativeThread: View {
     let startsAtTop: Bool
     @State private var position: ScrollPosition
     @State private var followsLatest: Bool
-    @State private var containerHeight: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(session: AgentSession, now: Date, openCalls: Binding<Set<String>>, startsAtTop: Bool = false) {
@@ -336,43 +336,32 @@ struct NativeThread: View {
     var body: some View {
         let transcript = session.transcript
         let rows = transcript.rows
-        let pageStart = min(transcript.currentEpisodeStartRow ?? 0, rows.count)
-        let isFreshPage = rows.count - pageStart <= 1 && session.streamingText.isEmpty
+        let isEmptyThread = rows.allSatisfy(\.isEpisodeStart) && session.streamingText.isEmpty
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
-                ForEach(0..<pageStart, id: \.self) { index in
+                ForEach(rows.indices, id: \.self) { index in
                     row(index, in: rows)
                 }
-                if isFreshPage {
-                    VStack(alignment: .leading, spacing: 0) {
-                        ForEach(pageStart..<rows.count, id: \.self) { index in
-                            row(index, in: rows)
-                        }
-                        FreshStartSlot(hint: FreshStartHint.text(
-                            hasEarlierEpisodes: pageStart > 0, isEmptyThread: rows.allSatisfy(\.isEpisodeStart)))
-                        {
-                            EmptyView()
-                        }
-                    }
-                    .frame(height: max(0, containerHeight - Self.bottomPadding - Self.topPadding
-                                       + HistoryView.spacing(pageStart > 0 ? .episode : .none)), alignment: .top)
-                } else {
-                    ForEach(pageStart..<rows.count, id: \.self) { index in
-                        row(index, in: rows)
-                    }
-                    if !session.streamingText.isEmpty {
-                        NativeReply(text: session.streamingText, streaming: true)
-                            .padding(.top, HistoryView.spacing(TranscriptRow.gap(
-                                after: rows.last, before: TranscriptRow(id: "streaming", kind: .assistant("")))))
-                    }
+                // Only a thread with nothing in it says anything about itself.
+                if isEmptyThread, !session.isRunning, let hint = FreshStartHint.text(hasEarlierEpisodes: false, isEmptyThread: true) {
+                    Text(verbatim: hint)
+                        .font(.callout)
+                        .foregroundStyle(.tertiary)
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, rows.isEmpty ? 0 : NativeThreadMetrics.spacing(.belowEpisode))
+                }
+                if !session.streamingText.isEmpty {
+                    NativeReply(text: session.streamingText, streaming: true)
+                        .padding(.top, NativeThreadMetrics.spacing(TranscriptRow.gap(
+                            after: rows.last, before: TranscriptRow(id: "streaming", kind: .assistant("")))))
                 }
                 if session.isRunning {
                     NativeWorkingRow(stop: session.stop)
-                        .padding(.top, HistoryView.spacing(.regular))
+                        .padding(.top, NativeThreadMetrics.spacing(.regular))
                 }
                 if !session.queue.isEmpty {
                     NativeQueuedMessages(session: session)
-                        .padding(.top, HistoryView.spacing(.regular))
+                        .padding(.top, NativeThreadMetrics.spacing(.regular))
                 }
             }
             .padding(.horizontal, NativeThreadMetrics.threadMargin)
@@ -388,7 +377,6 @@ struct NativeThread: View {
                 contentHeight: geometry.contentSize.height,
                 containerHeight: geometry.containerSize.height)
         } action: { old, new in
-            containerHeight = new.containerHeight
             if old.contentHeight != new.contentHeight || old.containerHeight != new.containerHeight {
                 if followsLatest { position.scrollTo(edge: .bottom) }
             } else if old.visibleBottom != new.visibleBottom {
@@ -418,7 +406,7 @@ struct NativeThread: View {
     private func row(_ index: Int, in rows: [TranscriptRow]) -> some View {
         let row = rows[index]
         return NativeRowView(row: row, now: now, session: session, openCalls: $openCalls)
-            .padding(.top, HistoryView.spacing(TranscriptRow.gap(after: index > 0 ? rows[index - 1] : nil, before: row)))
+            .padding(.top, NativeThreadMetrics.spacing(TranscriptRow.gap(after: index > 0 ? rows[index - 1] : nil, before: row)))
     }
 
     private func jumpToLatest(animated: Bool) {
