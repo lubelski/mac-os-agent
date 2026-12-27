@@ -122,8 +122,8 @@ struct SettingsWindowRenders {
         #expect(window.titleVisibility == .hidden)
         #expect(window.toolbar?.items.map(\.itemIdentifier) == [SettingsTitleBar.titleItem])
         #expect(window.toolbar?.centeredItemIdentifiers == [SettingsTitleBar.titleItem])
-        #expect(window.title == "Skills and Quick Actions")
-        #expect(titleLabel(in: window)?.stringValue == "Skills and Quick Actions")
+        #expect(window.title == "Skills & Quick Actions")
+        #expect(titleLabel(in: window)?.stringValue == "Skills & Quick Actions")
 
         for section in SettingsSection.allCases {
             harness.controller.models.navigation.section = section

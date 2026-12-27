@@ -178,7 +178,7 @@ private final class QuickActionSavingProvider: ModelProvider, @unchecked Sendabl
         let sections = SettingsSection.allCases
         #expect(sections.last == .debugging)
         #expect(sections.firstIndex(of: .experiments) == sections.count - 2)
-        #expect(SettingsSection.skillsAndQuickActions.title == "Skills and Quick Actions")
+        #expect(SettingsSection.skillsAndQuickActions.title == "Skills & Quick Actions")
         // The stored preference and the `--preview-settings` names from before still open it.
         #expect(SettingsSection.named("actions") == .skillsAndQuickActions)
         #expect(SettingsSection.named("skills") == .skillsAndQuickActions)

@@ -34,7 +34,7 @@ public enum SettingsSection: String, CaseIterable, Identifiable, Sendable {
         case .appearance: "Appearance"
         case .agents: "Agents"
         // The one place the name is written.
-        case .skillsAndQuickActions: "Skills and Quick Actions"
+        case .skillsAndQuickActions: "Skills & Quick Actions"
         case .tools: "Tools"
         case .mcpServers: "MCP Servers"
         case .history: "History"

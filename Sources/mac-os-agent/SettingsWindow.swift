@@ -39,7 +39,7 @@ final class SettingsNavigation {
     /// The sections the list shows, in order.
     var sections: [SettingsSection] { SettingsSection.allCases }
 
-    /// The section a remembered name opens at: Skills and Quick Actions, which became one
+    /// The section a remembered name opens at: Skills & Quick Actions, which became one
     /// section, at it, Instructions and Memory, which became part of each agent's pane, at
     /// Agents, and any other name the list does not have at General.
     static func section(remembered name: String?) -> SettingsSection {
@@ -400,7 +400,7 @@ enum SettingsPreview {
         let agentsFolder = FileManager.default.temporaryDirectory
             .appending(path: "mac-os-agent-preview-agents-\(UUID().uuidString)", directoryHint: .isDirectory)
         writeStandInAgentFiles(roster, in: agentsFolder)
-        // Skills and Quick Actions shows stand-in skill folders and quick action files in
+        // Skills & Quick Actions shows stand-in skill folders and quick action files in
         // temporary folders, never the real ones, beside the skills that are part of the app.
         // `empty` leaves the quick actions out.
         let listWords = section == .skillsAndQuickActions ? SkillsAndQuickActionsPreview.words(item) : nil
