@@ -112,6 +112,7 @@ public enum ChatSurfaceRouting {
 public struct ChatSurfaceMemory {
     public static let shapeKey = "ChatSurfaceShape"
     public static let agentKey = "ChatSurfaceAgent"
+    public static let popoverSizeKey = "ChatSurfacePopoverSize"
 
     private let defaults: UserDefaults?
 
@@ -124,6 +125,18 @@ public struct ChatSurfaceMemory {
     public var shape: ChatSurfaceShape {
         get { defaults?.string(forKey: Self.shapeKey).flatMap(ChatSurfaceShape.init(rawValue:)) ?? .docked }
         nonmutating set { defaults?.set(newValue.rawValue, forKey: Self.shapeKey) }
+    }
+
+    /// The popover's size as the owner left it, standard on a first launch. Kept as it was
+    /// resized, and clamped to the screen where it is shown.
+    public var popoverSize: CGSize {
+        get {
+            guard let values = defaults?.array(forKey: Self.popoverSizeKey) as? [Double], values.count == 2,
+                  values.allSatisfy({ $0.isFinite && $0 > 0 })
+            else { return ChatSurfaceSize.standard }
+            return CGSize(width: values[0], height: values[1])
+        }
+        nonmutating set { defaults?.set([Double(newValue.width), Double(newValue.height)], forKey: Self.popoverSizeKey) }
     }
 
     /// The agent the surface showed last, by id.

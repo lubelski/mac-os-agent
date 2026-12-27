@@ -15,8 +15,8 @@ enum AppName {
     }
 }
 
-/// The menu bar icon: the app's own mark for what the app is doing, the summoned bar with a text
-/// cursor in it, or three dots while a task runs, or a raised hand while a go-ahead waits. With
+/// The menu bar icon: the app's own mark for what the app is doing, the triangle of the chat's
+/// text field, or three smaller ones while a task runs, or a raised hand while a go-ahead waits. With
 /// named agents on, a small dot sits at its top right while any agent has replies the owner has
 /// not seen. Every state is drawn on one canvas, so nothing in the menu bar moves when it
 /// changes, and it stays a template image, so the menu bar draws it in its own color.
@@ -41,9 +41,7 @@ enum StatusIcon {
             guard let context = NSGraphicsContext.current?.cgContext else { return false }
             switch state {
             case .idle, .working:
-                // Pixels to a point, so the outline can stay on whole pixels at 1x.
-                let scale = context.userSpaceToDeviceSpaceTransform.a
-                StatusMarkDrawing.draw(state == .idle ? .idle : .working, in: context, scale: scale)
+                StatusMarkDrawing.draw(state == .idle ? .idle : .working, in: context)
             case .waitingForGoAhead:
                 if let hand {
                     let size = hand.size

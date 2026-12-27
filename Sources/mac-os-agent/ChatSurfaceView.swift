@@ -18,10 +18,11 @@ struct ChatSurfaceView: View {
         case window
     }
 
-    /// The popover's one size. It never grows or shrinks with the conversation.
-    static let popoverSize = CGSize(width: 420, height: 560)
-    /// The smallest the broken out window goes.
-    static let windowMinimumSize = CGSize(width: 360, height: 420)
+    /// The popover's first size. It never grows or shrinks with the conversation, only when
+    /// the owner drags its edge. See `ChatSurfaceSize`.
+    static let popoverSize = ChatSurfaceSize.standard
+    /// The smallest the popover and the broken out window go.
+    static let windowMinimumSize = ChatSurfaceSize.minimum
 
     var body: some View {
         Group {
@@ -35,9 +36,6 @@ struct ChatSurfaceView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .frame(
-            width: container == .popover ? Self.popoverSize.width : nil,
-            height: container == .popover ? Self.popoverSize.height : nil)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

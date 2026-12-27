@@ -1,65 +1,76 @@
 import CoreGraphics
 import Foundation
 
-/// Draws the menu bar icon's mark: the app icon's summoned bar with a text cursor in it, without
-/// the spark, made for the menu bar and not scaled down from the icon. Drawn in black on a clear
-/// canvas in points, with y pointing up, for a template image that the menu bar colors itself.
+/// Draws the menu bar icon's mark: the app's triangle, the mark at the left of the chat's text
+/// field, made for the menu bar. Drawn in black on a clear canvas in points, with y pointing up,
+/// for a template image that the menu bar colors itself.
 ///
-/// Every edge that runs straight sits on a whole point, and the bar's outline is one pixel at 1x
-/// and three at 2x, so the mark is crisp at both. Every state draws on the same canvas, so
-/// nothing in the menu bar moves when the state changes.
+/// The triangle is the field's: close to equilateral, pointing right, with slightly rounded
+/// tips. Its upright left edge sits on a whole point, so it is crisp at 1x and at 2x. Every
+/// state draws on the same canvas, so nothing in the menu bar moves when the state changes.
 public enum StatusMarkDrawing {
-    /// The canvas, in points. Room for the bar, and for the unread dot at its top right.
+    /// The canvas, in points. Room for the triangle, and for the unread dot at its top right.
     public static let canvas = CGSize(width: 20, height: 16)
-    /// The bar's outer edge.
-    public static let bar = CGRect(x: 2, y: 3, width: 16, height: 10)
-    static let cornerRadius: CGFloat = 3.5
+    /// How round the tips are, as a fraction of a side, as in the field's mark.
+    static let tipRoundness: CGFloat = 0.14
+
+    /// The idle triangle's side, its height.
+    public static let side: CGFloat = 12
+    /// Its left edge. The triangle's weight is at its left, so it sits a little right of the
+    /// canvas's middle to look centered.
+    public static let left: CGFloat = 5
 
     public enum State: String, CaseIterable, Sendable {
-        /// The bar with the text cursor at its left, where typing starts.
+        /// The one triangle.
         case idle
-        /// The same bar with three dots in it, in place of the cursor, while a task runs.
+        /// Three smaller triangles in a row, the themed chat window's working marks, while a
+        /// task runs.
         case working
     }
 
-    /// The outline's width: one pixel at 1x, so it stays sharp, and one and a half points from
-    /// 2x up, near the weight of the system's symbols beside it.
-    public static func lineWidth(scale: CGFloat) -> CGFloat {
-        scale >= 2 ? 1.5 : 1
+    /// The three working triangles: their side, their left edges, each on a whole point, and
+    /// their middle. The row sits a point below the canvas's middle, low as an ellipsis sits, so
+    /// the third stays clear of the unread dot's ring.
+    public static let workingSide: CGFloat = 6
+    public static let workingLefts: [CGFloat] = [1, 7, 13]
+    public static let workingMidY: CGFloat = 7
+    /// Each working triangle's strength, as the working row shows one step of its marks: the
+    /// first full and the others fainter, so the row reads as the app's marks and not as a
+    /// fast-forward button.
+    public static let workingStrengths: [CGFloat] = [1, 0.55, 0.55]
+
+    /// A triangle pointing right with its left edge at `left`, centered on `midY`, `side` tall.
+    public static func triangle(left: CGFloat, midY: CGFloat, side: CGFloat) -> CGPath {
+        let width = side * (3 as CGFloat).squareRoot() / 2
+        let top = CGPoint(x: left, y: midY + side / 2)
+        let tip = CGPoint(x: left + width, y: midY)
+        let bottom = CGPoint(x: left, y: midY - side / 2)
+        let radius = side * tipRoundness
+        let path = CGMutablePath()
+        // Start halfway along the left edge, so every tip is rounded by the same arc.
+        path.move(to: CGPoint(x: left, y: midY))
+        path.addArc(tangent1End: top, tangent2End: tip, radius: radius)
+        path.addArc(tangent1End: tip, tangent2End: bottom, radius: radius)
+        path.addArc(tangent1End: bottom, tangent2End: top, radius: radius)
+        path.closeSubpath()
+        return path
     }
 
-    /// Draws `state` in black, in a context whose units are points with y pointing up and whose
-    /// pixels are `scale` to a point.
-    public static func draw(_ state: State, in context: CGContext, scale: CGFloat) {
-        let line = lineWidth(scale: scale)
+    /// Draws `state` in black, in a context whose units are points with y pointing up.
+    public static func draw(_ state: State, in context: CGContext) {
         context.saveGState()
         defer { context.restoreGState() }
-        context.setFillColor(CGColor(gray: 0, alpha: 1))
-
-        // The bar: its outer edge less its inner edge.
-        let outline = CGMutablePath()
-        outline.addPath(CGPath(roundedRect: bar, cornerWidth: cornerRadius, cornerHeight: cornerRadius, transform: nil))
-        let inner = bar.insetBy(dx: line, dy: line)
-        let innerRadius = cornerRadius - line
-        outline.addPath(CGPath(roundedRect: inner, cornerWidth: innerRadius, cornerHeight: innerRadius, transform: nil))
-        context.addPath(outline)
-        context.fillPath(using: .evenOdd)
-
+        let midY = canvas.height / 2
         switch state {
         case .idle:
-            // The cursor near the left end, a pixel or two clear of the outline above and below,
-            // on whole pixels at 1x and at 2x.
-            let inset: CGFloat = scale >= 2 ? 2.5 : 2
-            let cursor = CGRect(x: bar.minX + 4, y: bar.minY + inset, width: line, height: bar.height - 2 * inset)
-            context.fill(cursor)
+            context.setFillColor(CGColor(gray: 0, alpha: 1))
+            context.addPath(triangle(left: left, midY: midY, side: side))
+            context.fillPath()
         case .working:
-            // Three dots across the middle: squares at 1x, where a circle two pixels across
-            // would come out gray, and circles from 2x up.
-            let diameter: CGFloat = 2
-            for index in 0..<3 {
-                let center = CGPoint(x: bar.midX + CGFloat(index - 1) * 4, y: bar.midY)
-                let dot = CGRect(x: center.x - diameter / 2, y: center.y - diameter / 2, width: diameter, height: diameter)
-                if scale >= 2 { context.fillEllipse(in: dot) } else { context.fill(dot) }
+            for (left, strength) in zip(workingLefts, workingStrengths) {
+                context.setFillColor(CGColor(gray: 0, alpha: strength))
+                context.addPath(triangle(left: left, midY: workingMidY, side: workingSide))
+                context.fillPath()
             }
         }
     }
@@ -74,7 +85,7 @@ public enum StatusMarkDrawing {
             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
         else { return nil }
         context.scaleBy(x: scale, y: scale)
-        draw(state, in: context, scale: scale)
+        draw(state, in: context)
         return context.makeImage()
     }
 }

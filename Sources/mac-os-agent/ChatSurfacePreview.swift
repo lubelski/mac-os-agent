@@ -13,7 +13,7 @@ import SwiftUI
 enum ChatSurfacePreview {
     static let names = [
         "popover-chat", "popover-working", "popover-go-ahead", "popover-tool-open", "popover-fresh",
-        "popover-episodes", "popover-empty",
+        "popover-episodes", "popover-empty", "popover-resized",
         "popover-agents", "popover-commands", "popover-markdown", "popover-window",
     ]
 
@@ -35,13 +35,17 @@ enum ChatSurfacePreview {
         }
         let host = ChatSurfaceHostingController(rootView: ChatSurfaceView(model: model, container: .popover), model: model)
         host.sizingOptions = []
+        // Drawn in the popover's content, with its resizing edges, at its first size or, for
+        // `popover-resized`, dragged wider and taller.
+        let size = name == "popover-resized" ? CGSize(width: 600, height: 700) : ChatSurfaceView.popoverSize
+        let content = ChatSurfacePopoverContent(host: host, size: size)
         let window = NSWindow(
-            contentRect: NSRect(origin: .zero, size: ChatSurfaceView.popoverSize),
+            contentRect: NSRect(origin: .zero, size: size),
             styleMask: [.borderless], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         window.backgroundColor = .windowBackgroundColor
-        window.contentViewController = host
-        window.setContentSize(ChatSurfaceView.popoverSize)
+        window.contentViewController = content
+        window.setContentSize(size)
         window.center()
         return window
     }
@@ -81,6 +85,19 @@ enum ChatSurfacePreview {
             agent = mac
             agents = [agents[0]]
             session = AgentSession(previewEntries: shortChat().entries, freshStart: true, chatTitle: chatTitle(mac))
+        case "popover-resized":
+            // The popover dragged out to 600 by 700: the same chat, with room for the
+            // earlier episode.
+            agent = mac
+            agents = [agents[0]]
+            var thread = PanelPreview.StandInThread(now: Date())
+            thread.earlierExchanges()
+            thread.newEpisode(minutesAgo: 9)
+            thread.user("what's eating my disk space", minutesAgo: 9)
+            thread.tool("du -sh ~/Downloads ~/Movies ~/Library/Caches 2>/dev/null | sort -hr",
+                        output: "8.3G\t/Users/owner/Downloads\n2.1G\t/Users/owner/Movies\n1.4G\t/Users/owner/Library/Caches\n[exit status 0]")
+            thread.reply("Mostly Downloads: 8.3 GB, a third of it installers. Want me to clear them out?")
+            session = AgentSession(previewEntries: thread.entries, chatTitle: chatTitle(mac))
         case "popover-episodes":
             // Two episodes in one view: one from this morning, and the one under way.
             agent = mac
