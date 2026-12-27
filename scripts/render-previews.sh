@@ -71,9 +71,9 @@ while [[ $# -gt 0 ]]; do
       echo "Menu bar icon (menubar:<name>):"
       echo "  states"
       echo "Settings sections (settings:<section>[:<item>]):"
-      awk '/^enum SettingsSection/ { on = 1; next } on && /^}/ { exit }
+      awk '/^public enum SettingsSection/ { on = 1; next } on && /^}/ { exit }
         on && $1 == "case" && $2 !~ /^\./ { if ($3 == "=") { gsub(/"/, "", $4); print "  " $4 } else print "  " $2 }' \
-        Sources/mac-os-agent/SettingsWindow.swift
+        Sources/MacOSAgentCore/SettingsSections.swift
       exit 0 ;;
     --*) echo "unknown option $1" >&2; exit 2 ;;
     *) STATES+=("$1"); shift ;;

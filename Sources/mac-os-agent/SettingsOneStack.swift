@@ -14,6 +14,10 @@ import SwiftUI
 //   `HistoryStackPanes`, and `AgentsStackPanes`, asked with their depth less one, so each counts
 //   its first level as depth 0. MCP Servers keeps its tool's pane as a stack of its own inside the section.
 //
+// The search field sits at the top of the section list, as the base pane's header, so it takes
+// clicks under any pane. While it has text, its results take the list's place, and the list
+// keeps its width and takes clicks though a section covers it (`SettingsSearchViews.swift`).
+//
 // The section models still hold each section's own path, so leaving a section and coming back
 // finds it as it was, and the window's path is kept in step with them both ways. Each pane's
 // scroll place is kept in the window's stack, by its path, which starts with the section.
@@ -27,20 +31,31 @@ struct SettingsOneStackView: View {
         let tools = ToolsStackPanes(model: models.tools)
         let history = HistoryStackPanes(model: models.history, panes: models.history.panes)
         let agents = AgentsStackPanes(model: models.agents)
-        PaneStackView(state: navigation.stack) { strip in
-            stripWidth(strip, tools: tools, history: history, agents: agents)
-        } title: { level in
-            title(level, tools: tools, history: history, agents: agents)
-        } rows: { path in
-            rows(path, tools: tools, history: history, agents: agents)
-        } escape: { path in
-            SettingsPaneStack.escape(from: path)
-        } resolve: { requested, current in
-            SettingsPaneStack.resolve(requested, from: current, kept: kept)
-        } pane: { level in
+        let search = models.search
+        PaneStackView(
+            state: navigation.stack,
+            stripWidth: { strip in stripWidth(strip, tools: tools, history: history, agents: agents) },
+            title: { level in title(level, tools: tools, history: history, agents: agents) },
+            rows: { path in rows(path, tools: tools, history: history, agents: agents) },
+            // While a search shows results, Escape is the field's, and clears it.
+            escape: { path in search.isSearching ? nil : SettingsPaneStack.escape(from: path) },
+            resolve: { requested, current in SettingsPaneStack.resolve(requested, from: current, kept: kept) },
+            keepsBase: search.isSearching || search.isFocused,
+            baseIsLive: search.isSearching,
+            baseHeader: { _ in AnyView(SettingsSearchHeader(model: search)) }
+        ) { level in
             pane(level, tools: tools, history: history, agents: agents)
         }
         .environment(\.imageData) { [images = models.history.images] in images.data(for: $0) }
+        .environment(search)
+        .background {
+            // Command-F puts the cursor in the search field.
+            Button("Search Settings") { search.focus() }
+                .keyboardShortcut("f")
+                .opacity(0)
+                .frame(width: 0, height: 0)
+                .accessibilityHidden(true)
+        }
         // The section models are where each section's place is kept. A change there, such as a
         // preview opening a tool, a section shown from the menu, or a path that fell back,
         // moves the window's stack. A change the stack makes is written back to them.
@@ -155,9 +170,15 @@ struct SettingsOneStackView: View {
             default:
                 // A minimum of zero keeps a section's ideal size, such as a long line in the
                 // instructions editor, from pushing the window or the panes around.
-                SettingsSectionContent(section: section, models: models)
-                    .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
+                SettingsSearchScroller(section: section) {
+                    SettingsSectionContent(section: section, models: models)
+                }
+                .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
             }
+        } else if models.search.isSearching {
+            SettingsSearchResults(model: models.search)
+                .frame(width: SettingsSectionListPane.width)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         } else {
             SettingsSectionListPane(navigation: navigation)
         }

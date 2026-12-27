@@ -140,17 +140,22 @@ struct DebuggingSettingsView: View {
                         model.copyDiagnostics()
                         copied = true
                     }
-                    Button("Show Data Folder") { model.showDataFolder() }
+                    Button(SettingsSearchEntry.Debugging.showDataFolder.label) { model.showDataFolder() }
                 }
+                .settingsSearchMark(SettingsSearchEntry.Debugging.copyDiagnostics, SettingsSearchEntry.Debugging.showDataFolder)
             }
-            Section("Model requests") {
+            .settingsSearchGroup(SettingsSearchEntry.Debugging.copyDiagnostics)
+            Section {
                 LabeledContent("Today", value: Self.totals(report.today))
                 if report.recentRequests.isEmpty {
                     Text("No requests yet.").foregroundStyle(.secondary)
                 } else {
                     RequestTable(records: report.recentRequests)
                 }
+            } header: {
+                Text(SettingsSearchEntry.Debugging.modelRequests.label).settingsSearchMark(SettingsSearchEntry.Debugging.modelRequests)
             }
+            .settingsSearchGroup(SettingsSearchEntry.Debugging.modelRequests)
             Section {
                 LabeledContent("Model", value: report.model)
                 LabeledContent("Instructions", value: "\(report.prompt.characters.formatted()) characters")
@@ -166,16 +171,18 @@ struct DebuggingSettingsView: View {
                 LabeledContent("Memory", value: "Core \(report.memories.coreCharacters.formatted()) characters, \(report.memories.topicFiles) topic files, block \(report.memories.blockCharacters.formatted()) characters")
                 HStack {
                     Spacer()
-                    Button("Show Full Prompt…") { showingFullPrompt = true }
+                    Button(SettingsSearchEntry.Debugging.showFullPrompt.label) { showingFullPrompt = true }
+                        .settingsSearchMark(SettingsSearchEntry.Debugging.showFullPrompt)
                 }
             } header: {
-                Text("Prompt")
+                Text(SettingsSearchEntry.Debugging.prompt.label).settingsSearchMark(SettingsSearchEntry.Debugging.prompt)
             } footer: {
                 Text(report.prompt.changedSinceLastRequest
                      ? "The prompt has changed since the last request, so the next one starts the cache over."
                      : "The fingerprint covers the instructions and the tool list. When it changes, the prompt cache starts over.")
                     .foregroundStyle(.secondary)
             }
+            .settingsSearchGroup(SettingsSearchEntry.Debugging.prompt)
             if report.modelAccess == .gateway {
                 Section {
                     LabeledContent("Models", value: "Through inference-gateway")
@@ -184,13 +191,13 @@ struct DebuggingSettingsView: View {
                         LabeledContent("Other secrets kept in", value: storage.place)
                     }
                 } header: {
-                    Text("Models")
+                    Text("Models").settingsSearchMark(SettingsSearchEntry.Debugging.signIn)
                 } footer: {
                     Text("This is a development build. It has no sign-in of its own and sends every model request, to OpenAI and to Ollama, through inference-gateway, which adds the sign-in. Other secrets, such as a Brave Search key, stay in this build's store.")
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                .id("sign-in")
+                .settingsSearchGroup(SettingsSearchEntry.Debugging.signIn)
             } else {
                 Section {
                     if let signIn = report.signIn {
@@ -209,7 +216,7 @@ struct DebuggingSettingsView: View {
                         LabeledContent("Kept in", value: storage.place)
                     }
                 } header: {
-                    Text("Sign-in")
+                    Text(SettingsSearchEntry.Debugging.signIn.label).settingsSearchMark(SettingsSearchEntry.Debugging.signIn)
                 } footer: {
                     if let storage = report.secretStorage {
                         Text(storage.explanation)
@@ -217,9 +224,9 @@ struct DebuggingSettingsView: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                .id("sign-in")
+                .settingsSearchGroup(SettingsSearchEntry.Debugging.signIn)
             }
-            Section("Thread") {
+            Section {
                 LabeledContent("File") {
                     Text(report.thread.path)
                         .lineLimit(1)
@@ -237,9 +244,11 @@ struct DebuggingSettingsView: View {
                     Spacer()
                     Button("Show in Finder") { model.showThreadFile() }
                 }
+            } header: {
+                Text(SettingsSearchEntry.Debugging.thread.label).settingsSearchMark(SettingsSearchEntry.Debugging.thread)
             }
-            .id("thread")
-            Section("Problems since launch") {
+            .settingsSearchGroup(SettingsSearchEntry.Debugging.thread)
+            Section {
                 if report.problems.isEmpty {
                     Text("None.").foregroundStyle(.secondary)
                 } else {
@@ -252,9 +261,11 @@ struct DebuggingSettingsView: View {
                         }
                     }
                 }
+            } header: {
+                Text(SettingsSearchEntry.Debugging.problems.label).settingsSearchMark(SettingsSearchEntry.Debugging.problems)
             }
-            .id("problems")
-            Section("Build") {
+            .settingsSearchGroup(SettingsSearchEntry.Debugging.problems)
+            Section {
                 LabeledContent("Version", value: "\(report.build.version) (\(report.build.build))")
                 LabeledContent("Commit") {
                     Text(report.build.commit).font(.body.monospaced()).textSelection(.enabled)
@@ -263,8 +274,10 @@ struct DebuggingSettingsView: View {
                     Text(report.build.signing).multilineTextAlignment(.trailing)
                 }
                 LabeledContent("System", value: report.system)
+            } header: {
+                Text(SettingsSearchEntry.Debugging.build.label).settingsSearchMark(SettingsSearchEntry.Debugging.build)
             }
-            .id("build")
+            .settingsSearchGroup(SettingsSearchEntry.Debugging.build)
         }
         .formStyle(.grouped)
         .onChange(of: report.date) { copied = false }

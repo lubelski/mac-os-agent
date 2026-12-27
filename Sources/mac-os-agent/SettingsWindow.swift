@@ -4,59 +4,8 @@ import MacOSAgentCore
 import Observation
 import SwiftUI
 
-/// The sections of the Settings window, in the order the section list shows them.
-///
-/// Debugging is always last. A new section goes above it, with its view in
-/// `SettingsSectionContent`. Each agent's instructions and memory are in its pane in Agents.
-enum SettingsSection: String, CaseIterable, Identifiable {
-    case general
-    case appearance
-    case agents
-    case skills
-    // The raw value stays "actions": it is the section kept in the preferences, and the
-    // name `--preview-settings` takes, from before quick actions were renamed.
-    case quickActions = "actions"
-    case tools
-    case mcpServers = "mcp-servers"
-    case history
-    case behaviors
-    case experiments
-    case debugging
-
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .general: "General"
-        case .appearance: "Appearance"
-        case .agents: "Agents"
-        case .skills: "Skills"
-        case .quickActions: "Quick Actions"
-        case .tools: "Tools"
-        case .mcpServers: "MCP Servers"
-        case .history: "History"
-        case .behaviors: "Behaviors"
-        case .experiments: "Experiments"
-        case .debugging: "Debugging"
-        }
-    }
-
-    var symbolName: String {
-        switch self {
-        case .general: "gearshape"
-        case .appearance: "paintpalette"
-        case .agents: "person.2"
-        case .skills: "puzzlepiece.extension"
-        case .quickActions: "bolt"
-        case .tools: "wrench.and.screwdriver"
-        case .mcpServers: "server.rack"
-        case .history: "clock.arrow.circlepath"
-        case .behaviors: "keyboard"
-        case .experiments: "flask"
-        case .debugging: "ladybug"
-        }
-    }
-}
+// The sections, `SettingsSection`, are in the core library, beside the search over them
+// (`SettingsSearch`). A new section's view goes in `SettingsSectionContent` below.
 
 /// Which section is showing. It is kept in the preferences, so the window opens where it was left.
 @MainActor
@@ -101,7 +50,7 @@ final class SettingsNavigation {
 /// What the Settings window shows, one model per section that keeps state.
 @MainActor
 struct SettingsModels {
-    /// The app's sign-in and the account's models, for General.
+    /// The app's sign-in and the account's models, for Inference.
     let account: ModelAccount
     /// The agents. General's model is the default agent's.
     let roster: AgentRoster
@@ -119,6 +68,11 @@ struct SettingsModels {
     let debugging: DebuggingSettingsModel
     let webSearch: WebSearchSettingsModel
     let updater: AppUpdater
+    /// The models Ollama serves on this Mac, read again each time Inference shows. The app
+    /// passes its own list, which it reads at launch and when the menu opens.
+    let localModels: @Sendable () async -> [String]
+    /// The search at the top of the section list.
+    let search: SettingsSearchModel
 }
 
 /// A section's view, as the pane over the section list. Tools and History are stacks of their
@@ -130,8 +84,13 @@ struct SettingsSectionContent: View {
     var body: some View {
         switch section {
         case .general:
-            GeneralSettingsView(
-                account: models.account, shortcut: models.shortcut, webSearch: models.webSearch, updater: models.updater)
+            GeneralSettingsView(shortcut: models.shortcut, updater: models.updater)
+        case .inference:
+            InferenceSettingsView(account: models.account, localModels: models.localModels) {
+                models.navigation.section = .agents
+            }
+        case .coreTools:
+            CoreToolsSettingsView(webSearch: models.webSearch, tools: models.tools)
         case .appearance:
             AppearanceSettingsView(model: ThemeModel.shared)
         case .skills:
@@ -187,13 +146,15 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         quickActions: QuickActionLibrary = QuickActionLibrary(),
         mcp: MCPServerPool = .empty,
         webSearch: WebSearchContext = WebSearchContext(launched: .off, key: nil),
-        updater: AppUpdater = .unavailable()
+        updater: AppUpdater = .unavailable(),
+        localModels: @escaping @Sendable () async -> [String] = { [] }
     ) {
+        let navigation = SettingsNavigation(defaults: defaults)
         models = SettingsModels(
             account: account,
             roster: roster,
             shortcut: ShortcutRecorderModel(controller: summonTrigger),
-            navigation: SettingsNavigation(defaults: defaults),
+            navigation: navigation,
             instructions: InstructionsSettingsModel(prompt: prompt),
             skills: SkillsSettingsModel(library: prompt.skills),
             quickActions: QuickActionsSettingsModel(library: quickActions, tools: tools.definitions, summaries: tools.summaries),
@@ -213,7 +174,10 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
                 threadFile: { AgentFolder(agentID: roster.defaultAgent?.id ?? AgentDefinition.firstID).threadFile },
                 webSearch: webSearch, defaults: defaults),
             webSearch: WebSearchSettingsModel(context: webSearch),
-            updater: updater)
+            updater: updater,
+            localModels: localModels,
+            search: SettingsSearchModel())
+        models.search.connect(models)
 
         let root = SettingsOneStackView(models: models, navigation: models.navigation)
             .defaultAppStorage(defaults)
@@ -391,9 +355,27 @@ enum SettingsPreview {
     private static var controller: SettingsWindowController?
 
     static func show(_ section: SettingsSection, item: String?) {
-        // `--preview-item gateway` in General or Debugging shows a development build, which
+        // The names General took before the sign-in and web search moved out of it still show
+        // them, in the section that holds them now.
+        var section = section
+        if section == .general, item == "gateway" { section = .inference }
+        if section == .general, item?.hasPrefix("brave") == true { section = .coreTools }
+        // `search-<text>` shows the search with that text typed, its results in the section
+        // list's place, in any section but History, whose own search it is. `reveal-<anchor>`
+        // shows the setting at that anchor marked, as a result opening it leaves it.
+        var item = item
+        var searchText: String?
+        var revealAnchor: String?
+        if let word = item, section != .history, word.hasPrefix(searchPrefix) {
+            searchText = String(word.dropFirst(searchPrefix.count)).replacingOccurrences(of: "_", with: " ")
+            item = nil
+        } else if let word = item, word.hasPrefix(revealPrefix) {
+            revealAnchor = String(word.dropFirst(revealPrefix.count))
+            item = nil
+        }
+        // `--preview-item gateway` in Inference or Debugging shows a development build, which
         // reaches its models through inference-gateway and has no sign-in.
-        let modelAccess: ModelAccess = item == "gateway" && [.general, .debugging].contains(section) ? .gateway : .signIn
+        let modelAccess: ModelAccess = item == "gateway" && [.inference, .debugging].contains(section) ? .gateway : .signIn
         let account = ModelAccount(access: modelAccess, signedIn: true)
         // Preferences of their own, so the model picker never reads or writes the real setting.
         let defaults = UserDefaults(suiteName: "dev.lubelski.mac-os-agent.preview") ?? .standard
@@ -424,7 +406,7 @@ enum SettingsPreview {
         // A stand-in hotkey that never registers, so a preview cannot take the installed app's.
         let hotKey = StandInHotKey()
         let summonTrigger = SettingsPreview.summonTrigger(hotKey: hotKey, defaults: defaults, state: section == .general ? item : nil)
-        let webSearch = SettingsPreview.webSearch(defaults: defaults, state: section == .general ? item : nil)
+        let webSearch = SettingsPreview.webSearch(defaults: defaults, state: section == .coreTools ? item : nil)
         // A preview of MCP Servers, or of an MCP tool, has the stand-in servers. Other previews
         // have none.
         // A Tools item is dot-separated words, any of which may name a tool.
@@ -459,8 +441,15 @@ enum SettingsPreview {
                 taken: agentWords.contains("taken") ? Set(AgentShortcuts.defaultChords) : []),
             defaults: defaults, remembersFrame: false,
             privacyAccess: StandInPrivacyAccess(), mcp: mcp,
-            webSearch: webSearch)
+            webSearch: webSearch,
+            localModels: { ["inkling-2-mini:latest", "sample-coder:7b"] })
         self.controller = controller
+        if let searchText { controller.models.search.showPreviewSearch(searchText) }
+        if let revealAnchor,
+           let entry = SettingsSearchEntry.fixed.first(where: { $0.section == section && $0.anchor == revealAnchor })
+        {
+            controller.models.search.showPreviewReveal(entry)
+        }
         if section == .general, let item {
             showShortcut(item, in: controller.models.shortcut)
         } else if let item {
@@ -565,6 +554,12 @@ enum SettingsPreview {
         // Quits on its own, so a failed capture script cannot leave it on screen.
         Timer.scheduledTimer(withTimeInterval: 4, repeats: false) { _ in exit(0) }
     }
+
+    /// The start of a `--preview-item` that types into the search. An underscore in the text
+    /// stands for a space.
+    static let searchPrefix = "search-"
+    /// The start of a `--preview-item` that marks a setting as a search result opening it does.
+    static let revealPrefix = "reveal-"
 
     /// `--preview-experiment <key>` turns an experiment on in the preview's own preferences,
     /// by its `Experiment` raw value. It may be given more than once. Every other experiment is
