@@ -9,6 +9,12 @@ import SwiftUI
 /// A popover's arrow and its material are drawn by the window server, so they do not draw
 /// offscreen. A popover state is the surface's content at the popover's size, drawn over the
 /// window background. `popover-window` is the window it breaks out into, title bar and all.
+///
+/// The `popover-backdrop-*` states stand in for the popover over a wallpaper, to look at the
+/// text field's translucent fill: a bright photo-like backdrop or a dark one, under a stand-in
+/// for the popover's material (`BackdropView.materialStrength`), with typed text and an app's
+/// gray completion in the field, or, for `-empty`, its placeholder. The real material blurs
+/// and tints with vibrancy, which no render draws, so these are a stand-in, not the real thing.
 @MainActor
 enum ChatSurfacePreview {
     static let names = [
@@ -16,6 +22,7 @@ enum ChatSurfacePreview {
         "popover-episodes", "popover-empty", "popover-resized",
         "popover-agents", "popover-commands", "popover-markdown", "popover-window",
         "popover-app-match", "popover-app-off", "popover-app-sentence", "popover-app-dismissed",
+        "popover-backdrop-bright", "popover-backdrop-dark", "popover-backdrop-bright-empty", "popover-backdrop-dark-empty",
     ]
 
     private static let mac = NamedAgentsPreview.mac
@@ -36,6 +43,24 @@ enum ChatSurfacePreview {
         }
         let host = ChatSurfaceHostingController(rootView: ChatSurfaceView(model: model, container: .popover), model: model)
         host.sizingOptions = []
+        if name.hasPrefix("popover-backdrop") {
+            let size = ChatSurfaceView.popoverSize
+            let backdrop = BackdropView(frame: NSRect(origin: .zero, size: size), bright: name.contains("bright"))
+            host.view.frame = backdrop.bounds
+            host.view.autoresizingMask = [.width, .height]
+            backdrop.addSubview(host.view)
+            let holder = NSViewController()
+            holder.view = backdrop
+            holder.addChild(host)
+            let window = NSWindow(
+                contentRect: NSRect(origin: .zero, size: size),
+                styleMask: [.borderless], backing: .buffered, defer: true)
+            window.isReleasedWhenClosed = false
+            window.contentViewController = holder
+            window.setContentSize(size)
+            window.center()
+            return window
+        }
         // Drawn in the popover's content, with its resizing edges, at its first size or, for
         // `popover-resized`, dragged wider and taller.
         let size = name == "popover-resized" ? CGSize(width: 600, height: 700) : ChatSurfaceView.popoverSize
@@ -149,6 +174,20 @@ enum ChatSurfacePreview {
             model.previewOpensApps = name != "popover-app-off"
             session.draft = name == "popover-app-sentence" ? "safari keeps asking for my password" : "saf"
             if name == "popover-app-dismissed" { model.dismissedCompletionDraft = "saf" }
+        case "popover-backdrop-bright", "popover-backdrop-dark":
+            // Typed text, and the rest of an app's name in gray after it.
+            agent = mac
+            agents = [agents[0]]
+            session = AgentSession(previewEntries: shortChat().entries, chatTitle: chatTitle(mac))
+            session.instantActions = InstantActions(
+                applications: InstantActionPreview.applications.filter { $0.name != "Safari Technology Preview" })
+            model.previewOpensApps = true
+            session.draft = "saf"
+        case "popover-backdrop-bright-empty", "popover-backdrop-dark-empty":
+            // The placeholder.
+            agent = mac
+            agents = [agents[0]]
+            session = AgentSession(previewEntries: shortChat().entries, chatTitle: chatTitle(mac))
         case "popover-window":
             agent = bob
             var thread = longerChat()
@@ -196,5 +235,46 @@ enum ChatSurfacePreview {
         thread.tool("find ~/Downloads -maxdepth 1 \\( -name '*.dmg' -o -name '*.pkg' \\) -exec mv {} ~/.Trash/ \\;", output: "[exit status 0]")
         thread.reply("Done. 31 installers are in the Trash.")
         return thread
+    }
+}
+
+/// A stand-in wallpaper behind a stand-in popover material, for the `popover-backdrop-*`
+/// states: a bright, photo-like sky with light patches, or a dark night one, then the window
+/// background at `materialStrength`. It draws in `draw(_:)`, since a render caches the view's
+/// drawing and does not composite layers or visual effect views.
+private final class BackdropView: NSView {
+    /// How much of the window background the stand-in material lays over the wallpaper. Lower
+    /// than the real popover's, which also blurs, so the stand-in errs toward showing the
+    /// wallpaper through.
+    static let materialStrength: CGFloat = 0.5
+
+    private let bright: Bool
+
+    init(frame: NSRect, bright: Bool) {
+        self.bright = bright
+        super.init(frame: frame)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    override func draw(_ dirtyRect: NSRect) {
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            let colors: [NSColor] = bright
+                ? [NSColor(srgbRed: 0.62, green: 0.84, blue: 0.98, alpha: 1), NSColor(srgbRed: 1.0, green: 0.86, blue: 0.55, alpha: 1),
+                   NSColor(srgbRed: 1.0, green: 0.98, blue: 0.9, alpha: 1)]
+                : [NSColor(srgbRed: 0.0, green: 0.0, blue: 0.02, alpha: 1), NSColor(srgbRed: 0.08, green: 0.12, blue: 0.24, alpha: 1),
+                   NSColor(srgbRed: 0.03, green: 0.05, blue: 0.12, alpha: 1)]
+            NSGradient(colors: colors)?.draw(in: bounds, angle: 90)
+            // Patches of light or shade, as a photo has, across the field and the thread.
+            let patches: [(CGFloat, CGFloat, CGFloat)] = [(0.2, 0.1, 130), (0.75, 0.25, 110), (0.4, 0.55, 160), (0.85, 0.8, 120)]
+            for (x, y, r) in patches {
+                let color = bright ? NSColor.white.withAlphaComponent(0.85) : NSColor(srgbRed: 0.25, green: 0.35, blue: 0.6, alpha: 0.6)
+                let center = CGPoint(x: bounds.width * x, y: bounds.height * y)
+                NSGradient(starting: color, ending: color.withAlphaComponent(0))?
+                    .draw(fromCenter: center, radius: 0, toCenter: center, radius: r, options: [])
+            }
+            NSColor.windowBackgroundColor.withAlphaComponent(Self.materialStrength).setFill()
+            bounds.fill()
+        }
     }
 }

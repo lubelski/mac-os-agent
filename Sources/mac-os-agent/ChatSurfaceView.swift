@@ -116,7 +116,7 @@ private struct ChatSurfaceContent: View {
             field
         }
         .padding(.horizontal, 10)
-        .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .background(ChatSurfaceField.fill, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color(nsColor: .separatorColor), lineWidth: 1))
     }
 
@@ -209,9 +209,24 @@ private struct ChatSurfaceContent: View {
     }
 }
 
-/// The text field's font and line height: the system's body text.
+/// The text field's font and line height: the system's body text. And its fill.
 enum ChatSurfaceField {
     static let metrics = InputFieldMetrics(font: .systemFont(ofSize: NSFont.systemFontSize), rowHeight: 30)
+
+    /// How strongly the field's box is filled with the text background color: partly, so the
+    /// popover's material shows through, and not a black slab on it in dark mode. The text
+    /// background is white in light mode and near black in dark mode, so the tint always
+    /// pushes away from the text's color, toward contrast, whatever is behind the popover. The
+    /// system's faint fills (`quaternarySystemFill` and the like) are gray at either
+    /// appearance, so over a bright wallpaper behind a dark popover they would let the field
+    /// go light under light text. At 0.6 the field still leads over anything behind it. Below
+    /// about half, a bright wallpaper starts to show through a dark popover's field enough to
+    /// gray its text. In the broken-out window, on the opaque window background, the same fill
+    /// reads as a field: a little lighter than the window in light mode, darker in dark mode,
+    /// with its outline.
+    static let fillStrength = 0.6
+
+    static var fill: Color { Color(nsColor: .textBackgroundColor).opacity(fillStrength) }
 }
 
 // MARK: - The header
@@ -325,6 +340,12 @@ private struct ChatSurfaceHeader: View {
                 Button("About \(name)") { session.showAbout?() }
             }
             Button("Open Incognito Window") { session.openIncognito?() }
+            // Only in the window. A popover closes on a click outside it, so there is nothing
+            // to keep on top, and the item is left out there rather than greyed.
+            if ChatSurfaceWindowLevel.offersKeepOnTop(in: container == .window ? .brokenOut : .docked) {
+                Divider()
+                Toggle("Keep on Top", isOn: Binding(get: { model.keepsOnTop }, set: { model.setKeepsOnTop($0) }))
+            }
             Divider()
             Button("Settings…", action: model.openSettings)
         } label: {

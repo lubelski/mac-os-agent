@@ -107,12 +107,16 @@ public enum ChatSurfaceRouting {
     }
 }
 
-/// What the surface keeps across launches: its shape, and the agent it showed last. Kept in
-/// the app's preferences. The window's size and place are kept by the window itself.
+/// What the surface keeps across launches: its shape, the agent it showed last, the popover's
+/// size, and Keep on Top for the broken-out window. Kept in the app's preferences. The
+/// window's size and place are kept by the window itself.
 public struct ChatSurfaceMemory {
     public static let shapeKey = "ChatSurfaceShape"
     public static let agentKey = "ChatSurfaceAgent"
     public static let popoverSizeKey = "ChatSurfacePopoverSize"
+    /// Its own key, not the themed panel's `SummonPanelKeepsOnTop`, which the incognito window
+    /// still follows.
+    public static let keepsOnTopKey = "ChatSurfaceKeepsOnTop"
 
     private let defaults: UserDefaults?
 
@@ -143,5 +147,32 @@ public struct ChatSurfaceMemory {
     public var agentID: String? {
         get { defaults?.string(forKey: Self.agentKey) }
         nonmutating set { defaults?.set(newValue, forKey: Self.agentKey) }
+    }
+
+    /// Keep on Top for the broken-out window. Off on a first launch.
+    public var keepsOnTop: Bool {
+        get { defaults?.bool(forKey: Self.keepsOnTopKey) ?? false }
+        nonmutating set { defaults?.set(newValue, forKey: Self.keepsOnTopKey) }
+    }
+}
+
+/// The broken-out window's level. Keep on Top is offered only in that shape: a popover is
+/// above everything while it is open and closes on a click outside it, so it has nothing to
+/// keep.
+public enum ChatSurfaceWindowLevel: Equatable, Sendable {
+    /// An ordinary window, which other apps' windows cover.
+    case normal
+    /// Above other apps' windows, with or without the focus, and whether the app is active or
+    /// not.
+    case floating
+
+    /// Whether the header's menu offers Keep on Top in this shape.
+    public static func offersKeepOnTop(in shape: ChatSurfaceShape) -> Bool { shape == .brokenOut }
+
+    /// With Keep on Top on, the window floats, except while another of the app's own windows
+    /// has the focus, such as Settings or an About window, which it would otherwise cover. It
+    /// floats again when the focus goes back to it or to another app.
+    public static func level(keepsOnTop: Bool, anotherAppWindowHasFocus: Bool) -> ChatSurfaceWindowLevel {
+        keepsOnTop && !anotherAppWindowHasFocus ? .floating : .normal
     }
 }

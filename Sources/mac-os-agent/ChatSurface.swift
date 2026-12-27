@@ -36,6 +36,10 @@ final class ChatSurfaceModel {
     @ObservationIgnored var previewOpensApps: Bool?
     /// Closes the popover once an app is opened from the field. The window stays.
     @ObservationIgnored var closeAfterOpeningApp: () -> Void = {}
+    /// Keep on Top for the broken-out window, checked in the header's menu there.
+    var keepsOnTop = false
+    /// Turns Keep on Top on or off, and keeps the choice.
+    @ObservationIgnored var setKeepsOnTop: (Bool) -> Void = { _ in }
 }
 
 /// The chat surface, where every agent's chat shows: one agent's chat at a time,
@@ -86,6 +90,36 @@ final class ChatSurfaceController: NSObject, NSPopoverDelegate, NSWindowDelegate
             guard let self, presence.shape == .docked else { return }
             hide()
         }
+        model.keepsOnTop = memory.keepsOnTop
+        model.setKeepsOnTop = { [weak self] on in self?.setKeepsOnTop(on) }
+        // Keep on Top gives way while another of the app's windows has the focus, and comes
+        // back when the focus goes to the window or to another app.
+        let center = NotificationCenter.default
+        for name in [NSWindow.didBecomeKeyNotification, NSApplication.didResignActiveNotification] {
+            focusObservers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.updateWindowLevel() }
+            })
+        }
+    }
+
+    private var focusObservers: [any NSObjectProtocol] = []
+
+    // MARK: - Keep on Top
+
+    private func setKeepsOnTop(_ on: Bool) {
+        model.keepsOnTop = on
+        memory.keepsOnTop = on
+        updateWindowLevel()
+    }
+
+    /// The broken-out window's level, by `ChatSurfaceWindowLevel`.
+    private func updateWindowLevel() {
+        guard let window else { return }
+        let key = NSApp.isActive ? NSApp.keyWindow : nil
+        let anotherHasFocus = key.map { $0 !== window && $0.sheetParent !== window } ?? false
+        let level = ChatSurfaceWindowLevel.level(keepsOnTop: model.keepsOnTop, anotherAppWindowHasFocus: anotherHasFocus)
+        let wanted: NSWindow.Level = level == .floating ? .floating : .normal
+        if window.level != wanted { window.level = wanted }
     }
 
     // MARK: - Requests
@@ -310,6 +344,7 @@ final class ChatSurfaceController: NSObject, NSPopoverDelegate, NSWindowDelegate
             }
         }
         self.window = window
+        updateWindowLevel()
         return window
     }
 
