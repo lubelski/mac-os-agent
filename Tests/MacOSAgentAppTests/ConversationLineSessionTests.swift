@@ -19,9 +19,9 @@ private final class FixedStepTool: AgentTool, @unchecked Sendable {
     func run(arguments: JSONValue, context: ToolRunContext) async -> String { result }
 }
 
-/// The lines in the conversation, in the main panel's session against a kept thread in a
-/// temporary folder: an opened app is logged and shown, a quick action is one line, and the
-/// incognito window writes nothing.
+/// The lines in the conversation, for what the launcher opens and runs through an agent's
+/// session against a kept thread in a temporary folder: an opened app is logged and shown, a
+/// quick action is one line, and the incognito window writes nothing.
 @MainActor
 @Suite(.serialized) struct ConversationLineSessionTests {
     private let root = FileManager.default.temporaryDirectory
@@ -62,6 +62,12 @@ private final class FixedStepTool: AgentTool, @unchecked Sendable {
         }
     }
 
+    /// Takes the launcher's top match for the text, as Return in the launcher does.
+    private func fromTheLauncher(_ typed: String, in session: AgentSession) throws {
+        let candidate = try #require(session.instantActions.launcherMatches(for: typed).first)
+        session.performFromLauncher(candidate, typed: typed)
+    }
+
     private func lines(_ session: AgentSession) -> [TranscriptLine] {
         session.transcript.rows.compactMap { if case .line(let line) = $0.kind { line } else { nil } }
     }
@@ -70,8 +76,7 @@ private final class FixedStepTool: AgentTool, @unchecked Sendable {
         defer { try? FileManager.default.removeItem(at: root) }
         let provider = EchoProvider()
         let (session, thread, recorder) = try await makeSession(provider: provider)
-        session.draft = "safari"
-        session.submit()
+        try fromTheLauncher("safari", in: session)
         try await settle(thread, count: 1)
 
         #expect(recorder.opened == ["Safari"])
@@ -93,8 +98,7 @@ private final class FixedStepTool: AgentTool, @unchecked Sendable {
     @Test func aQuickActionIsOneLineAndItsTextIsStillRecalled() async throws {
         defer { try? FileManager.default.removeItem(at: root) }
         let (session, thread, _) = try await makeSession()
-        session.draft = "balcony"
-        session.submit()
+        try fromTheLauncher("balcony", in: session)
         await session.waitUntilIdle()
         #expect(lines(session).map(\.spokenText) == ["Ran Balcony Lights On"])
         #expect(!session.transcript.rows.contains { $0.isTool || $0.isUser })
@@ -104,11 +108,10 @@ private final class FixedStepTool: AgentTool, @unchecked Sendable {
         #expect(record.failedStep == nil)
     }
 
-    @Test func aFailedQuickActionIsARedLineAndThePanelComesBackWithTheText() async throws {
+    @Test func aFailedQuickActionIsARedLineAndTheChatShowsWithTheText() async throws {
         defer { try? FileManager.default.removeItem(at: root) }
         let (session, _, recorder) = try await makeSession(stepResult: "Error: no shortcut by that name.")
-        session.draft = "balcony"
-        session.submit()
+        try fromTheLauncher("balcony", in: session)
         await session.waitUntilIdle()
         let line = try #require(lines(session).last)
         #expect(line.isFailure)
@@ -125,8 +128,11 @@ private final class FixedStepTool: AgentTool, @unchecked Sendable {
         let session = AgentSession(incognito: { AgentLoop(provider: provider, thread: store, tools: []) }, account: ModelAccount(signedIn: true))
         session.instantActions = InstantActions(
             applications: InstantActionPreview.applications, open: { opened.names.append($0.name) }, learns: false)
-        session.draft = "xcode"
-        session.submit()
+        // Return in its field with the app's name completed.
+        let model = ChatSurfaceModel()
+        model.session = session
+        session.draft = "xco"
+        model.open(try #require(model.appMatch(for: session, isOn: true)), in: session)
         try await Task.sleep(for: .milliseconds(50))
         #expect(opened.names == ["Xcode"])
         #expect(await store.entries.isEmpty)

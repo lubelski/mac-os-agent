@@ -4,7 +4,7 @@ import SwiftUI
 // MARK: - Behaviors
 
 /// Habits from terminal coding agents, each a switch with a line saying exactly what the keys
-/// do. They apply in the main panel and the incognito window. See `HarnessBehavior`.
+/// do. They apply in agents' chats and the incognito window. See `HarnessBehavior`.
 struct BehaviorsSettingsView: View {
     @AppStorage(HarnessBehavior.recallEarlierMessages.key)
     private var recallsMessages = HarnessBehavior.recallEarlierMessages.defaultValue
@@ -69,7 +69,7 @@ struct ExperimentsSettingsView: View {
             Section {
                 Toggle(isOn: $openAppsFromChatField) {
                     Text(Experiment.openAppsFromChatField.title)
-                    Text("In the popover's chat, typing the start of an app's name, such as \"saf\", completes it in gray, and Return opens the app without asking the agent. Only a clear match on a short draft counts, never a sentence. Escape puts the completion away, so Return sends the text. Takes effect now.")
+                    Text("In an agent's chat and the incognito window, typing the start of an app's name, such as \"saf\", completes it in gray, and Return opens the app without asking the agent. Only a clear match on a short draft counts, never a sentence. Escape puts the completion away, so Return sends the text. Takes effect now.")
                 }
                 .id(Experiment.openAppsFromChatField.rawValue)
             } header: {

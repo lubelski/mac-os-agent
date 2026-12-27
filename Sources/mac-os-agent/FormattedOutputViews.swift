@@ -176,7 +176,7 @@ private struct TableRows: View {
                     VStack(alignment: .leading, spacing: 0) {
                         cells(table.header, style: .tertiary)
                             .padding(.vertical, 3)
-                        Rectangle().fill(palette.code).frame(height: 1).opacity(0.5)
+                        Rectangle().fill(.tertiary).frame(height: 1).opacity(0.5)
                     }
                 }
             }

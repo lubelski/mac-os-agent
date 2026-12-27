@@ -41,7 +41,7 @@ protocol AgentsControl: AnyObject {
 /// it wired the ones built at launch, and close a deleted agent's window.
 @MainActor
 final class AgentsController: AgentsControl {
-    /// What the main panel says when a message is sent and there are no agents.
+    /// What the app says when a message is sent and there are no agents.
     static let noAgentsMessage = "There is no agent to send this to. With no agents, the launcher opens apps, runs quick actions, and searches."
 
     let roster: AgentRoster

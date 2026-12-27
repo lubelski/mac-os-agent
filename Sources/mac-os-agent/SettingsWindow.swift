@@ -121,9 +121,9 @@ struct SettingsSectionContent: View {
 @MainActor
 final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     static let defaultSize = NSSize(width: 900, height: 620)
-    /// As narrow as the summon panel can be, so the two windows share one
-    /// minimum width. The width is the panel's, read from `SummonPanel.minimumSize`.
-    static let minimumSize = NSSize(width: SummonPanel.minimumSize.width, height: 480)
+    /// 440 points wide at its narrowest, the width the themed panel shared with it before the
+    /// panel was removed.
+    static let minimumSize = NSSize(width: 440, height: 480)
     static let frameName = "SettingsWindow"
 
     let models: SettingsModels
@@ -493,7 +493,7 @@ enum SettingsPreview {
                 }
             }
             controller.models.debugging.scrollTarget = item == "gateway" ? "sign-in" : item
-            // `--preview-item messages` in Appearance scrolls to the message layout.
+            // `--preview-item glass` in Appearance scrolls to Use glass.
             if section == .appearance { ThemeModel.shared.previewScrollTarget = item }
             // `--preview-item launcherWithStackedPanels` in Experiments scrolls to that switch.
             if section == .experiments { ExperimentsSettingsView.previewScrollTarget = item }

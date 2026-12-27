@@ -106,11 +106,11 @@ private func entries(_ messages: [String]) -> [ThreadEntry] {
 @Suite(.serialized) struct MessageRecallInputTests {
     init() { _ = NSApplication.shared }
 
-    private func harness(_ messages: [String] = ["first", "second", "second", "third"], recall: Bool? = nil, draft: String = "") throws -> (PanelHarness, StandInPreferences) {
+    private func harness(_ messages: [String] = ["first", "second", "second", "third"], recall: Bool? = nil, draft: String = "") throws -> (ChatHarness, StandInPreferences) {
         let preferences = StandInPreferences(recall: recall)
         let session = AgentSession(previewEntries: entries(messages))
         session.preferences = preferences.defaults
-        return (try PanelHarness(session: session, draft: draft), preferences)
+        return (try ChatHarness(session: session, draft: draft), preferences)
     }
 
     @Test func upGoesBackThroughEarlierMessagesAndDownRestoresTheDraft() async throws {
@@ -179,42 +179,12 @@ private func entries(_ messages: [String]) -> [ThreadEntry] {
         #expect(harness.session.draft == "/", "nothing was recalled")
     }
 
-    @Test func theMatchCardKeepsTheArrows() async throws {
-        let (harness, preferences) = try harness()
-        defer { preferences.forget() }
-        harness.session.instantActions = InstantActions(applications: InstantActionPreview.applications)
-        harness.type("cal")
-        await harness.settle()
-        #expect(harness.session.instantActions.suggestion?.choices.count == 2)
-        harness.press(down.0, code: down.1, arrowFlags)
-        #expect(harness.session.suggestionList.highlight == 1)
-        harness.press(up.0, code: up.1, arrowFlags)
-        #expect(harness.session.suggestionList.highlight == 0)
-        #expect(harness.session.draft == "cal", "nothing was recalled")
-    }
-
-    @Test func aSingleInstantMatchKeepsTheArrowsFromRecall() async throws {
-        let (harness, preferences) = try harness(recall: true)
-        defer { preferences.forget() }
-        harness.session.instantActions = InstantActions(applications: InstantActionPreview.applications)
-        harness.type("xcode")
-        await harness.settle()
-        #expect(harness.session.instantActions.suggestion?.choices.count == 1)
-        harness.press(up.0, code: up.1, arrowFlags)
-        #expect(harness.session.draft == "xcode", "Up does not recall while the card shows")
-        harness.press(down.0, code: down.1, arrowFlags)
-        #expect(harness.session.draft == "xcode", "nor does Down")
-        harness.type("zzz")
-        await harness.settle()
-        #expect(harness.session.instantActions.suggestion == nil)
-        harness.press(up.0, code: up.1, arrowFlags)
-        #expect(harness.session.draft == "third", "with no suggestion Up recalls as before")
-    }
-
     @Test func aSingleSlashCommandKeepsTheArrowsFromRecall() async throws {
         let (harness, preferences) = try harness(recall: true)
         defer { preferences.forget() }
-        harness.session.skillCommands = SkillCommandsModel(menu: StandInMatches.skills)
+        harness.session.skillCommands = SkillCommandsModel(menu: SlashCommandMenu(skills: [
+            SkillCommand(name: "tidy-downloads", description: "Moves old files in Downloads to the Trash, after asking.", folderName: "tidy-downloads"),
+        ]))
         harness.type("/tidy")
         await harness.settle()
         #expect(harness.session.commandSuggestions.count == 1)
@@ -222,38 +192,6 @@ private func entries(_ messages: [String]) -> [ThreadEntry] {
         #expect(harness.session.draft == "/tidy", "Up does not recall while the command is listed")
         harness.press(down.0, code: down.1, arrowFlags)
         #expect(harness.session.draft == "/tidy", "nor does Down")
-    }
-
-    /// Suggestions in the field keep the arrows from recall.
-    @Test func suggestionsInTheFieldKeepTheArrowsFromRecall() async throws {
-        let preferences = StandInPreferences(recall: true)
-        defer { preferences.forget() }
-        let session = AgentSession(previewEntries: entries(["first", "second"]))
-        StandInMatches.configure(session)
-        session.preferences = preferences.defaults
-        let harness = try PanelHarness(session: session)
-        await harness.settle()
-        for input in ["xcode", "chr"] {
-            harness.session.draft = ""
-            await harness.settle()
-            harness.type(input)
-            await harness.settle()
-            #expect(session.returnTarget != nil, "\(input) shows a suggestion")
-            if input == "xcode" { #expect(session.instantActions.suggestion?.choices.count == 1) }
-            #expect(session.suggestionList.isOpen, "the card opens by itself")
-            harness.press(up.0, code: up.1, arrowFlags)
-            #expect(session.draft == input, "Up on the first row does not recall (\(input))")
-            for _ in 0..<8 { harness.press(down.0, code: down.1, arrowFlags) }
-            for _ in 0..<10 { harness.press(up.0, code: up.1, arrowFlags) }
-            #expect(session.draft == input, "moving through the card never recalls (\(input))")
-        }
-        harness.session.draft = ""
-        await harness.settle()
-        harness.type("zzz")
-        await harness.settle()
-        #expect(session.returnTarget == nil)
-        harness.press(up.0, code: up.1, arrowFlags)
-        #expect(session.draft == "second", "with no suggestion Up recalls as before")
     }
 
     @Test func withTheSwitchOffUpMovesTheInsertionPointAsBefore() async throws {
@@ -333,13 +271,13 @@ private func entries(_ messages: [String]) -> [ThreadEntry] {
 @Suite(.serialized) struct ControlCTests {
     init() { _ = NSApplication.shared }
 
-    private func harness(on: Bool, provider: GateProvider) throws -> (PanelHarness, StandInPreferences) {
+    private func harness(on: Bool, provider: GateProvider) throws -> (ChatHarness, StandInPreferences) {
         let preferences = StandInPreferences(controlC: on)
         let session = AgentSession(
             loop: AgentLoop(provider: provider, thread: InMemoryThreadStore(), tools: [], episodeTimeout: { 1800 }),
             account: ModelAccount(signedIn: true), episodeTimeout: { 1800 })
         session.preferences = preferences.defaults
-        return (try PanelHarness(session: session), preferences)
+        return (try ChatHarness(session: session), preferences)
     }
 
     @Test func itStopsARunningTask() async throws {
@@ -509,7 +447,7 @@ private func entries(_ messages: [String]) -> [ThreadEntry] {
         let provider = GateProvider()
         let (session, preferences) = session(provider: provider)
         defer { preferences.forget() }
-        let harness = try PanelHarness(session: session)
+        let harness = try ChatHarness(session: session)
         send("one", in: session)
         send("two", in: session)
         send("three", in: session)
@@ -525,7 +463,9 @@ private func entries(_ messages: [String]) -> [ThreadEntry] {
         await session.waitUntilIdle()
     }
 
-    @Test func theAppsOwnCommandsAndInstantActionsAreNotQueued() async throws {
+    /// The app's own commands wait in the field. An app's name is a message like any other,
+    /// since Return never opens an app from a session.
+    @Test func theAppsOwnCommandsAreNotQueued() async throws {
         let provider = GateProvider()
         let (session, preferences) = session(provider: provider)
         defer { preferences.forget() }
@@ -535,12 +475,10 @@ private func entries(_ messages: [String]) -> [ThreadEntry] {
         send("/new", in: session)
         #expect(session.queue.isEmpty)
         #expect(session.draft == "/new", "it waits in the field")
+        session.draft = ""
         send("open safari", in: session)
-        #expect(session.queue.isEmpty)
-        #expect(session.draft == "open safari")
+        #expect(session.queue.items.map(\.text) == ["open safari"])
         #expect(opened.isEmpty)
-        session.submitToAgent()
-        #expect(session.queue.items.map(\.text) == ["open safari"], "Command-Return queues it as a message")
         session.stop()
         await session.waitUntilIdle()
     }

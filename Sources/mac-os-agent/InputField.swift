@@ -739,8 +739,9 @@ struct InputFieldMetrics: Equatable, @unchecked Sendable {
     /// The field's height with one line of text.
     let rowHeight: CGFloat
 
-    /// The pill: 14 point text, close to the 13 of a message, in a row as tall as the pill.
-    static let pill = InputFieldMetrics(font: .systemFont(ofSize: 14), rowHeight: PanelFrame.pillHeight)
+    /// The field's metrics unless a caller passes its own: 14 point text in a 38 point row, as
+    /// the themed panel's pill had them. The chat surface passes `ChatSurfaceField.metrics`.
+    static let pill = InputFieldMetrics(font: .systemFont(ofSize: 14), rowHeight: 38)
 
     /// The height of one line of text.
     var lineHeight: CGFloat { Self.lineHeight(of: font) }

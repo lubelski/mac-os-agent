@@ -2,15 +2,21 @@ import AppKit
 import MacOSAgentCore
 import SwiftUI
 
-/// The Appearance section: the panel's themes as small live previews, the actions on them,
-/// the Use Glass switch, and the message layout. Choosing a theme applies it to the panel at once. Settings itself
-/// keeps the standard system look.
+/// The Appearance section, which is about the launcher: its themes as small live previews,
+/// the actions on them, and the Use Glass switch. Choosing a theme applies it to the launcher at
+/// once. Agents' chats, the incognito window, and Settings itself keep the system's own look.
+///
+/// The themed panel's message layout, "Messages", went with the panel. Its stored value is
+/// ignored, not deleted. See `ThemePreferences`.
 struct AppearanceSettingsView: View {
     @Bindable var model: ThemeModel
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @State private var deleting: ThemeEntry?
 
     private let columns = [GridItem(.adaptive(minimum: 168, maximum: 240), spacing: 14, alignment: .top)]
+
+    /// The section's opening line.
+    static let opening = "How the launcher looks. Agents' chats and the incognito window use the system's own look."
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -28,9 +34,16 @@ struct AppearanceSettingsView: View {
                 grid(model.builtInEntries)
                     .settingsSearchMark(SettingsSearchEntry.Appearance.builtInThemes)
             } header: {
-                Text(SettingsSearchEntry.Appearance.builtInThemes.label)
+                VStack(alignment: .leading, spacing: 12) {
+                    Text(Self.opening)
+                        .font(.body)
+                        .foregroundStyle(.secondary)
+                        .textCase(nil)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(SettingsSearchEntry.Appearance.builtInThemes.label)
+                }
             } footer: {
-                Text("Click a theme to use it in the panel. Built-in themes cannot be changed. Duplicate one to make your own.")
+                Text("Click a theme to use it in the launcher. Built-in themes cannot be changed. Duplicate one to make your own.")
                     .foregroundStyle(.secondary)
             }
             .settingsSearchGroup(SettingsSearchEntry.Appearance.builtInThemes)
@@ -53,7 +66,7 @@ struct AppearanceSettingsView: View {
             } header: {
                 Text(SettingsSearchEntry.Appearance.yourThemes.label)
             } footer: {
-                Text("Each theme is a JSON file in the themes folder in Application Support. A new or changed file shows here and in the panel straight away.")
+                Text("Each theme is a JSON file in the themes folder in Application Support. A new or changed file shows here and in the launcher straight away.")
                     .foregroundStyle(.secondary)
             }
             .settingsSearchGroup(SettingsSearchEntry.Appearance.yourThemes)
@@ -83,28 +96,12 @@ struct AppearanceSettingsView: View {
                 Text("Glass")
             } footer: {
                 Text(reduceTransparency
-                     ? "Reduce Transparency is on in Accessibility settings, so the panel draws every theme on its solid fill whatever this says."
-                     : "When this is off, every theme draws on its solid fill, without Liquid Glass or blur. The panel does the same while Reduce Transparency is on in Accessibility settings.")
+                     ? "Reduce Transparency is on in Accessibility settings, so the launcher draws every theme on its solid fill whatever this says."
+                     : "When this is off, the launcher draws every theme on its solid fill, without Liquid Glass or blur. It does the same while Reduce Transparency is on in Accessibility settings.")
                     .foregroundStyle(.secondary)
             }
+            // Also where `--preview-item glass` scrolls.
             .settingsSearchGroup(SettingsSearchEntry.Appearance.useGlass)
-
-            Section {
-                Picker(SettingsSearchEntry.Appearance.messageLayout.label, selection: Binding(get: { model.messageLayout }, set: { model.setMessageLayout($0) })) {
-                    ForEach(MessageLayout.allCases) { layout in
-                        Text(layout.title).tag(layout)
-                    }
-                }
-                .pickerStyle(.radioGroup)
-                .settingsSearchMark(SettingsSearchEntry.Appearance.messageLayout)
-            } header: {
-                Text("Messages")
-            } footer: {
-                Text("Full width puts your messages and the agent's at the left, across the whole conversation, with fainter outlines. Time labels and the lines for apps opened and quick actions run move to the left too.")
-                    .foregroundStyle(.secondary)
-            }
-            // Also where `--preview-item messages` scrolls.
-            .settingsSearchGroup(SettingsSearchEntry.Appearance.messageLayout)
         }
         .formStyle(.grouped)
         .confirmationDialog(
@@ -114,7 +111,7 @@ struct AppearanceSettingsView: View {
             Button("Delete", role: .destructive) { model.delete(entry.id) }
         } message: { entry in
             Text(entry.id == model.activeID
-                 ? "Its file, \(entry.id).json, is removed, and the panel goes back to Glass."
+                 ? "Its file, \(entry.id).json, is removed, and the launcher goes back to Glass."
                  : "Its file, \(entry.id).json, is removed.")
         }
         .onAppear { model.reload() }
@@ -129,7 +126,7 @@ struct AppearanceSettingsView: View {
                         allowsGlass: model.usesGlass && !reduceTransparency,
                         select: { model.select(entry.id) })
                     .contextMenu {
-                        Button("Use in the Panel") { model.select(entry.id) }
+                        Button("Use in the Launcher") { model.select(entry.id) }
                         Button("Duplicate") { model.duplicate(entry.id) }
                         if !entry.isBuiltIn {
                             Button("Show in Finder") { model.revealFile(entry) }
@@ -210,85 +207,93 @@ private struct ThemeCard: View {
         .accessibilityLabel(theme.name)
         .accessibilityValue(isActive ? "In use" : "")
         .accessibilityAddTraits(isActive ? .isSelected : [])
-        .help(isActive ? "\(theme.name) is in use" : "Use \(theme.name) in the panel")
+        .help(isActive ? "\(theme.name) is in use" : "Use \(theme.name) in the launcher")
     }
 }
 
-/// A few rows of conversation drawn with a theme, over a small busy backdrop so glass and blur
-/// show their translucency. It is its own small view, independent of the panel's views.
+/// The launcher drawn small with a theme, over a small busy backdrop so glass and blur show
+/// their translucency: the bar, with its field and the row of key hints under it, and the
+/// results under the bar, the chosen one tinted. It is its own small view, independent of the
+/// launcher's views.
 struct ThemeSample: View {
     let theme: Theme
     let dark: Bool
     var allowsGlass = true
     static let cornerRadius: CGFloat = 12
-    /// The small panel and its message boxes, in the proportion of the real ones.
-    static let panelCornerRadius: CGFloat = 5
-    static let messageCornerRadius: CGFloat = 3
+    /// The launcher's pieces, in the proportion of the real ones.
+    static let pieceCornerRadius: CGFloat = 6
 
     var body: some View {
-        let palette = PanelPalette(theme: theme, dark: dark, allowsGlass: allowsGlass)
+        // Glass and blur need the window server. Drawn offscreen, an untinted glass piece comes
+        // out clear, so the backdrop's lines run through the sample's text, a tinted one comes
+        // out blank with none of its content, and a blur draws only its tint. So a render draws
+        // each piece with the theme's own opaque fill, as the launcher's render does with Use
+        // glass off.
+        let palette = PanelPalette(theme: theme, dark: dark, allowsGlass: allowsGlass && !PreviewRender.isRendering)
         ZStack {
             SampleBackdrop(dark: palette.isDark)
-            VStack(spacing: 0) {
-                // The top bar, on the bars' fill, with its hairline.
-                Color.clear
-                    .frame(height: 9)
-                    .background(PanelBarFill())
-                Rectangle().fill(palette.divider).frame(height: 1)
-                VStack(alignment: .leading, spacing: 5) {
-                    HStack {
-                        Spacer(minLength: 24)
-                        Text(verbatim: "turn on dark mode")
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 4)
-                            .background(palette.ownerFill, in: .rect(cornerRadius: Self.messageCornerRadius))
-                            .overlay(RoundedRectangle(cornerRadius: Self.messageCornerRadius, style: .continuous).strokeBorder(palette.ownerEdge, lineWidth: 1))
-                    }
-                    HStack(spacing: 0) {
-                        Text(verbatim: "› ").foregroundStyle(.tertiary)
-                        Text(verbatim: "osascript").foregroundStyle(.secondary)
-                        Text(verbatim: " -e 'tell app…'").foregroundStyle(.tertiary)
-                    }
-                    .font(.system(size: 8.5, design: .monospaced))
-                    .lineLimit(1)
-                    .padding(.leading, 6)
-                    HStack {
-                        Text(verbatim: "Dark mode is on.")
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 4)
-                            .background(palette.agentFill, in: .rect(cornerRadius: Self.messageCornerRadius))
-                            .overlay(RoundedRectangle(cornerRadius: Self.messageCornerRadius, style: .continuous).strokeBorder(palette.agentEdge, lineWidth: 1))
-                        Spacer(minLength: 24)
-                    }
+            VStack(alignment: .leading, spacing: 5) {
+                VStack(spacing: 0) {
+                    Text(verbatim: "What would you like to do?")
+                        .font(.system(size: 9.5))
+                        .foregroundStyle(.tertiary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 9)
+                        .frame(height: 22)
+                    Rectangle().fill(palette.inputDivider).frame(height: 1)
+                    Text(verbatim: "\(Mark.up)\(Mark.down) chooses")
+                        .font(.system(size: 7))
+                        .foregroundStyle(.tertiary)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                        .padding(.horizontal, 9)
+                        .frame(height: 13)
                 }
-                .padding(.horizontal, 9)
-                .padding(.vertical, 6)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                // The band with the text field, on the same fill as the top bar.
-                Rectangle().fill(palette.divider).frame(height: 1)
-                HStack(spacing: 5) {
-                    LogoMark(size: 7)
-                    Text(verbatim: "Tell your Mac what to do").foregroundStyle(.tertiary)
+                .modifier(SamplePiece(palette: palette))
+                VStack(spacing: 1) {
+                    row("Safari", color: .blue, isSelected: true, palette: palette)
+                    row("Calendar", color: .red, isSelected: false, palette: palette)
+                    row("Notes", color: .yellow, isSelected: false, palette: palette)
                 }
-                .font(.system(size: 9))
-                .padding(.horizontal, 9)
-                .padding(.vertical, 6)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(PanelBarFill())
+                .padding(3)
+                .modifier(SamplePiece(palette: palette))
             }
-            .font(.system(size: 10))
+            .font(.system(size: 9))
             .environment(\.panelPalette, palette)
             .panelText(palette)
-            // The bars' fill stays inside the small panel's rounded corners, as the window's
-            // clip keeps it inside the real one's.
-            .clipShape(.rect(cornerRadius: Self.panelCornerRadius, style: .continuous))
-            .previewSurface(palette, cornerRadius: Self.panelCornerRadius)
-            .padding(7)
+            .padding(8)
         }
         .frame(height: 124)
         .clipShape(.rect(cornerRadius: Self.cornerRadius, style: .continuous))
         .environment(\.colorScheme, palette.isDark ? .dark : .light)
         .accessibilityHidden(true)
+    }
+
+    /// One result: a small square in an app icon's place, and its name.
+    private func row(_ title: String, color: Color, isSelected: Bool, palette: PanelPalette) -> some View {
+        HStack(spacing: 5) {
+            RoundedRectangle(cornerRadius: 2, style: .continuous).fill(color.opacity(0.85)).frame(width: 9, height: 9)
+            Text(verbatim: title)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 5)
+        .frame(height: 15)
+        .background {
+            if isSelected { RoundedRectangle(cornerRadius: 4, style: .continuous).fill(palette.textTint(0.1)) }
+        }
+    }
+}
+
+/// One of the sample's pieces: the theme's surface and a faint edge, as a launcher piece has.
+private struct SamplePiece: ViewModifier {
+    let palette: PanelPalette
+
+    func body(content: Content) -> some View {
+        content
+            .previewSurface(palette, cornerRadius: ThemeSample.pieceCornerRadius)
+            .overlay {
+                RoundedRectangle(cornerRadius: ThemeSample.pieceCornerRadius, style: .continuous)
+                    .strokeBorder(palette.divider, lineWidth: 0.5)
+            }
     }
 }
 

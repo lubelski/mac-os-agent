@@ -114,8 +114,8 @@ public struct ChatSurfaceMemory {
     public static let shapeKey = "ChatSurfaceShape"
     public static let agentKey = "ChatSurfaceAgent"
     public static let popoverSizeKey = "ChatSurfacePopoverSize"
-    /// Its own key, not the themed panel's `SummonPanelKeepsOnTop`, which the incognito window
-    /// still follows.
+    /// Its own key. The themed panel's `SummonPanelKeepsOnTop`, which went with that panel, is
+    /// left in the preferences unread.
     public static let keepsOnTopKey = "ChatSurfaceKeepsOnTop"
 
     private let defaults: UserDefaults?

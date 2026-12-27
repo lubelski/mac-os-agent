@@ -65,7 +65,7 @@ private struct LauncherPiece: ViewModifier {
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: LauncherLayout.cornerRadius, style: .continuous)
         content
-            .panelSurface(palette, incognito: false, cornerRadius: LauncherLayout.cornerRadius)
+            .panelSurface(palette, cornerRadius: LauncherLayout.cornerRadius)
             .overlay {
                 shape.fill(.black.opacity(isCovered ? LauncherMotion.coveredDimming(dark: palette.isDark) : 0))
                     .allowsHitTesting(false)

@@ -15,7 +15,7 @@ enum NamedAgentsPreview {
 
     /// Bob partway through a task, waiting for a go-ahead.
     static func bobWorking() -> AgentSession {
-        var thread = PanelPreview.StandInThread(now: Date())
+        var thread = StandInConversations.StandInThread(now: Date())
         thread.user("tidy my Downloads", minutesAgo: 12)
         thread.tool("find ~/Downloads -maxdepth 1 -name '*.dmg' -o -name '*.pkg' | wc -l", output: "31\n[exit status 0]")
         thread.reply("Done. 31 installers are in the Trash and 52 screenshots are in Pictures › Screenshots.")
@@ -41,7 +41,7 @@ enum NamedAgentsPreview {
 
     /// Bob waiting for a go-ahead on a script longer than the card shows.
     static func bobLongScript() -> (session: AgentSession, request: ConfirmationRequest) {
-        var thread = PanelPreview.StandInThread(now: Date())
+        var thread = StandInConversations.StandInThread(now: Date())
         thread.user("clear out the installers in Downloads", minutesAgo: 3)
         thread.tool("ls ~/Downloads", output: "31 installers, 4.1 GB in all\n[exit status 0]")
         thread.reply("Found 31 installers, 4.1 GB in all.")

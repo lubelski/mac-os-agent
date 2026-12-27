@@ -16,7 +16,14 @@ import SwiftUI
 final class LauncherPanel: ActiveAppearancePanel {
     let model: LauncherModel
     /// The visible areas of the screens and the mouse, so previews and tests can stand in their own.
-    var screens: () -> [SummonPanel.Screen] = { NSScreen.screens.map { .init(frame: $0.frame, visible: $0.visibleFrame) } }
+    /// A screen as the launcher sees it: its whole frame, and the part the menu bar and the Dock
+    /// leave free.
+    struct Screen: Equatable {
+        var frame: CGRect
+        var visible: CGRect
+    }
+
+    var screens: () -> [Screen] = { NSScreen.screens.map { .init(frame: $0.frame, visible: $0.visibleFrame) } }
     var mouseLocation: () -> CGPoint = { NSEvent.mouseLocation }
     private(set) var isShown = false
 

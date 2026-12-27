@@ -209,7 +209,7 @@ final class ChatSurfaceController: NSObject, NSPopoverDelegate, NSWindowDelegate
     /// Escape in the field: closes the slash command list first, then the popover. The window
     /// stays, as an ordinary window does.
     private func escape() {
-        if model.session?.dismissSuggestionOrHint() == true { return }
+        if model.session?.dismissHint() == true { return }
         if presence.shape == .docked { hide() }
     }
 
@@ -456,7 +456,13 @@ final class ChatSurfaceWindow: NSWindow {
 
     /// - Parameter size: Its content's size the first time, before it has a size of its own:
     ///   the popover's.
-    init(content: NSViewController, size: CGSize = ChatSurfaceView.popoverSize, remembersFrame: Bool) {
+    /// - Parameter title: The title in the middle of the title bar: the app's name for the chat,
+    ///   "Incognito" for the incognito window.
+    /// - Parameter frameName: Where its size and place are kept.
+    init(
+        content: NSViewController, size: CGSize = ChatSurfaceView.popoverSize, remembersFrame: Bool,
+        title: String = AppName.display(), frameName: String = ChatSurfaceWindow.frameName
+    ) {
         super.init(
             contentRect: NSRect(origin: .zero, size: size),
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
@@ -464,7 +470,7 @@ final class ChatSurfaceWindow: NSWindow {
         isReleasedWhenClosed = false
         // Brought forward, it comes to the Space in front, as the popover opens there.
         collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
-        title = AppName.display()
+        self.title = title
         titleVisibility = .hidden
         titlebarAppearsTransparent = false
         titlebarSeparatorStyle = .line
@@ -473,17 +479,17 @@ final class ChatSurfaceWindow: NSWindow {
         setContentSize(size)
         contentMinSize = ChatSurfaceView.windowMinimumSize
         if remembersFrame {
-            hasSavedFrame = setFrameUsingName(Self.frameName)
-            setFrameAutosaveName(Self.frameName)
+            hasSavedFrame = setFrameUsingName(frameName)
+            setFrameAutosaveName(frameName)
         }
-        addCenteredTitle()
+        addCenteredTitle(title)
     }
 
-    /// The app's name in the middle of the title bar, in the title bar's font and the secondary
+    /// The title in the middle of the title bar, in the title bar's font and the secondary
     /// label color.
-    private func addCenteredTitle() {
+    private func addCenteredTitle(_ title: String) {
         guard let bar = standardWindowButton(.closeButton)?.superview else { return }
-        let label = NSTextField(labelWithString: AppName.display())
+        let label = NSTextField(labelWithString: title)
         label.font = .titleBarFont(ofSize: NSFont.systemFontSize)
         label.textColor = .secondaryLabelColor
         label.alignment = .center

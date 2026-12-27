@@ -145,19 +145,18 @@ struct MemoryRenders {
         try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
         var notice = Transcript()
         notice.appendNotice("Remembered in travel-plans.", id: "notice")
-        for (themeID, scheme) in [("glass", ColorScheme.light), ("glass", .dark)] {
-            let theme = try #require(BuiltInThemes.all.first { $0.id == themeID }?.theme)
-            let palette = PanelPalette(theme: theme, dark: scheme == .dark, allowsGlass: false)
+        let session = AgentSession(previewEntries: [])
+        for scheme in [ColorScheme.light, .dark] {
             let view = VStack(alignment: .leading, spacing: 10) {
-                RowView(row: TranscriptRow(id: "agent", kind: .assistant("I'll remember that you fly carry-on only.")), now: Date())
-                ForEach(notice.rows) { row in RowView(row: row, now: Date()) }
+                NativeRowView(
+                    row: TranscriptRow(id: "agent", kind: .assistant("I'll remember that you fly carry-on only.")), now: Date(),
+                    session: session, openCalls: .constant([]))
+                ForEach(notice.rows) { row in NativeRowView(row: row, now: Date(), session: session, openCalls: .constant([])) }
             }
             .frame(width: 640, alignment: .leading)
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
-            .foregroundStyle(palette.primary)
-            .background(palette.fallbackFill)
-            .environment(\.panelPalette, palette)
+            .background(Color(nsColor: .windowBackgroundColor))
             .environment(\.colorScheme, scheme)
             let renderer = ImageRenderer(content: view)
             renderer.scale = 2

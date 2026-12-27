@@ -44,14 +44,8 @@ private struct ChatSurfaceContent: View {
     @Bindable var session: AgentSession
     @Bindable var model: ChatSurfaceModel
     let container: ChatSurfaceView.Container
-    /// Changes whenever the text field should take keyboard focus.
-    @State private var focusRequest = 0
     /// The reference time for the thread's time labels, refreshed each time the surface shows.
     @State private var now = Date()
-    /// Read here so the key hints redraw when the switch changes in Settings.
-    @AppStorage(HarnessBehavior.recallEarlierMessages.key) private var recallSwitch = HarnessBehavior.recallEarlierMessages.defaultValue
-    /// Read here so the field stops or starts matching apps when the switch changes.
-    @AppStorage(Experiment.openAppsFromChatField.key) private var opensApps = Experiment.openAppsFromChatField.defaultValue
 
     var body: some View {
         VStack(spacing: 0) {
@@ -66,6 +60,39 @@ private struct ChatSurfaceContent: View {
             // Where the thread stops scrolling is never in doubt: a line across the full width,
             // in every state.
             Divider()
+            ChatSurfaceComposer(
+                session: session, model: model,
+                placeholder: "Message \(session.chatTitle?.name ?? AppName.display())",
+                recipient: session.chatTitle?.name ?? AppName.display())
+        }
+        .environment(\.pendingGoAhead, session.pendingConfirmation)
+        .environment(\.imageData) { [session] in session.imageData(for: $0) }
+        .onDrop(of: [.fileURL, .image], isTargeted: nil) { providers in
+            ImageDrop.attach(providers, to: session)
+        }
+        .onChange(of: session.focusRequest, initial: true) { now = Date() }
+    }
+}
+
+/// Everything under the thread's bottom line: the slash commands and attached images when there
+/// are any, the text field, and its line of key hints. The chat surface and the incognito window
+/// both draw it. With the "Open apps from the chat's field" switch on, the draft completes to an
+/// app's name, and Return opens the app. See `ChatFieldAppOpening.swift`.
+struct ChatSurfaceComposer: View {
+    @Bindable var session: AgentSession
+    @Bindable var model: ChatSurfaceModel
+    let placeholder: String
+    /// Who a message goes to, for what VoiceOver says when Return would open an app instead.
+    let recipient: String
+    /// Changes whenever the text field should take keyboard focus.
+    @State private var focusRequest = 0
+    /// Read here so the key hints redraw when the switch changes in Settings.
+    @AppStorage(HarnessBehavior.recallEarlierMessages.key) private var recallSwitch = HarnessBehavior.recallEarlierMessages.defaultValue
+    /// Read here so the field stops or starts matching apps when the switch changes.
+    @AppStorage(Experiment.openAppsFromChatField.key) private var opensApps = Experiment.openAppsFromChatField.defaultValue
+
+    var body: some View {
+        VStack(spacing: 0) {
             NativeCommandList(session: session)
             NativeAttachmentRow(session: session)
             fieldBox
@@ -73,15 +100,7 @@ private struct ChatSurfaceContent: View {
                 .padding(.top, 10)
             hints
         }
-        .environment(\.pendingGoAhead, session.pendingConfirmation)
-        .environment(\.imageData) { [session] in session.imageData(for: $0) }
-        .onDrop(of: [.fileURL, .image], isTargeted: nil) { providers in
-            ImageDrop.attach(providers, to: session)
-        }
-        .onChange(of: session.focusRequest, initial: true) {
-            now = Date()
-            focusRequest += 1
-        }
+        .onChange(of: session.focusRequest, initial: true) { focusRequest += 1 }
         .onChange(of: session.isRunning) { _, running in
             if !running { focusRequest += 1 }
         }
@@ -91,7 +110,7 @@ private struct ChatSurfaceContent: View {
             NSAccessibility.post(
                 element: NSApp as Any, notification: .announcementRequested,
                 userInfo: [
-                    .announcement: ChatSurfaceModel.announcement(for: appMatch, agentName: session.chatTitle?.name ?? AppName.display()),
+                    .announcement: ChatSurfaceModel.announcement(for: appMatch, agentName: recipient),
                     .priority: NSAccessibilityPriorityLevel.high.rawValue,
                 ])
         }
@@ -120,10 +139,9 @@ private struct ChatSurfaceContent: View {
         .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color(nsColor: .separatorColor), lineWidth: 1))
     }
 
-    /// The app's mark, as the themed panel's field has it, in the system's accent color where
-    /// the themed panel takes its theme's. While the draft completes to an app, that app's icon
-    /// takes its place, in the same 12 point room, so nothing moves. It is drawn at 16 points
-    /// over that room, since an app icon's art stops short of its edges, so it looks the
+    /// The app's mark, in the system's accent color. While the draft completes to an app, that
+    /// app's icon takes its place, in the same 12 point room, so nothing moves. It is drawn at 16
+    /// points over that room, since an app icon's art stops short of its edges, so it looks the
     /// triangle's size.
     private var fieldMark: some View {
         Color.clear.overlay {
@@ -140,10 +158,10 @@ private struct ChatSurfaceContent: View {
     }
 
     private var field: some View {
-        // The panel's own text field, for its keys: Return sends, Up recalls, Tab completes a
+        // The app's own text field, for its keys: Return sends, Up recalls, Tab completes a
         // command, Control-C and Delete twice when they are on. It reads its colors from
-        // `\.panelPalette`, which the surface never sets, so it gets the default: the system's
-        // label colors and its accent.
+        // `\.panelPalette`, which nothing here sets, so it gets the default: the system's label
+        // colors and its accent.
         InputField(
             text: $session.draft,
             placeholder: placeholder,
@@ -161,7 +179,6 @@ private struct ChatSurfaceContent: View {
             onRecall: session.recallMessage(by:),
             onInterrupt: session.interrupt,
             onDoubleDelete: session.startNewEpisodeFromKeys,
-            onComposingChange: session.composingChanged,
             inlineCompletion: appMatch.map { InlineCompletion(rest: $0.rest) } ?? session.inlineCompletion,
             metrics: ChatSurfaceField.metrics,
             onAttachImages: { sources in
@@ -178,10 +195,6 @@ private struct ChatSurfaceContent: View {
                         .accessibilityHidden(true)
                 }
             }
-    }
-
-    private var placeholder: String {
-        "Message \(session.chatTitle?.name ?? AppName.display())"
     }
 
     /// What the keys do now, in one quiet line under the field. It is always there, so the
@@ -234,7 +247,7 @@ enum ChatSurfaceField {
 /// The agent's name with its subtitle beside it in the secondary color, and at the right the
 /// button that breaks out or docks, and a menu of what else there is to do. With more than one
 /// agent, the name is a menu of the agents, each with its unread count.
-private struct ChatSurfaceHeader: View {
+struct ChatSurfaceHeader: View {
     let session: AgentSession
     let model: ChatSurfaceModel
     let container: ChatSurfaceView.Container
@@ -362,10 +375,15 @@ private struct ChatSurfaceHeader: View {
 
 // MARK: - The thread
 
+/// The line an empty thread shows, the only thing a thread ever says about itself.
+enum FreshStartHint {
+    static let thread = "Everything you ask stays in this one thread."
+    static let incognito = "This window opens apps and answers questions, and keeps nothing."
+}
+
 /// The whole thread, oldest at the top, in plain order: a new episode is the next thing in it,
-/// under its date line, with no page of its own. The themed panel gives a fresh episode an empty
-/// page that holds the earlier ones out of view. The surface does not. It opens at the latest
-/// row and follows new rows while the owner is at the bottom.
+/// under its date line, with no page of its own. It opens at the latest row and follows new
+/// rows while the owner is at the bottom.
 struct NativeThread: View {
     let session: AgentSession
     let now: Date
@@ -404,8 +422,8 @@ struct NativeThread: View {
                     row(index, in: rows)
                 }
                 // Only a thread with nothing in it says anything about itself.
-                if isEmptyThread, !session.isRunning, let hint = FreshStartHint.text(hasEarlierEpisodes: false, isEmptyThread: true) {
-                    Text(verbatim: hint)
+                if isEmptyThread, !session.isRunning {
+                    Text(verbatim: session.isIncognito ? FreshStartHint.incognito : FreshStartHint.thread)
                         .font(.callout)
                         .foregroundStyle(.tertiary)
                         .frame(maxWidth: .infinity)

@@ -2,7 +2,7 @@ import AppKit
 import MacOSAgentCore
 import Observation
 
-/// The panel's instant actions: what the current draft would do on Return without the model,
+/// The instant actions: what the current draft would do on Return without the model,
 /// if anything, and which of a few choices is chosen. See `InstantActionRule` for when a draft
 /// counts.
 ///
@@ -142,7 +142,7 @@ final class InstantActions {
         applicationEngine.suggestion(for: text, history: history, now: clock())
     }
 
-    /// The incognito window's instant actions: the same apps, ranked by what the main panel has
+    /// The incognito window's instant actions: the same apps, ranked by what the launcher has
     /// learned as it stands now, with no store at all and learning turned off. Nothing taken
     /// here can reach `instant-actions.json`, or even this copy's memory. It offers no saved
     /// actions, since the window has no skills either.

@@ -2,15 +2,21 @@ import AppKit
 import MacOSAgentCore
 import SwiftUI
 
-/// The active theme, resolved for how the panel is drawn right now: light or dark, Increase
-/// Contrast, and whether glass and blur are allowed. Every view in the panel draws its colors
-/// from this, through `\.panelPalette`.
+/// The active theme, resolved for how the launcher is drawn right now: light or dark, Increase
+/// Contrast, and whether glass and blur are allowed. Every view in the launcher draws its
+/// colors from this, through `\.panelPalette`. The chat surface and the incognito window never
+/// set it, and draw in the system's own styling.
 ///
 /// A theme whose three text levels are all system label colors, as Glass is, leaves the
-/// panel's foreground alone, so text keeps the system's vibrancy over the glass and the
+/// launcher's foreground alone, so text keeps the system's vibrancy over the glass and the
 /// hierarchical styles `.primary`, `.secondary`, and `.tertiary` mean what they always did.
-/// Any other theme sets those three levels to its own text colors at the root of the panel,
-/// so a view that draws in `.secondary` draws in the theme's secondary text color.
+/// Any other theme sets those three levels to its own text colors at the launcher's root, so a
+/// view that draws in `.secondary` draws in the theme's secondary text color.
+///
+/// The launcher reads a theme's surface, text, accent, and divider. The rest of an appearance,
+/// the message boxes, the code bracket, the go-ahead card, the incognito colors, the bars' fill
+/// and the field, styled the themed panel, which is gone. Theme files keep them, and they are
+/// still read and checked, so an older file reads without error.
 struct PanelPalette {
     let appearance: ThemeAppearance
     let isDark: Bool
@@ -47,51 +53,16 @@ struct PanelPalette {
         return color(appearance.accent)
     }
 
-    // MARK: Boxes and lines
+    // MARK: Lines
 
-    var ownerFill: AnyShapeStyle { fill(appearance.ownerMessage) }
-    var ownerEdge: AnyShapeStyle { edge(appearance.ownerMessage) }
-    var agentFill: AnyShapeStyle { fill(appearance.agentReply) }
-    var agentEdge: AnyShapeStyle { edge(appearance.agentReply) }
-    /// The message boxes' edges as a layout draws them: full width draws them a little
-    /// fainter. See `MessageLayout.messageEdge`.
-    func ownerEdge(_ layout: MessageLayout) -> AnyShapeStyle { edge(appearance.ownerMessage, layout: layout) }
-    func agentEdge(_ layout: MessageLayout) -> AnyShapeStyle { edge(appearance.agentReply, layout: layout) }
-    var goAheadFill: AnyShapeStyle { fill(appearance.goAhead) }
-    var goAheadEdge: AnyShapeStyle { edge(appearance.goAhead) }
-    /// The text field drawn as a pill: the theme's
-    /// `field`, or one derived from its primary text. Increase Contrast strengthens it as it
-    /// does the boxes.
-    var fieldFill: AnyShapeStyle { fill(appearance.fieldBox) }
-    var fieldEdge: AnyShapeStyle { edge(appearance.fieldBox) }
-    var incognitoBadge: AnyShapeStyle { style(appearance.incognito.badge) }
-    /// The bracket around code and command output.
-    var code: AnyShapeStyle { style(appearance.code) }
-
-    /// The hairlines between episodes. Increase Contrast makes them stronger, as it does edges.
+    /// The theme's divider: the launcher's edge. Increase Contrast makes it stronger.
     var divider: AnyShapeStyle { style(contrasted(appearance.divider)) }
-    /// The hairlines that set the bars apart from the conversation, under the top bar and above
-    /// the text field, which sit closer to the text and are fainter than the episode hairlines.
-    /// They are strong enough to read as an edge where a message scrolls under a bar, which at
-    /// a third of the divider, the strength before, they did not.
+    /// The hairlines inside the launcher, under its field and above its results: fainter than
+    /// the divider.
     var inputDivider: AnyShapeStyle { style(scaled(appearance.divider, by: Self.barDividerStrength)) }
     /// How strong the bars' hairlines are, as a share of the theme's divider: for Glass the
     /// divider's 14 percent becomes 11.
     static let barDividerStrength = 0.75
-
-    /// A box's fill. Increase Contrast makes it a third stronger.
-    private func fill(_ box: ThemeBox) -> AnyShapeStyle {
-        style(increasedContrast ? scaled(box.fill, by: 1.3) : box.fill)
-    }
-
-    /// A box's edge. Increase Contrast draws it at least at 35 percent and two and a half
-    /// times as strong, and an edge the theme leaves empty takes the box's fill at full
-    /// strength. For Glass this is exactly how the panel drew before themes.
-    private func edge(_ box: ThemeBox, layout: MessageLayout = .sides) -> AnyShapeStyle {
-        guard increasedContrast else { return style(layout.messageEdge(box.edge, increasedContrast: false)) }
-        if box.edge.opacity == 0 { return style(scaled(box.fill, toOpacity: 1)) }
-        return style(contrasted(box.edge))
-    }
 
     private func contrasted(_ color: ThemeColor) -> ThemeColor {
         guard increasedContrast else { return color }
@@ -100,27 +71,10 @@ struct PanelPalette {
 
     // MARK: Surface
 
-    /// The tint laid into glass or over blur, with the incognito tint over it while one is on.
-    func surfaceTint(incognito: Bool) -> Color? {
-        let tint = appearance.surface.tint
-        guard incognito else { return tint.map(color) }
-        let incognitoTint = appearance.incognito.tint
-        guard let tint, case .hex = tint, case .hex = incognitoTint else { return color(incognitoTint) }
-        let mixed = incognitoTint.resolved(dark: isDark).over(tint.resolved(dark: isDark))
-        return Color(.sRGB, red: mixed.red, green: mixed.green, blue: mixed.blue, opacity: mixed.alpha)
-    }
+    /// The tint laid into glass or over blur.
+    var surfaceTint: Color? { appearance.surface.tint.map(color) }
 
     var fallbackFill: Color { color(appearance.surface.fill) }
-
-    /// The fill of the panel's bars: the top bar, the band with the text field and the footer
-    /// under it, and the inspector's bar. The conversation between them keeps the surface, so
-    /// the panel reads as bar, conversation, bar. It is a tint laid over the surface, so on
-    /// glass and blur the glass shows through it. A theme may set it with `bar`. Without that
-    /// it is the primary text at 3 percent, as `textTint` draws it.
-    var bar: AnyShapeStyle {
-        appearance.bar.map(style) ?? textTint(ThemeAppearance.derivedBarStrength)
-    }
-    var incognitoTint: Color { color(appearance.incognito.tint) }
 
     // MARK: Colors
 
@@ -171,40 +125,19 @@ struct PanelPalette {
         color.scaled(toOpacity: opacity)
     }
 
-    /// The match card's fill as one opaque, plain color: the field's fill over the bars' fill
-    /// over the surface's own fill, over the window background. It is how the pill looks at rest
-    /// on a solid surface. Plain, because the system label tints are drawn vibrant inside the
-    /// panel's glass, and in slide over that reads as a light gray.
-    var matchCardFill: Color {
-        let window = isDark ? RGBA(red: 0.118, green: 0.118, blue: 0.118) : RGBA(red: 0.925, green: 0.925, blue: 0.925)
-        let field = increasedContrast ? scaled(appearance.fieldBox.fill, by: 1.3) : appearance.fieldBox.fill
-        let mixed = [appearance.surface.fill, appearance.barFill, field].reduce(window) { $1.resolved(dark: isDark).over($0) }
-        return Color(.sRGB, red: mixed.red, green: mixed.green, blue: mixed.blue, opacity: 1)
-    }
 }
 
 extension EnvironmentValues {
-    /// The active theme as the panel draws it. Set at the panel's root by `SummonView`.
+    /// The active theme as the launcher draws it. Set at the launcher's root by
+    /// `themedWithoutSurface()`. Anything that never sets it gets Glass, light.
     @Entry var panelPalette = PanelPalette.standard
-    /// How the panel lays out messages, from Settings, Appearance. Set at the panel's root
-    /// with the palette.
-    @Entry var messageLayout = MessageLayout.sides
 }
 
 extension View {
-    /// Draws the panel's surface from the theme: Liquid Glass, a frosted blur with its tint,
-    /// or the solid fill, with the incognito tint while an incognito episode is on.
-    /// - Parameter squareEdges: the sides flush against the screen's edge, whose corners are
-    ///   square. See `PanelShape.surface(squareEdges:)`.
-    /// - Parameter cornerRadius: the window's outer radius: `PanelFrame.panelCornerRadius` for
-    ///   the panel and the incognito window, `PanelShape.cornerRadius` for the inspector.
-    func panelSurface(
-        _ palette: PanelPalette, incognito: Bool, squareEdges: Set<PanelEdge> = [],
-        cornerRadius: CGFloat = PanelShape.cornerRadius
-    ) -> some View {
-        modifier(PanelSurface(
-            palette: palette, incognito: incognito,
-            shape: PanelShape.surface(squareEdges: squareEdges, radius: cornerRadius)))
+    /// Draws a launcher piece's surface from the theme: Liquid Glass, a frosted blur with its
+    /// tint, or the solid fill, with every corner rounded at `cornerRadius`.
+    func panelSurface(_ palette: PanelPalette, cornerRadius: CGFloat) -> some View {
+        modifier(PanelSurface(palette: palette, shape: .rect(cornerRadius: cornerRadius, style: .continuous)))
     }
 
     /// Sets the hierarchical text levels and the accent to the theme's own, unless the theme
@@ -230,24 +163,23 @@ private struct PanelText: ViewModifier {
 
 private struct PanelSurface: ViewModifier {
     let palette: PanelPalette
-    let incognito: Bool
-    let shape: UnevenRoundedRectangle
+    let shape: RoundedRectangle
     /// Within the window, for small previews over a sample backdrop, instead of behind it.
     var blursWithinWindow = false
 
     func body(content: Content) -> some View {
-        // The content is clipped to the surface's shape too, so a fill inside it, such as the
-        // bars', never shows past a rounded corner, whether or not the window clips its layer.
+        // The content is clipped to the surface's shape too, so a fill inside it never shows
+        // past a rounded corner, whether or not the window clips its layer.
         let content = content.clipShape(shape)
         switch palette.surfaceKind {
         case .glass:
-            let tint = palette.surfaceTint(incognito: incognito)
+            let tint = palette.surfaceTint
             content.glassEffect(tint.map { .regular.tint($0) } ?? .regular, in: shape)
         case .blur:
             content.background {
                 ZStack {
                     VisualEffectBackground(dark: palette.isDark, withinWindow: blursWithinWindow)
-                    if let tint = palette.surfaceTint(incognito: incognito) {
+                    if let tint = palette.surfaceTint {
                         Rectangle().fill(tint)
                     }
                 }
@@ -255,25 +187,18 @@ private struct PanelSurface: ViewModifier {
             }
         case .solid:
             content.background {
-                ZStack {
-                    Rectangle().fill(palette.fallbackFill)
-                    if incognito { Rectangle().fill(palette.incognitoTint) }
-                }
-                .clipShape(shape)
+                Rectangle().fill(palette.fallbackFill)
+                    .clipShape(shape)
             }
         }
     }
 }
 
 extension View {
-    /// The panel's surface for a small preview, blurring the preview's own backdrop.
+    /// The launcher's surface for a small preview, blurring the preview's own backdrop.
     func previewSurface(_ palette: PanelPalette, cornerRadius: CGFloat) -> some View {
         modifier(PanelSurface(
-            palette: palette, incognito: false,
-            shape: UnevenRoundedRectangle(cornerRadii: .init(
-                topLeading: cornerRadius, bottomLeading: cornerRadius, bottomTrailing: cornerRadius,
-                topTrailing: cornerRadius), style: .continuous),
-            blursWithinWindow: true))
+            palette: palette, shape: .rect(cornerRadius: cornerRadius, style: .continuous), blursWithinWindow: true))
     }
 }
 
@@ -300,7 +225,7 @@ struct VisualEffectBackground: NSViewRepresentable {
     }
 }
 
-/// Holds the panel's window to a theme's only appearance, so system controls such as buttons
+/// Holds the launcher's window to a theme's only appearance, so system controls such as buttons
 /// and the text field match it, and lets it follow the Mac again for a theme with both.
 struct WindowAppearance: NSViewRepresentable {
     let fixed: ThemeAppearanceKind?
@@ -332,30 +257,18 @@ extension PanelPalette {
 }
 
 extension View {
-    /// The root of a window that draws with the active theme, the panel or the inspector beside
-    /// it: the palette for the views inside, the text levels and accent, the surface, and the
-    /// window held to a theme's only appearance.
-    func themedPanel(incognito: Bool = false) -> some View {
-        modifier(ThemedPanelRoot(incognito: incognito))
-    }
-
-    /// The root of a window that draws with the active theme but has no surface of its own,
-    /// such as the part of the match card below the panel: the palette, the text levels and
-    /// accent, and the window held to a theme's only appearance.
+    /// The root of the launcher's window, which draws with the active theme and leaves the
+    /// surface to each of its pieces: the palette, the text levels and accent, and the window
+    /// held to a theme's only appearance.
     func themedWithoutSurface() -> some View {
-        modifier(ThemedPanelRoot(incognito: false, drawsSurface: false))
+        modifier(ThemedRoot())
     }
 }
 
-private struct ThemedPanelRoot: ViewModifier {
-    let incognito: Bool
-    var drawsSurface = true
+private struct ThemedRoot: ViewModifier {
     /// A model of its own for an offscreen render, which must not read the owner's themes
-    /// folder. The app sets none, and the panel draws from the shared model.
+    /// folder. The app sets none, and the launcher draws from the shared model.
     @Environment(ThemeModel.self) private var injectedModel: ThemeModel?
-    /// The panel's place, to square the corners on a side flush against the screen's edge.
-    /// The inspector has none, so its corners are always rounded.
-    @Environment(PanelPlacement.self) private var placement: PanelPlacement?
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
@@ -366,33 +279,19 @@ private struct ThemedPanelRoot: ViewModifier {
         let palette = PanelPalette(
             theme: theme, dark: colorScheme == .dark, increasedContrast: contrast == .increased,
             allowsGlass: model.usesGlass && !reduceTransparency)
-        if drawsSurface {
-            content
-                .alwaysAppearsActive()
-                .panelText(palette)
-                .environment(\.panelPalette, palette)
-                .environment(\.messageLayout, model.messageLayout)
-                .panelSurface(
-                    palette, incognito: incognito, squareEdges: placement?.squareEdges ?? [],
-                    cornerRadius: placement?.cornerRadius ?? PanelShape.cornerRadius)
-                .background(WindowAppearance(fixed: theme.fixedAppearance))
-        } else {
-            content
-                .alwaysAppearsActive()
-                .panelText(palette)
-                .environment(\.panelPalette, palette)
-                .environment(\.messageLayout, model.messageLayout)
-                .background(WindowAppearance(fixed: theme.fixedAppearance))
-        }
+        content
+            .alwaysAppearsActive()
+            .panelText(palette)
+            .environment(\.panelPalette, palette)
+            .background(WindowAppearance(fixed: theme.fixedAppearance))
     }
 }
 
-
 extension View {
     /// Draws the views inside as they look while their window has keyboard focus, whether or
-    /// not it has. The panel looks the same when the owner clicks another app (MAC-88): SwiftUI
-    /// otherwise draws controls in an unfocused window in their inactive look, with the accent
-    /// and the theme's tint gone gray from prominent buttons, toggles, and pickers.
+    /// not it has. The launcher looks the same when the owner clicks another app (MAC-88):
+    /// SwiftUI otherwise draws controls in an unfocused window in their inactive look, with the
+    /// accent and the theme's tint gone gray.
     ///
     /// It covers what SwiftUI draws from `appearsActive`. Liquid Glass reads the window's own
     /// active look instead, which `ActiveAppearancePanel` holds. Nothing in the app reads

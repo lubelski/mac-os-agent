@@ -15,19 +15,24 @@ private func snapshot(of folder: URL) throws -> [String: Data] {
     return files
 }
 
-/// The incognito window, driven through the real controller, session, and panel, with a kept
-/// thread, its index, the usage log, the instant actions file, and a defaults suite of its own
-/// in a temporary folder. The windows never go on screen: ordering in and out is recorded.
+/// What the incognito window put on and took off the screen, in place of doing it.
+@MainActor
+final class WindowRecorder {
+    var orderedIn = 0
+    var orderedAway = 0
+}
+
+/// The incognito window, driven through the real controller, session, window, and views, with a
+/// kept thread, its index, the usage log, and the instant actions file in a temporary folder.
+/// The window never goes on screen: ordering in and out is recorded.
 @MainActor
 @Suite(.serialized) struct IncognitoWindowTests {
     init() { _ = NSApplication.shared }
 
     private let folder = FileManager.default.temporaryDirectory
         .appending(path: "mac-os-agent-incognito-tests-\(UUID().uuidString)", directoryHint: .isDirectory)
-    private let suiteName = "mac-os-agent-incognito-tests-\(UUID().uuidString)"
     private let keptProvider = EchoProvider()
     private let incognitoProvider = EchoProvider()
-    private let standIn = StandInScreens()
     private let recorder = WindowRecorder()
 
     private struct Harness {
@@ -35,12 +40,10 @@ private func snapshot(of folder: URL) throws -> [String: Data] {
         let thread: ThreadStore
         let controller: IncognitoWindowController
         let store: InstantActionHistoryStore
-        let defaults: UserDefaults
         var opened: () -> [String]
     }
 
     private func makeHarness() throws -> Harness {
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
         let thread = try ThreadStore(fileURL: folder.appending(path: "thread.jsonl"), searchIndexURL: folder.appending(path: "history-index.sqlite"))
         let usageLog = UsageLog(fileURL: folder.appending(path: "usage.jsonl"))
         let prompt = AgentPrompt(
@@ -57,33 +60,47 @@ private func snapshot(of folder: URL) throws -> [String: Data] {
         main.instantActions = InstantActions(applications: InstantActionPreview.applications, store: store, open: { opened.names.append($0.name) })
 
         let incognitoProvider = incognitoProvider
-        let standIn = standIn
         let recorder = recorder
-        let controller = IncognitoWindowController(
-            makeSession: {
-                let session = AgentSession(
-                    incognito: { IncognitoWindowController.makeLoop(provider: incognitoProvider, prompt: prompt, usageLog: usageLog) },
-                    account: main.account)
-                session.instantActions = main.instantActions.incognitoCopy()
-                return session
-            },
-            makePanel: { session in
-                // A defaults suite is passed on purpose: the incognito window must ignore it.
-                let panel = SummonPanel(
-                    session: session, role: .incognito, remembersFrame: true, placementDefaults: defaults,
-                    screens: { standIn.screens }, mouseLocation: { standIn.mouse })
-                panel.orderIn = { _, makeKey in recorder.orderedIn.append(makeKey) }
-                panel.orderAway = { _ in recorder.orderedAway += 1 }
-                panel.drivesSlidesWithTheDisplay = false
-                return panel
-            })
+        let controller = IncognitoWindowController(makeSession: {
+            let session = AgentSession(
+                incognito: { IncognitoWindowController.makeLoop(provider: incognitoProvider, prompt: prompt, usageLog: usageLog) },
+                account: main.account)
+            session.instantActions = main.instantActions.incognitoCopy()
+            return session
+        })
+        controller.orderIn = { _ in recorder.orderedIn += 1 }
+        controller.orderAway = { _ in recorder.orderedAway += 1 }
         main.openIncognito = { controller.open() }
-        return Harness(main: main, thread: thread, controller: controller, store: store, defaults: defaults, opened: { opened.names })
+        return Harness(main: main, thread: thread, controller: controller, store: store, opened: { opened.names })
     }
 
     private func cleanUp() {
-        UserDefaults().removePersistentDomain(forName: suiteName)
         try? FileManager.default.removeItem(at: folder)
+    }
+
+    /// Opens an app from the field, as Return does while the draft completes to it with "Open
+    /// apps from the chat's field" on.
+    private func openFromTheField(_ typed: String, in session: AgentSession, model: ChatSurfaceModel) throws {
+        session.draft = typed
+        let match = try #require(model.appMatch(for: session, isOn: true))
+        model.open(match, in: session)
+    }
+
+    /// Opens an app in the launcher's way, through a kept session, which learns from it and logs
+    /// the opening in its thread.
+    private func openFromTheLauncher(_ typed: String, in session: AgentSession) throws {
+        let candidate = try #require(session.instantActions.applicationSuggestion(for: typed)?.choices.first)
+        session.instantActions.learnFromLauncher(candidate, typed: typed)
+        session.performFromLauncher(candidate, typed: typed)
+    }
+
+    /// Lays the window's views out and gives the text field keyboard focus, as showing it does.
+    private func editor(in window: NSWindow) throws -> InputTextView {
+        window.contentView?.layoutSubtreeIfNeeded()
+        ChatHarness.turnTheRunLoop()
+        let editor = try #require(ChatHarness.first(InputTextView.self, in: window.contentView!) { _ in true })
+        if window.firstResponder !== editor { window.makeFirstResponder(editor) }
+        return editor
     }
 
     private func send(_ text: String, in session: AgentSession) async {
@@ -102,11 +119,10 @@ private func snapshot(of folder: URL) throws -> [String: Data] {
         // Something kept first, so every file exists, and an app taken once, so the instant
         // actions file has something in it.
         await send("kept message", in: harness.main)
-        harness.main.draft = "safari"
-        harness.main.submit()
+        try openFromTheLauncher("safari", in: harness.main)
         try await Task.sleep(for: .milliseconds(20))
         await harness.store.waitForWrites()
-        // The main panel logs the opening in its thread, a moment after the app opens.
+        // The kept session logs the opening in its thread, a moment after the app opens.
         for _ in 0..<200 where !(await harness.thread.entries.contains { if case .appOpened = $0.item { true } else { false } }) {
             try await Task.sleep(for: .milliseconds(5))
         }
@@ -114,22 +130,22 @@ private func snapshot(of folder: URL) throws -> [String: Data] {
         let before = try snapshot(of: folder)
         let usageBefore = try #require(before["usage.jsonl"])
         #expect(before["instant-actions.json"] != nil)
-        let defaultsBefore = harness.defaults.dictionaryRepresentation().filter { $0.key.hasPrefix("SummonPanel") || $0.key.hasPrefix("ToolInspector") || $0.key.hasPrefix("NSWindow") }
+        let frameKeysBefore = UserDefaults.standard.dictionaryRepresentation().keys.filter { $0.hasPrefix("NSWindow Frame") }
 
         await send("/incognito", in: harness.main)
         let session = try #require(harness.controller.session)
-        let panel = try #require(harness.controller.panel)
+        let window = try #require(harness.controller.window)
+        let model = try #require(harness.controller.model)
         #expect(session.isIncognito)
         await send("a secret plan for saturday", in: session)
-        session.draft = "xcode"
-        session.submit()
+        try openFromTheField("xco", in: session, model: model)
         try await Task.sleep(for: .milliseconds(20))
         #expect(harness.opened() == ["Safari", "Xcode"])
         await send("/new", in: session)
         await send("another secret about saturday", in: session)
-        // The owner moves and resizes the window, and opens the inspector width.
-        panel.setFrame(CGRect(x: 100, y: 100, width: 600, height: 520), display: false)
-        panel.performClose(nil)
+        // The owner moves and resizes the window.
+        window.setFrame(CGRect(x: 100, y: 100, width: 600, height: 520), display: false)
+        window.performClose(nil)
         #expect(!harness.controller.isOpen)
         await harness.store.waitForWrites()
 
@@ -155,12 +171,12 @@ private func snapshot(of folder: URL) throws -> [String: Data] {
         for (_, data) in after { #expect(data.range(of: Data("secret".utf8)) == nil) }
         #expect(await harness.thread.search("secret").isEmpty)
         #expect(await harness.thread.search("saturday").isEmpty)
-        // Nothing learned, and nothing in the defaults.
-        #expect(!harness.store.history.wasPicked("application:/Applications/Xcode.app", for: "xcode"))
-        let defaultsAfter = harness.defaults.dictionaryRepresentation().filter { $0.key.hasPrefix("SummonPanel") || $0.key.hasPrefix("ToolInspector") || $0.key.hasPrefix("NSWindow") }
-        #expect(defaultsAfter.keys.sorted() == defaultsBefore.keys.sorted())
-        #expect(harness.defaults.persistentDomain(forName: suiteName)?.isEmpty ?? true)
-        // The main panel is exactly as it was.
+        // Nothing learned, and the window's size and place kept nowhere.
+        #expect(!harness.store.history.wasPicked("application:/Applications/Xcode.app", for: "xco"))
+        let frameKeysAfter = UserDefaults.standard.dictionaryRepresentation().keys.filter { $0.hasPrefix("NSWindow Frame") }
+        #expect(Set(frameKeysAfter) == Set(frameKeysBefore))
+        #expect(UserDefaults.standard.object(forKey: "NSWindow Frame IncognitoWindow") == nil)
+        // The kept session is exactly as it was.
         #expect(harness.main.transcript.rows == mainRows)
         #expect(harness.main.kind == .kept)
     }
@@ -205,31 +221,34 @@ private func snapshot(of folder: URL) throws -> [String: Data] {
         defer { cleanUp() }
         let harness = try makeHarness()
         harness.controller.open()
-        let panel = try #require(harness.controller.panel)
+        let window = try #require(harness.controller.window)
         let session = try #require(harness.controller.session)
         await send("/incognito", in: harness.main)
-        #expect(harness.controller.panel === panel)
+        #expect(harness.controller.window === window)
         #expect(harness.controller.session === session)
-        #expect(recorder.orderedIn == [true, true])
+        #expect(recorder.orderedIn == 2)
         // `/incognito` inside the window says so and sends nothing.
         await send("/incognito", in: session)
         #expect(session.transcript.rows.contains { $0.kind == .notice("This window is already incognito. Nothing from it is kept.") })
         #expect(incognitoProvider.requests.isEmpty)
-        #expect(harness.controller.panel === panel)
+        #expect(harness.controller.window === window)
     }
 
-    @Test func itOpensBesideTheMainPanelWithNoLayouts() throws {
+    /// An ordinary titled window, "Incognito" in its title bar, at the normal level whatever
+    /// Keep on Top says, drawn by the native views, and keeping no size or place.
+    @Test func itIsAnOrdinaryTitledWindow() throws {
         defer { cleanUp() }
         let harness = try makeHarness()
-        let main = CGRect(x: 1700, y: 300, width: 640, height: 560)
-        harness.controller.mainPanelFrame = { main }
         harness.controller.open()
-        let panel = try #require(harness.controller.panel)
-        #expect(panel.role == .incognito)
-        #expect(panel.panelFrame == PanelGeometry.besideFrame(size: SummonPanel.incognitoSize, beside: main, in: StandInScreens.external.visible))
-        #expect(!panel.panelFrame.intersects(main))
-        #expect(!panel.placement.offersLayouts)
-        #expect(panel.placement.preset == .centered)
+        let window = try #require(harness.controller.window)
+        #expect(window.title == IncognitoView.title)
+        #expect(window.title == "Incognito")
+        #expect(window.styleMask.isSuperset(of: [.titled, .closable, .miniaturizable, .resizable]))
+        #expect(!(window is NSPanel))
+        #expect(window.level == .normal)
+        #expect(window.frameAutosaveName.isEmpty)
+        #expect(window.contentViewController is IncognitoHostingController)
+        #expect(IncognitoView.subtitle == "Not saved")
     }
 
     @Test func itHasNoTimeout() async throws {
@@ -239,7 +258,7 @@ private func snapshot(of folder: URL) throws -> [String: Data] {
         let session = try #require(harness.controller.session)
         await send("first question", in: session)
         session.clock = { Date().addingTimeInterval(9 * 60 * 60) }
-        harness.controller.panel?.summon()
+        harness.controller.open()
         #expect(userTexts(session) == ["first question"])
         await send("second question", in: session)
         #expect(incognitoProvider.requests.last?.entries.map(\.item).filter { if case .userMessage = $0 { true } else { false } }
@@ -260,49 +279,68 @@ private func snapshot(of folder: URL) throws -> [String: Data] {
         #expect(incognitoProvider.requests.last?.entries.map(\.item) == [.userMessage(text: "second question")])
     }
 
+    /// Escape in the field puts an app completion away first, then does nothing: it never
+    /// closes the window, since closing it discards the conversation.
     @Test func escapeNeverClosesIt() async throws {
         defer { cleanUp() }
         let harness = try makeHarness()
         harness.controller.open()
-        let panel = try #require(harness.controller.panel)
+        let window = try #require(harness.controller.window)
         let session = try #require(harness.controller.session)
+        let model = try #require(harness.controller.model)
         await send("open maps", in: session)
-        // A suggestion first, then the inspector, then nothing.
-        session.draft = "xcode"
-        #expect(session.instantActions.suggestion != nil)
-        panel.escape()
-        #expect(session.instantActions.suggestion == nil)
-        panel.inspector.open("some call")
-        panel.escape()
-        #expect(!panel.inspector.isOpen)
-        panel.escape()
-        panel.escape()
-        #expect(panel.isPresented)
+        let editor = try editor(in: window)
+        session.draft = "xco"
+        model.previewOpensApps = true
+        #expect(model.appMatch(for: session, isOn: true) != nil)
+        for _ in 0..<3 {
+            window.sendEvent(TextInputTests.key("\u{1b}", code: 53, [], window: window))
+            ChatHarness.turnTheRunLoop()
+        }
+        #expect(model.dismissedCompletionDraft == "xco", "the first Escape put the completion away")
+        #expect(window.firstResponder === editor)
         #expect(harness.controller.isOpen)
         #expect(recorder.orderedAway == 0)
         #expect(userTexts(session) == ["open maps"])
     }
 
-    @Test func anInstantLaunchKeepsTheWindowUp() async throws {
+    /// The field completes an app's name, and Return opens it without asking the model. The
+    /// window stays up. This is all the window matches as you type: no match cards and no quick
+    /// actions.
+    @Test func openingAnAppFromTheFieldKeepsTheWindowUp() async throws {
         defer { cleanUp() }
         let harness = try makeHarness()
         harness.controller.open()
-        let panel = try #require(harness.controller.panel)
         let session = try #require(harness.controller.session)
-        session.draft = "open xcode"
-        session.submit()
+        let model = try #require(harness.controller.model)
+        try openFromTheField("xco", in: session, model: model)
         try await Task.sleep(for: .milliseconds(20))
         #expect(harness.opened() == ["Xcode"])
-        #expect(panel.isPresented)
+        #expect(harness.controller.isOpen)
+        #expect(recorder.orderedAway == 0)
         #expect(incognitoProvider.requests.isEmpty)
         #expect(session.transcript.rows.allSatisfy { $0.isEpisodeStart })
+        #expect(session.draft.isEmpty)
+    }
+
+    /// Return on its own never takes an instant action: "open xcode" goes to the model.
+    @Test func returnSendsTheTextToTheModel() async throws {
+        defer { cleanUp() }
+        let harness = try makeHarness()
+        harness.controller.open()
+        let session = try #require(harness.controller.session)
+        await send("open xcode", in: session)
+        #expect(harness.opened().isEmpty)
+        #expect(incognitoProvider.requests.count == 1)
+        #expect(userTexts(session) == ["open xcode"])
+        #expect(session.instantActions.suggestion == nil)
     }
 
     @Test func closingWithNoTaskIsImmediate() throws {
         defer { cleanUp() }
         let harness = try makeHarness()
         harness.controller.open()
-        harness.controller.panel?.performClose(nil)
+        harness.controller.window?.performClose(nil)
         #expect(!harness.controller.isOpen)
         #expect(harness.controller.session == nil)
         #expect(recorder.orderedAway == 1)
@@ -316,17 +354,18 @@ private func snapshot(of folder: URL) throws -> [String: Data] {
         let harness = try makeHarness()
         incognitoProvider.holds = true
         harness.controller.open()
-        let panel = try #require(harness.controller.panel)
+        let window = try #require(harness.controller.window)
         let session = try #require(harness.controller.session)
+        let model = try #require(harness.controller.model)
         session.draft = "a slow question"
         session.submit()
         #expect(session.isRunning)
 
-        panel.performClose(nil)
+        window.performClose(nil)
         #expect(session.pendingDiscard == .close)
         #expect(harness.controller.isOpen)
         // Escape, like Keep Open, answers no.
-        panel.escape()
+        model.escape()
         #expect(session.pendingDiscard == nil)
         #expect(harness.controller.isOpen)
         #expect(session.isRunning)

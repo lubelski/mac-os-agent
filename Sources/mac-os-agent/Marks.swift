@@ -14,7 +14,7 @@ import SwiftUI
 ///   left side, and `└──` below.
 /// - `↑`, `↓`, and `↵` stand in for arrows, as in Pi's footer hints.
 ///
-/// The text field's own mark is the app's logo, drawn by `LogoMark`.
+/// The chat's text field has the app's logo as its mark, `LogoTriangle`.
 enum Mark {
     static let call = "›"
     static let failed = "✗"
@@ -73,7 +73,6 @@ extension ToolSignal {
 /// blocks: the label, or `┌──` when there is none, then a `│` rule beside each line, then `└──`.
 /// The text scrolls sideways instead of wrapping, so lines keep their shape.
 struct CodeBracket<Content: View, Accessory: View>: View {
-    @Environment(\.panelPalette) private var palette
     var label: String?
     var font: Font = .system(size: 11, design: .monospaced)
     /// False lets the bracket hug its content instead of taking the width it is offered.
@@ -86,7 +85,7 @@ struct CodeBracket<Content: View, Accessory: View>: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(verbatim: label?.isEmpty == false ? label! : Mark.bracketTop)
-                    .foregroundStyle(palette.code)
+                    .foregroundStyle(.tertiary)
                     .accessibilityHidden(label == nil)
                 accessory
             }
@@ -96,13 +95,13 @@ struct CodeBracket<Content: View, Accessory: View>: View {
                 .padding(.leading, 12)
                 .overlay(alignment: .leading) {
                     Rectangle()
-                        .fill(palette.code)
+                        .fill(.tertiary)
                         .frame(width: 1)
                         .padding(.leading, 3)
                         .accessibilityHidden(true)
                 }
             Text(verbatim: Mark.bracketBottom)
-                .foregroundStyle(palette.code)
+                .foregroundStyle(.tertiary)
                 .accessibilityHidden(true)
         }
         .font(font)
@@ -164,20 +163,5 @@ struct LogoTriangle: Shape {
         path.addArc(tangent1End: bottom, tangent2End: top, radius: radius)
         path.closeSubpath()
         return path
-    }
-}
-
-/// The mark at the left of the pill: the logo, in the theme's accent. The theme samples in
-/// Settings, Appearance draw it too, so every picture of the field matches the field. It never changes. It does not become the icon of what Return will act on.
-struct LogoMark: View {
-    /// The triangle's height, its longest extent.
-    var size: CGFloat = 12
-    @Environment(\.panelPalette) private var palette
-
-    var body: some View {
-        LogoTriangle()
-            .fill(palette.color(palette.appearance.accent))
-            .frame(width: size, height: size)
-            .accessibilityHidden(true)
     }
 }

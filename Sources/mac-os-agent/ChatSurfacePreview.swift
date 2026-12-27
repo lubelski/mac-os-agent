@@ -15,6 +15,10 @@ import SwiftUI
 /// for the popover's material (`BackdropView.materialStrength`), with typed text and an app's
 /// gray completion in the field, or, for `-empty`, its placeholder. The real material blurs
 /// and tints with vibrancy, which no render draws, so these are a stand-in, not the real thing.
+///
+/// The `incognito-*` states are the incognito window, title bar and all, drawn by the same
+/// views: empty, a short conversation, the card that asks before discarding a running task, and
+/// an app's name completing in its field.
 @MainActor
 enum ChatSurfacePreview {
     static let names = [
@@ -24,6 +28,7 @@ enum ChatSurfacePreview {
         "popover-app-match", "popover-app-off", "popover-app-sentence", "popover-app-dismissed",
         "popover-backdrop-bright", "popover-backdrop-dark", "popover-backdrop-bright-empty", "popover-backdrop-dark-empty",
     ]
+    static let incognitoNames = ["incognito-empty", "incognito", "incognito-closing", "incognito-app-match"]
 
     private static let mac = NamedAgentsPreview.mac
     private static let bob = NamedAgentsPreview.bob
@@ -32,6 +37,7 @@ enum ChatSurfacePreview {
     /// The window a state is drawn in, never ordered in by a render. Nil for a name that is
     /// not one of these states.
     static func window(named name: String) -> NSWindow? {
+        if incognitoNames.contains(name) { return incognitoWindow(named: name) }
         guard names.contains(name), let model = model(named: name) else { return nil }
         if name == "popover-window" {
             model.shape = .brokenOut
@@ -89,7 +95,7 @@ enum ChatSurfacePreview {
             session = AgentSession(previewEntries: shortChat().entries, chatTitle: chatTitle(mac))
         case "popover-working":
             agent = bob
-            var thread = PanelPreview.StandInThread(now: Date())
+            var thread = StandInConversations.StandInThread(now: Date())
             thread.user("clear out the installers in Downloads", minutesAgo: 6)
             thread.tool("find ~/Downloads -maxdepth 1 \\( -name '*.dmg' -o -name '*.pkg' \\) -print", output: "31 files\n[exit status 0]")
             thread.reply("Done. 30 installers are in the Trash. Zoom's is still in Downloads.")
@@ -116,7 +122,7 @@ enum ChatSurfacePreview {
             // earlier episode.
             agent = mac
             agents = [agents[0]]
-            var thread = PanelPreview.StandInThread(now: Date())
+            var thread = StandInConversations.StandInThread(now: Date())
             thread.earlierExchanges()
             thread.newEpisode(minutesAgo: 9)
             thread.user("what's eating my disk space", minutesAgo: 9)
@@ -128,7 +134,7 @@ enum ChatSurfacePreview {
             // Two episodes in one view: one from this morning, and the one under way.
             agent = mac
             agents = [agents[0]]
-            var thread = PanelPreview.StandInThread(now: Date())
+            var thread = StandInConversations.StandInThread(now: Date())
             thread.user("how long until my battery is full", minutesAgo: 190)
             thread.tool("pmset -g batt", output: "Now drawing from 'AC Power'\n -InternalBattery-0 (id=1234)\t81%; charging; 0:42 remaining present: true\n[exit status 0]")
             thread.reply("About 42 minutes. It’s at 81% and charging.")
@@ -155,11 +161,11 @@ enum ChatSurfacePreview {
             session.draft = "/"
         case "popover-markdown":
             agent = jane
-            var thread = PanelPreview.StandInThread(now: Date())
+            var thread = StandInConversations.StandInThread(now: Date())
             thread.user("where did my disk space go", minutesAgo: 2)
             thread.tool("du -sh ~/Movies ~/Downloads ~/Library/Caches 2>/dev/null | sort -hr",
                         output: " 38G\t/Users/owner/Movies\n 12G\t/Users/owner/Downloads\n4.1G\t/Users/owner/Library/Caches\n[exit status 0]")
-            thread.reply(PanelPreview.markdownReply)
+            thread.reply(StandInConversations.markdownReply)
             session = AgentSession(previewEntries: thread.entries, chatTitle: chatTitle(jane))
             model.previewStartsAtTop = false
         case "popover-app-match", "popover-app-off", "popover-app-sentence", "popover-app-dismissed":
@@ -204,14 +210,61 @@ enum ChatSurfacePreview {
         return model
     }
 
+    /// The incognito window for one of `incognitoNames`, as `IncognitoWindowController` makes it.
+    static func incognitoWindow(named name: String) -> NSWindow? {
+        let session: AgentSession
+        switch name {
+        case "incognito-empty":
+            session = AgentSession(previewEntries: [], incognito: true)
+        case "incognito":
+            session = AgentSession(previewEntries: incognitoExchange().entries, incognito: true)
+        case "incognito-closing":
+            // Closed while a reply streams in: the window asks before discarding it.
+            var thread = incognitoExchange()
+            thread.user("is it supposed to rain in Yosemite this weekend", minutesAgo: 0.2)
+            session = AgentSession(
+                previewEntries: thread.entries, streamingText: "I can’t check a forecast from here, since this window",
+                isRunning: true, incognito: true)
+            session.previewPendingDiscard(.close)
+        case "incognito-app-match":
+            // "Open apps from the chat's field" on: "saf" completes to Safari, and Return
+            // opens it without asking the model.
+            session = AgentSession(previewEntries: incognitoExchange().entries, incognito: true)
+            session.instantActions = InstantActions(
+                applications: InstantActionPreview.applications.filter { $0.name != "Safari Technology Preview" }, learns: false)
+            session.draft = "saf"
+        default:
+            return nil
+        }
+        let model = IncognitoWindowController.makeModel(for: session)
+        model.previewOpensApps = name == "incognito-app-match"
+        let window = IncognitoWindowController.makeWindow(for: session, model: model)
+        window.center()
+        return window
+    }
+
+    /// A short incognito conversation: a question, and an app opened through a tool.
+    private static func incognitoExchange() -> StandInConversations.StandInThread {
+        var thread = StandInConversations.StandInThread(now: Date())
+        thread.user("what's a good farewell gift for a coworker who loves hiking", minutesAgo: 3)
+        thread.reply("A packable rain shell or a national parks pass are both easy to give and get used a lot.")
+        thread.user("open maps so I can find an outdoor shop nearby", minutesAgo: 1)
+        thread.call("call_maps", name: OpenApplicationTool.name,
+                    arguments: ["bundle_identifier_or_path": "com.apple.Maps"],
+                    output: "Opened Maps. It is now in front.",
+                    details: ToolRunDetails(started: Date().addingTimeInterval(-58), seconds: 0.31, source: "Built In"))
+        thread.reply("Maps is open. Search for “outdoor gear” to see the shops around you.")
+        return thread
+    }
+
     private static func chatTitle(_ agent: AgentEntry) -> AgentSession.ChatTitle {
         AgentSession.ChatTitle(name: agent.name, subtitle: agent.subtitle)
     }
 
     /// Two exchanges: one call and a reply, then two calls in a row, the first of them failed,
     /// and a reply.
-    private static func shortChat() -> PanelPreview.StandInThread {
-        var thread = PanelPreview.StandInThread(now: Date())
+    private static func shortChat() -> StandInConversations.StandInThread {
+        var thread = StandInConversations.StandInThread(now: Date())
         thread.user("what's eating my disk space", minutesAgo: 9)
         thread.tool("du -sh ~/Downloads ~/Movies ~/Library/Caches 2>/dev/null | sort -hr",
                     output: "8.3G\t/Users/owner/Downloads\n2.1G\t/Users/owner/Movies\n1.4G\t/Users/owner/Library/Caches\n[exit status 0]")
@@ -226,8 +279,8 @@ enum ChatSurfacePreview {
     }
 
     /// Earlier exchanges from the past days, then today's, for the window, which has room for more.
-    private static func longerChat() -> PanelPreview.StandInThread {
-        var thread = PanelPreview.StandInThread(now: Date())
+    private static func longerChat() -> StandInConversations.StandInThread {
+        var thread = StandInConversations.StandInThread(now: Date())
         thread.earlierExchanges()
         thread.newEpisode(minutesAgo: 12)
         thread.user("tidy my Downloads", minutesAgo: 12)

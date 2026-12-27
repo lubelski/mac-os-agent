@@ -27,14 +27,17 @@ enum NativeThreadMetrics {
     /// The working row's height, kept whether Stop shows or not.
     static let workingRowHeight: CGFloat = 22
 
-    /// The room above a row, by the kind of break. As the themed panel's, except around an
-    /// episode's date line: a little more than above a new exchange, so it still reads as a
-    /// break, and not the themed panel's wide gap.
+    /// The room above a row, by the kind of break. Rows of one exchange sit close, exchanges
+    /// sit apart, and an episode's date line a little further, so it still reads as a break.
     static func spacing(_ gap: TranscriptRow.Gap) -> CGFloat {
         switch gap {
+        case .none: 0
+        case .tight: 2
+        case .betweenLines: 6
+        case .regular: 10
+        case .exchange: 24
         case .episode: 32
         case .belowEpisode: 18
-        default: HistoryView.spacing(gap)
         }
     }
 }
@@ -169,7 +172,7 @@ private struct NativeMessageImage: View {
         }
         .buttonStyle(.plain)
         .help("Show this image larger")
-        .accessibilityLabel(ImageThumbnail.spokenText(image))
+        .accessibilityLabel(ImageThumbnails.spokenText(image))
         .popover(isPresented: $showsLarger, arrowEdge: .trailing) {
             if let data = imageData(image), let full = ImageThumbnails.fullImage(data: data) {
                 Image(nsImage: full)
@@ -470,6 +473,11 @@ struct NativeStatusLine: View {
 struct NativeWorkingRow: View {
     let stop: () -> Void
 
+    static let title = "Working…"
+    static let spokenTitle = "Working"
+    static let stopTitle = "Stop"
+    static let stopHelp = "Stop the task (Command-Period)"
+
     var body: some View {
         // The progress mark in the tool calls' mark column, so "Working…" starts where their
         // text does.
@@ -478,11 +486,11 @@ struct NativeWorkingRow: View {
                 .controlSize(.small)
                 .scaleEffect(0.8, anchor: .leading)
                 .frame(width: NativeThreadMetrics.markColumn, alignment: .leading)
-            Text(verbatim: PanelWorkingRow.title)
+            Text(verbatim: Self.title)
                 .foregroundStyle(.secondary)
-            Button(PanelWorkingRow.stopTitle, action: stop)
+            Button(Self.stopTitle, action: stop)
                 .controlSize(.small)
-                .help(PanelWorkingRow.stopHelp)
+                .help(Self.stopHelp)
                 .padding(.leading, 10)
             Spacer(minLength: 0)
         }
@@ -490,8 +498,8 @@ struct NativeWorkingRow: View {
         .frame(height: NativeThreadMetrics.workingRowHeight)
         .padding(.leading, NativeThreadMetrics.textInset)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(PanelWorkingRow.spokenTitle)
-        .accessibilityAction(named: PanelWorkingRow.stopTitle, stop)
+        .accessibilityLabel(Self.spokenTitle)
+        .accessibilityAction(named: Self.stopTitle, stop)
     }
 }
 
@@ -739,4 +747,9 @@ private struct NativeMarkdownTable: View {
         case .trailing: .trailing
         }
     }
+}
+
+extension EnvironmentValues {
+    /// The go-ahead the task is waiting on, so its tool line can say what it waits for.
+    @Entry var pendingGoAhead: ConfirmationRequest? = nil
 }

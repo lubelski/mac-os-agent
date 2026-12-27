@@ -54,9 +54,9 @@ private final class QuickActionSavingProvider: ModelProvider, @unchecked Sendabl
     }
 }
 
-/// Quick actions in the main panel's session: Return runs one with no model request, the run
-/// is kept, a failure brings the panel back, the incognito window offers none, and an action
-/// the agent saves is announced. Everything is in a temporary folder.
+/// Quick actions run from the launcher through the default agent's session: one runs with no
+/// model request, the run is kept, a failure shows the chat, the incognito window offers none,
+/// and an action the agent saves is announced. Everything is in a temporary folder.
 @MainActor
 @Suite(.serialized) struct QuickActionSessionTests {
     private let root = FileManager.default.temporaryDirectory
@@ -87,17 +87,22 @@ private final class QuickActionSavingProvider: ModelProvider, @unchecked Sendabl
         return (session, thread, recorder)
     }
 
-    @Test func returnRunsTheActionWithNoModelRequestAndKeepsARecord() async throws {
+    /// The launcher's top match for the text, as it lists it.
+    private func launcherMatch(_ typed: String, in session: AgentSession) throws -> InstantActionCandidate {
+        try #require(session.instantActions.launcherMatches(for: typed).first)
+    }
+
+    @Test func theLauncherRunsTheActionWithNoModelRequestAndKeepsARecord() async throws {
         defer { try? FileManager.default.removeItem(at: root) }
         try library.save(Self.screensaver)
         let tool = StandInStepTool("open_application", result: "Opened ScreenSaverEngine.")
         let provider = EchoProvider()
         let (session, thread, recorder) = try makeSession(provider: provider, tools: [tool])
 
-        session.draft = "screensaver"
-        #expect(session.instantActions.suggestion?.choices.map(\.title) == ["Start Screensaver"])
-        #expect(session.instantActions.suggestion?.top.detail == "Open /System/Library/CoreServices/ScreenSaverEngine.app", "the stand-in tool says what it does")
-        session.submit()
+        let candidate = try launcherMatch("screensaver", in: session)
+        #expect(candidate.title == "Start Screensaver")
+        #expect(candidate.detail == "Open /System/Library/CoreServices/ScreenSaverEngine.app", "the stand-in tool says what it does")
+        session.performFromLauncher(candidate, typed: "screensaver")
         await session.waitUntilIdle()
 
         #expect(tool.received == [["bundle_identifier_or_path": "/System/Library/CoreServices/ScreenSaverEngine.app"]])
@@ -122,17 +127,16 @@ private final class QuickActionSavingProvider: ModelProvider, @unchecked Sendabl
         #expect(sent.entries.first?.item == entries.first?.item)
     }
 
-    @Test func aFailedStepBringsThePanelBackWithTheText() async throws {
+    @Test func aFailedStepShowsTheChatWithTheText() async throws {
         defer { try? FileManager.default.removeItem(at: root) }
         try library.save(Self.screensaver)
         let tool = StandInStepTool("open_application", result: "Error: there is no application bundle at that path.")
         let (session, _, recorder) = try makeSession(tools: [tool])
-        session.draft = "screensaver"
-        session.submit()
+        session.performFromLauncher(try launcherMatch("screensaver", in: session), typed: "screensaver")
         await session.waitUntilIdle()
         #expect(recorder.hides == 1)
         #expect(recorder.shows == 1)
-        #expect(session.draft == "screensaver", "Command-Return can send it to the agent instead")
+        #expect(session.draft == "screensaver", "Return can send it to the agent instead")
         #expect(session.transcript.rows.last?.kind == .error("Start Screensaver failed."))
     }
 
@@ -141,37 +145,37 @@ private final class QuickActionSavingProvider: ModelProvider, @unchecked Sendabl
         try library.save(Self.screensaver)
         let tool = StandInStepTool("open_application", result: "Opened.")
         let (session, thread, _) = try makeSession(tools: [tool])
-        session.draft = "screensaver"
-        #expect(session.instantActions.suggestion != nil)
+        let candidate = try launcherMatch("screensaver", in: session)
         // Turned off by hand, which the row has not seen yet.
         var off = Self.screensaver
         off.isEnabled = false
         try Data(off.fileText.utf8).write(to: library.fileURL(id: off.id))
-        session.submit()
+        session.performFromLauncher(candidate, typed: "screensaver")
         await session.waitUntilIdle()
         #expect(tool.received.isEmpty)
         #expect(await thread.entries.isEmpty)
-        #expect(session.instantActions.suggestion == nil)
+        #expect(session.instantActions.launcherMatches(for: "screensaver").allSatisfy { $0.title != "Start Screensaver" })
     }
 
     @Test func theIncognitoWindowOffersNoActionsAndStillOpensApps() async throws {
         defer { try? FileManager.default.removeItem(at: root) }
         try library.save(Self.screensaver)
         let (main, _, recorder) = try makeSession(tools: [StandInStepTool("open_application", result: "Opened.")])
-        main.draft = "screensaver"
-        #expect(main.instantActions.suggestion != nil)
+        #expect(main.instantActions.launcherMatches(for: "screensaver").contains { $0.title == "Start Screensaver" })
 
         let incognito = AgentSession(
             incognito: { AgentLoop(provider: EchoProvider(), thread: InMemoryThreadStore(), tools: [], episodeTimeout: { .infinity }) },
             account: ModelAccount(signedIn: true))
         incognito.instantActions = main.instantActions.incognitoCopy()
         #expect(incognito.instantActions.quickActionLibrary == nil)
-        incognito.draft = "screensaver"
-        #expect(incognito.instantActions.suggestion == nil)
-        incognito.draft = "open safari"
-        incognito.submit()
+        #expect(incognito.instantActions.launcherMatches(for: "screensaver").isEmpty)
+        // Its field still completes an app's name, and Return opens it.
+        let model = ChatSurfaceModel()
+        model.session = incognito
+        incognito.draft = "xco"
+        model.open(try #require(model.appMatch(for: incognito, isOn: true)), in: incognito)
         try await Task.sleep(for: .milliseconds(20))
-        #expect(recorder.opened == ["Safari"])
+        #expect(recorder.opened == ["Xcode"])
     }
 
     @Test func quickActionsShareASectionWithSkillsAndDebuggingStaysLast() {
@@ -199,8 +203,7 @@ private final class QuickActionSavingProvider: ModelProvider, @unchecked Sendabl
             if case .notice(let text) = row.kind { text } else { nil }
         }
         #expect(notices == ["The quick action Start Screensaver is ready to use. Type its name and press Return."])
-        session.draft = "screensaver"
-        #expect(session.instantActions.suggestion?.choices.map(\.title) == ["Start Screensaver"])
+        #expect(session.instantActions.launcherMatches(for: "screensaver").first?.title == "Start Screensaver")
     }
 }
 

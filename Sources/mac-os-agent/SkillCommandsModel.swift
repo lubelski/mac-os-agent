@@ -2,7 +2,7 @@ import Foundation
 import MacOSAgentCore
 import Observation
 
-/// The skills the owner can invoke with a slash in the main panel, kept live.
+/// The skills the owner can invoke with a slash in an agent's chat, kept live.
 ///
 /// It reads the skills folder again when a file or folder in it changes, when the app itself
 /// changes a skill (Settings posts `SkillLibrary.didChangeNotification`), when a tool call

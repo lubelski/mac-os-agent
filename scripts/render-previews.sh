@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Draws panel states and Settings sections to PNG files without putting a window on screen, for
+# Draws the app's states (the chat surface, the incognito window, the launcher) and Settings sections to PNG files without putting a window on screen, for
 # pull request evidence. Nothing appears, nothing takes focus, and it needs no Screen Recording
 # permission, so an agent can run it without asking the owner. See `PreviewRender`.
 #
-#   scripts/render-previews.sh panel:script-confirmation settings:tools:run_script
-#   scripts/render-previews.sh --pr 81 panel:script-confirmation    renders, then puts them in
+#   scripts/render-previews.sh panel:popover-go-ahead settings:tools:run_script
+#   scripts/render-previews.sh --pr 81 panel:popover-go-ahead       renders, then puts them in
 #                                                                   the body of pull request 81
 #   scripts/render-previews.sh --list                               lists the states
 #
@@ -14,9 +14,7 @@
 #
 #   --out <folder>          where the PNGs go, build/renders by default
 #   --appearances "dark"    dark and light by default
-#   --theme <id>            the panel in a theme, without saving it
-#   --message-layout full-width
-#                           the panel with the full width message layout, without saving it
+#   --theme <id>            the launcher in a theme, without saving it
 #   --settings-width <points>
 #                           Settings that wide, or `minimum` for its minimum width, at the
 #                           default height
@@ -32,9 +30,9 @@
 #                           the same title replaces its section, and one with another title,
 #                           such as "Before", adds a section beside it
 #
-# Glass and blur need the window server, so the panel is drawn with Use glass off. States
-# made of two windows (the inspector, incognito-beside) or of motion need
-# scripts/capture-panel-previews.sh, which puts a window on screen: ask the owner first.
+# Glass and blur need the window server, so the launcher is drawn with Use glass off. Motion,
+# and the launcher's real glass, need scripts/capture-panel-previews.sh, which puts a window on
+# screen: ask the owner first.
 #
 # It uses a debug build, copied to build/render, stamped with the SDK as bundle.sh does (or it
 # draws in the old look), and signed ad hoc. Every run uses a fresh temporary data folder.
@@ -44,7 +42,6 @@ cd "$(dirname "$0")/.."
 OUT="build/renders"
 APPEARANCES=(dark light)
 THEME=()
-LAYOUT=()
 GLASS=(--preview-glass off)
 SETTINGS_WIDTH=()
 EXPERIMENTS=()
@@ -56,18 +53,17 @@ while [[ $# -gt 0 ]]; do
     --out) OUT="$2"; shift 2 ;;
     --appearances) read -r -a APPEARANCES <<<"$2"; shift 2 ;;
     --theme) THEME=(--preview-theme "$2"); shift 2 ;;
-    --message-layout) LAYOUT=(--preview-message-layout "$2"); shift 2 ;;
     --glass) [[ "$2" == "on" ]] && GLASS=(); shift 2 ;;
     --settings-width) SETTINGS_WIDTH=(--preview-settings-width "$2"); shift 2 ;;
     --experiment) EXPERIMENTS+=(--preview-experiment "$2"); shift 2 ;;
     --pr) PR="$2"; shift 2 ;;
     --title) TITLE="$2"; shift 2 ;;
     --list)
-      echo "Panel states (panel:<name>):"
-      grep -oE 'case "[a-z0-9-]+"(, "[a-z0-9-]+")*:' Sources/mac-os-agent/PanelPreview.swift Sources/mac-os-agent/*Preview.swift \
-        | grep -oE '"[a-z0-9-]+"' | tr -d '"' | sort -u | grep -vE '^(incognito-beside|inspector-.*)$' | sed 's/^/  /'
-      # The chat surface's states, listed in an array.
-      grep -ohE '"popover-[a-z0-9-]+"' Sources/mac-os-agent/ChatSurfacePreview.swift | tr -d '"' | sort -u | sed 's/^/  /'
+      echo "Window states (panel:<name>):"
+      grep -ohE 'case "[a-z0-9-]+"(, "[a-z0-9-]+")*:' Sources/mac-os-agent/*Preview.swift \
+        | grep -oE '"[a-z0-9-]+"' | tr -d '"' | grep -vE '^(popover|incognito)(-|$)' | sort -u | sed 's/^/  /'
+      # The chat surface's and the incognito window's states, listed in arrays.
+      grep -ohE '"(popover|incognito)(-[a-z0-9-]+)?"' Sources/mac-os-agent/ChatSurfacePreview.swift | tr -d '"' | grep -vx 'popover-backdrop' | sort -u | sed 's/^/  /'
       echo "Menu bar icon (menubar:<name>):"
       echo "  states"
       echo "Settings sections (settings:<section>[:<item>]):"
@@ -80,7 +76,7 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 if [[ ${#STATES[@]} -eq 0 ]]; then
-  echo "Name at least one state, such as panel:confirmation or settings:tools:run_script. --list lists them." >&2
+  echo "Name at least one state, such as panel:popover-chat or settings:tools:run_script. --list lists them." >&2
   exit 2
 fi
 
@@ -109,7 +105,7 @@ for state in "${STATES[@]}"; do
     case "$kind" in
       panel)
         file="$OUT/panel-$name-$appearance.png"
-        args=(--preview-panel "$name" ${THEME[@]+"${THEME[@]}"} ${LAYOUT[@]+"${LAYOUT[@]}"} ${GLASS[@]+"${GLASS[@]}"}) ;;
+        args=(--preview-panel "$name" ${THEME[@]+"${THEME[@]}"} ${GLASS[@]+"${GLASS[@]}"}) ;;
       menubar)
         file="$OUT/menubar-$name-$appearance.png"
         args=(--preview-status-icon "$name") ;;

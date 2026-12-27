@@ -1,30 +1,10 @@
 import Foundation
 import MacOSAgentCore
 
-/// Stand-in states for the instant action row, for screenshots: one match, and several to
-/// choose between. They use a made-up list of apps, so nothing reads the real ones.
+/// Stand-in apps and quick actions for the launcher's previews and for tests. They are a
+/// made-up list, so nothing reads the real ones.
 @MainActor
 enum InstantActionPreview {
-    static let names = ["instant-one", "instant-several", "instant-action", "instant-action-beside-apps"]
-
-    static func session(named name: String) -> AgentSession? {
-        let draft: String
-        switch name {
-        case "instant-one": draft = "open safari"
-        case "instant-several": draft = "cal"
-        case "instant-action": draft = "screensaver"
-        case "instant-action-beside-apps": draft = "spot"
-        default: return nil
-        }
-        var thread = PanelPreview.StandInThread(now: Date())
-        thread.earlierExchanges()
-        let session = AgentSession(previewEntries: thread.entries)
-        session.instantActions = InstantActions(applications: applications)
-        if name.hasPrefix("instant-action") { session.instantActions.setActions(actions) }
-        session.draft = draft
-        return session
-    }
-
     /// Stand-in quick actions, never read from the quick actions folder.
     static let actions: [QuickAction] = [
         QuickAction(

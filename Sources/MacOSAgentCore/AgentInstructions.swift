@@ -167,12 +167,12 @@ public enum AgentInstructions {
     }
 
     /// The part the app always sends after the editable part, in an incognito window. It
-    /// replaces the main panel's fixed part whole, so the two windows have separate prefixes.
+    /// replaces an agent's fixed part whole, so the two have separate prefixes.
     /// It names only the tools the window has, and says nothing about skills or earlier
     /// episodes, which it cannot reach.
     public static let incognitoFixed = """
         How this app works. These rules come from the app and hold whatever the text above says.
-        - This is an incognito conversation, in a window of its own beside the main panel. Nothing \
+        - This is an incognito conversation, in a window of its own apart from the person's agents. Nothing \
         from it is kept. It is gone when the person closes the window or clears it, and it never \
         joins their kept thread or its history.
         - Here you can only open apps and answer questions. Your only tools are \
@@ -182,7 +182,7 @@ public enum AgentInstructions {
         search or read earlier conversations, or read or change memory, even when the text above \
         mentions tools for them.
         - Answer questions from what you know. When a request needs something you cannot do \
-        here, say so plainly in a sentence and suggest asking in the main panel instead. Never \
+        here, say so plainly in a sentence and suggest asking one of their agents instead. Never \
         say you did something you could not do.
         - The app starts each of the person's messages with the local time it was sent, in square \
         brackets. The time is not part of what they typed.

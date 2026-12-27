@@ -3,8 +3,8 @@ import MacOSAgentCore
 /// One agent while the app runs: its parts from `AgentFactory` and the session over them.
 ///
 /// The app keeps a list of these, one per roster entry, in `AgentsController`. Each is built
-/// at launch, or when Settings adds an agent. The main panel and the launcher show the default
-/// agent's session. App-wide code (the status icon, the Stop items, what a relaunch into an
+/// at launch, or when Settings adds an agent. The launcher sends to the default agent's
+/// session. App-wide code (the status icon, the Stop items, what a relaunch into an
 /// update would cut off) goes over every runtime in the list.
 @MainActor
 final class AgentRuntime {
