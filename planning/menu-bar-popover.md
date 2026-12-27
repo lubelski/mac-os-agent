@@ -43,6 +43,18 @@ The surface takes nothing from the theme system: no palette, no theme file, no "
 - **Controls** are the system's buttons, menus, and progress marks, unstyled.
 - **State never changes a font's weight.** Hover, focus, and selection show by color or a background.
 
+## Built
+
+Built as above, with these choices where the shape was silent or came out otherwise:
+
+- **The menu bar icon and a broken-out window:** a click brings the window to the Space in front, as above, unless it is already in front with the focus. Then the click puts it away, the way a second click closes the popover. It stays broken out, and the next click brings it back. An agent's shortcut does the same for that agent.
+- **Docking** with the header's button opens the popover at once, on the same chat. The first time it breaks out, the window opens where the popover was.
+- **Escape** closes the slash command list first, then the popover. In the window it closes nothing, as in an ordinary window. While a go-ahead is waiting, Escape answers Deny and Return Allow Once, as on the chat window's card.
+- **The go-ahead card** also has Always Deny and Always Allow where the chat window's card offers them. A command longer than three lines says how many more there are, with Show All, which opens the window the chat window uses for a long script.
+- **The agents menu:** beside the chevron, the count of unread replies in the other agents' chats, so a reply elsewhere shows without opening the menu.
+- **Turning the switch on** hides any chat window that is showing. Turning it off closes the surface.
+- **The text field's icon** is the system's sparkle.
+
 ## Open, for use to settle
 
 - Whether one surface is enough, or a long chat in a window should leave the popover free for a quick word with another agent.
