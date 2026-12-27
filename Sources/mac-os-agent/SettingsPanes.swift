@@ -5,80 +5,73 @@ import SwiftUI
 
 // MARK: - General
 
+/// What is app-wide and nothing else: what the app is, its version and updates, and the
+/// launcher's shortcut, which works from every app. The sign-in, the episode timeout, and web
+/// search are in Inference and Core Tools.
 struct GeneralSettingsView: View {
-    let account: ModelAccount
+    typealias Entry = SettingsSearchEntry.General
+
     @Bindable var shortcut: ShortcutRecorderModel
-    let webSearch: WebSearchSettingsModel
     let updater: AppUpdater
     /// Read from Sparkle when the section appears. Sparkle keeps it in its own preferences.
     @State private var updatesAutomatically = false
-    @AppStorage(EpisodeTimeoutSetting.key) private var episodeTimeout = EpisodeTimeoutSetting.defaultMinutes
+
+    /// The README's opening, in a sentence or two.
+    static let description = "An agent for this Mac that lives in the menu bar. Summon it with a shortcut, say what you want done, and it acts on the system."
 
     var body: some View {
         Form {
             Section {
-                if account.access == .gateway {
-                    LabeledContent("Account", value: "Through inference-gateway")
-                } else {
-                    LabeledContent("Account") {
-                        switch account.signInState {
-                        case .signedIn:
-                            HStack {
-                                Text("Signed in")
-                                Button("Sign Out") { account.signOut() }
-                            }
-                        case .signingIn:
-                            HStack {
-                                ProgressView().controlSize(.small)
-                                Text("Waiting for the browser…")
-                                Button("Cancel") { account.cancelSignIn() }
-                            }
-                        case .signedOut:
-                            HStack {
-                                Button("Sign in with ChatGPT…") { account.signIn() }
-                                // A sign-in reuses this Mac's registration, which belongs to one
-                                // account. Another account needs a registration of its own.
-                                if account.hasRegistration {
-                                    Button("Use a Different Account…") { account.signIn(differentAccount: true) }
-                                }
-                            }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(Entry.about.label)
+                        .font(.title3.weight(.semibold))
+                    Text(Self.description)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.vertical, 4)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityElement(children: .combine)
+                .settingsSearchAnchor(Entry.about)
+            }
+            Section {
+                LabeledContent(Entry.version.label) {
+                    HStack {
+                        Text(AppUpdates.version(Bundle.main.infoDictionary))
+                            .textSelection(.enabled)
+                        if updater.isAvailable {
+                            Button(AppUpdater.checkTitle) { updater.checkForUpdates() }
                         }
                     }
                 }
-            } header: {
-                Text("ChatGPT")
-            } footer: {
-                // Each agent picks its own model, in Settings › Agents.
-                Text("Each agent has its own model and thinking, chosen in its pane in Agents."
-                    + (account.access == .gateway
-                        ? " This development build has no sign-in of its own. It sends every model request through inference-gateway at \(InferenceGateway.address())."
-                        : ""))
-                    .foregroundStyle(.secondary)
-            }
-            WebSearchSettingsSection(model: webSearch)
-            Section {
-                Picker("Start a new episode after", selection: $episodeTimeout) {
-                    ForEach(EpisodeTimeoutSetting.choices, id: \.self) { minutes in
-                        Text(EpisodeTimeoutSetting.describe(TimeInterval(minutes * 60))).tag(minutes)
-                    }
-                    if !EpisodeTimeoutSetting.choices.contains(episodeTimeout) {
-                        Text(EpisodeTimeoutSetting.describe(TimeInterval(episodeTimeout * 60))).tag(episodeTimeout)
-                    }
+                .settingsSearchAnchor(Entry.version)
+                if updater.isAvailable {
+                    Toggle(Entry.updateAutomatically.label, isOn: Binding(
+                        get: { updatesAutomatically },
+                        set: {
+                            updater.updatesAutomatically = $0
+                            updatesAutomatically = $0
+                        }
+                    ))
+                    .settingsSearchAnchor(Entry.updateAutomatically)
                 }
             } header: {
-                Text("Episodes")
+                Text("Updates")
             } footer: {
-                Text("A message sent after this long without activity starts a new episode, and the agent's chat opens on a fresh page. The agent sees only the current episode and searches earlier ones when it needs them. Type /new to start one sooner. Type /incognito to open an incognito window beside the chat. It keeps nothing, only opens apps and answers questions, and has no timeout. It lasts until you clear it or close it.")
+                Text(updater.isAvailable
+                     ? "Checks about once a day, and a relaunch into a new release waits until a running task ends."
+                     : "This build does not update itself. Only a release build does.")
                     .foregroundStyle(.secondary)
             }
             Section {
-                LabeledContent("Show or hide the launcher") {
+                LabeledContent(Entry.launcherShortcut.label) {
                     HStack {
                         ShortcutRecorderView(model: shortcut)
                         Button("Restore Default") { shortcut.restoreDefault() }
                             .disabled(shortcut.controller.isDefault && shortcut.controller.problem == nil)
                     }
                 }
+                .settingsSearchAnchor(Entry.launcherShortcut)
             } header: {
                 Text("Keyboard")
             } footer: {
@@ -92,33 +85,6 @@ struct GeneralSettingsView: View {
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-            }
-            Section {
-                if updater.isAvailable {
-                    Toggle("Update automatically", isOn: Binding(
-                        get: { updatesAutomatically },
-                        set: {
-                            updater.updatesAutomatically = $0
-                            updatesAutomatically = $0
-                        }
-                    ))
-                }
-                LabeledContent("Version") {
-                    HStack {
-                        Text(AppUpdates.version(Bundle.main.infoDictionary))
-                            .textSelection(.enabled)
-                        if updater.isAvailable {
-                            Button(AppUpdater.checkTitle) { updater.checkForUpdates() }
-                        }
-                    }
-                }
-            } header: {
-                Text("Updates")
-            } footer: {
-                Text(updater.isAvailable
-                     ? "Checks about once a day, downloads a newer release, and relaunches into it. While a task runs, waits for a go-ahead, has queued messages, or an incognito conversation is open, the relaunch waits until it ends. Check for Updates is also in the menu bar menu and the panel's menu."
-                     : "This build does not update itself. Only a release build does.")
-                    .foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)

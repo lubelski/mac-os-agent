@@ -17,17 +17,20 @@ struct BehaviorsSettingsView: View {
         Form {
             Section {
                 Toggle(isOn: $recallsMessages) {
-                    Text("Up Arrow recalls earlier messages")
+                    Text(SettingsSearchEntry.Behaviors.recallEarlierMessages.label)
                     Text("Up Arrow on the field's first line puts your previous message in it, and each press goes further back. Down Arrow on the last line comes forward, then brings back what you were typing.")
                 }
+                .settingsSearchAnchor(SettingsSearchEntry.Behaviors.recallEarlierMessages)
                 Toggle(isOn: $controlCStopsOrClears) {
-                    Text("Control-C stops or clears")
+                    Text(SettingsSearchEntry.Behaviors.controlCStopsOrClears.label)
                     Text("Control-C stops the running task, as Command-Period does. With no task running, it clears the field. Command-C still copies.")
                 }
+                .settingsSearchAnchor(SettingsSearchEntry.Behaviors.controlCStopsOrClears)
                 Toggle(isOn: $doubleDeleteStartsNewEpisode) {
-                    Text("Delete twice starts a new episode")
+                    Text(SettingsSearchEntry.Behaviors.doubleDeleteStartsNewEpisode.label)
                     Text("Pressing Delete twice quickly in an empty field does what /new does: a new episode, or in the incognito window a cleared conversation. Holding Delete down does not.")
                 }
+                .settingsSearchAnchor(SettingsSearchEntry.Behaviors.doubleDeleteStartsNewEpisode)
             } header: {
                 Text("Habits from terminal coding agents such as Claude Code, pi, and Codex.")
                     .font(.body)

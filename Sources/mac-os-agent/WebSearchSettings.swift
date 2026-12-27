@@ -16,7 +16,7 @@ struct WebSearchContext {
     }
 }
 
-/// The key field's state in Settings, General. It knows whether a key is saved and never reads
+/// The key field's state in Settings, Core Tools. It knows whether a key is saved and never reads
 /// the key back for showing.
 @MainActor
 @Observable
@@ -53,7 +53,7 @@ final class WebSearchSettingsModel {
     }
 }
 
-/// The Web search group in Settings, General: the choice, what it does, the Brave key when
+/// The Web search group in Settings, Core Tools: the choice, what it does, the Brave key when
 /// Brave is chosen, and a line when the choice takes effect at the next launch.
 struct WebSearchSettingsSection: View {
     @Bindable var model: WebSearchSettingsModel
@@ -63,13 +63,14 @@ struct WebSearchSettingsSection: View {
 
     var body: some View {
         Section {
-            Picker("Web search", selection: $stored) {
+            Picker(SettingsSearchEntry.CoreTools.webSearch.label, selection: $stored) {
                 ForEach(WebSearchSetting.allCases) { setting in
                     Text(setting.title).tag(setting.rawValue)
                 }
             }
+            .settingsSearchAnchor(SettingsSearchEntry.CoreTools.webSearch)
             if choice == .brave {
-                LabeledContent("API key") {
+                LabeledContent(SettingsSearchEntry.CoreTools.braveKey.label) {
                     if model.keySaved {
                         HStack {
                             Text("Key saved").foregroundStyle(.secondary)

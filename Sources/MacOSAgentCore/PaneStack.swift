@@ -191,10 +191,20 @@ public enum PaneStackLayout {
     /// - Parameters:
     ///   - preferred: The width the section asks for each strip, oldest (the base's) first.
     ///   - available: The width the whole stack has.
+    ///   - keepsBase: Keeps the base's strip at its preferred width, as Settings does while its
+    ///     search shows results there. The strips above it give way first, then the top pane
+    ///     narrows below its minimum, down to nothing.
     public static func stripWidths(
-        preferred: [CGFloat], available: CGFloat,
+        preferred: [CGFloat], available: CGFloat, keepsBase: Bool = false,
         minimumTopWidth: CGFloat = minimumTopWidth, collapsedWidth: CGFloat = collapsedWidth
     ) -> [CGFloat] {
+        if keepsBase, let base = preferred.first {
+            let base = max(0, min(base, available))
+            let rest = stripWidths(
+                preferred: Array(preferred.dropFirst()), available: available - base,
+                minimumTopWidth: minimumTopWidth, collapsedWidth: collapsedWidth)
+            return [base] + rest
+        }
         var widths = preferred.map { max(0, $0) }
         let budget = max(0, available - minimumTopWidth)
         func fits() -> Bool { widths.reduce(0, +) <= budget }

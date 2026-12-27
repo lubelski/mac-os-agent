@@ -26,8 +26,9 @@ struct AppearanceSettingsView: View {
         Form {
             Section {
                 grid(model.builtInEntries)
+                    .settingsSearchAnchor(SettingsSearchEntry.Appearance.builtInThemes)
             } header: {
-                Text("Built-in Themes")
+                Text(SettingsSearchEntry.Appearance.builtInThemes.label)
             } footer: {
                 Text("Click a theme to use it in the panel. Built-in themes cannot be changed. Duplicate one to make your own.")
                     .foregroundStyle(.secondary)
@@ -36,17 +37,20 @@ struct AppearanceSettingsView: View {
             Section {
                 let own = model.ownEntries
                 let readable = own.filter { $0.theme != nil }
-                if readable.isEmpty {
-                    Text("None yet. Duplicate a theme, put a theme file in the themes folder, or ask the agent to make one.")
-                        .foregroundStyle(.secondary)
-                } else {
-                    grid(readable)
+                Group {
+                    if readable.isEmpty {
+                        Text("None yet. Duplicate a theme, put a theme file in the themes folder, or ask the agent to make one.")
+                            .foregroundStyle(.secondary)
+                    } else {
+                        grid(readable)
+                    }
                 }
+                .settingsSearchAnchor(SettingsSearchEntry.Appearance.yourThemes)
                 ForEach(own.filter { $0.theme == nil }) { entry in
                     BrokenThemeRow(entry: entry, model: model, deleting: $deleting)
                 }
             } header: {
-                Text("Your Themes")
+                Text(SettingsSearchEntry.Appearance.yourThemes.label)
             } footer: {
                 Text("Each theme is a JSON file in the themes folder in Application Support. A new or changed file shows here and in the panel straight away.")
                     .foregroundStyle(.secondary)
@@ -61,15 +65,17 @@ struct AppearanceSettingsView: View {
                     }
                     .disabled(model.activeEntry?.isBuiltIn != false)
                     Spacer()
-                    Button("Show Themes Folder") { model.revealFolder() }
+                    Button(SettingsSearchEntry.Appearance.showThemesFolder.label) { model.revealFolder() }
                 }
+                .settingsSearchAnchor(SettingsSearchEntry.Appearance.showThemesFolder)
                 if let error = model.errorMessage {
                     Text(error).font(.callout).foregroundStyle(.red)
                 }
             }
 
             Section {
-                Toggle("Use glass", isOn: Binding(get: { model.usesGlass }, set: { model.setUsesGlass($0) }))
+                Toggle(SettingsSearchEntry.Appearance.useGlass.label, isOn: Binding(get: { model.usesGlass }, set: { model.setUsesGlass($0) }))
+                    .settingsSearchAnchor(SettingsSearchEntry.Appearance.useGlass)
             } header: {
                 Text("Glass")
             } footer: {
@@ -80,15 +86,16 @@ struct AppearanceSettingsView: View {
             }
 
             Section {
-                Picker("Message layout", selection: Binding(get: { model.messageLayout }, set: { model.setMessageLayout($0) })) {
+                Picker(SettingsSearchEntry.Appearance.messageLayout.label, selection: Binding(get: { model.messageLayout }, set: { model.setMessageLayout($0) })) {
                     ForEach(MessageLayout.allCases) { layout in
                         Text(layout.title).tag(layout)
                     }
                 }
                 .pickerStyle(.radioGroup)
+                // Its anchor, "messages", is also where `--preview-item messages` scrolls.
+                .settingsSearchAnchor(SettingsSearchEntry.Appearance.messageLayout)
             } header: {
                 Text("Messages")
-                    .id("messages")
             } footer: {
                 Text("Full width puts your messages and the agent's at the left, across the whole conversation, with fainter outlines. Time labels and the lines for apps opened and quick actions run move to the left too.")
                     .foregroundStyle(.secondary)

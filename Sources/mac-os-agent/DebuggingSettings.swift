@@ -140,10 +140,11 @@ struct DebuggingSettingsView: View {
                         model.copyDiagnostics()
                         copied = true
                     }
-                    Button("Show Data Folder") { model.showDataFolder() }
+                    Button(SettingsSearchEntry.Debugging.showDataFolder.label) { model.showDataFolder() }
                 }
+                .settingsSearchAnchor(SettingsSearchEntry.Debugging.copyDiagnostics)
             }
-            Section("Model requests") {
+            Section(SettingsSearchEntry.Debugging.modelRequests.label) {
                 LabeledContent("Today", value: Self.totals(report.today))
                 if report.recentRequests.isEmpty {
                     Text("No requests yet.").foregroundStyle(.secondary)
@@ -151,6 +152,7 @@ struct DebuggingSettingsView: View {
                     RequestTable(records: report.recentRequests)
                 }
             }
+            .settingsSearchAnchor(SettingsSearchEntry.Debugging.modelRequests)
             Section {
                 LabeledContent("Model", value: report.model)
                 LabeledContent("Instructions", value: "\(report.prompt.characters.formatted()) characters")
@@ -166,16 +168,17 @@ struct DebuggingSettingsView: View {
                 LabeledContent("Memory", value: "Core \(report.memories.coreCharacters.formatted()) characters, \(report.memories.topicFiles) topic files, block \(report.memories.blockCharacters.formatted()) characters")
                 HStack {
                     Spacer()
-                    Button("Show Full Prompt…") { showingFullPrompt = true }
+                    Button(SettingsSearchEntry.Debugging.showFullPrompt.label) { showingFullPrompt = true }
                 }
             } header: {
-                Text("Prompt")
+                Text(SettingsSearchEntry.Debugging.prompt.label)
             } footer: {
                 Text(report.prompt.changedSinceLastRequest
                      ? "The prompt has changed since the last request, so the next one starts the cache over."
                      : "The fingerprint covers the instructions and the tool list. When it changes, the prompt cache starts over.")
                     .foregroundStyle(.secondary)
             }
+            .settingsSearchAnchor(SettingsSearchEntry.Debugging.prompt)
             if report.modelAccess == .gateway {
                 Section {
                     LabeledContent("Models", value: "Through inference-gateway")
@@ -190,7 +193,7 @@ struct DebuggingSettingsView: View {
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                .id("sign-in")
+                .settingsSearchAnchor(SettingsSearchEntry.Debugging.signIn)
             } else {
                 Section {
                     if let signIn = report.signIn {
@@ -209,7 +212,7 @@ struct DebuggingSettingsView: View {
                         LabeledContent("Kept in", value: storage.place)
                     }
                 } header: {
-                    Text("Sign-in")
+                    Text(SettingsSearchEntry.Debugging.signIn.label)
                 } footer: {
                     if let storage = report.secretStorage {
                         Text(storage.explanation)
@@ -217,9 +220,9 @@ struct DebuggingSettingsView: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                .id("sign-in")
+                .settingsSearchAnchor(SettingsSearchEntry.Debugging.signIn)
             }
-            Section("Thread") {
+            Section(SettingsSearchEntry.Debugging.thread.label) {
                 LabeledContent("File") {
                     Text(report.thread.path)
                         .lineLimit(1)
@@ -238,8 +241,8 @@ struct DebuggingSettingsView: View {
                     Button("Show in Finder") { model.showThreadFile() }
                 }
             }
-            .id("thread")
-            Section("Problems since launch") {
+            .settingsSearchAnchor(SettingsSearchEntry.Debugging.thread)
+            Section(SettingsSearchEntry.Debugging.problems.label) {
                 if report.problems.isEmpty {
                     Text("None.").foregroundStyle(.secondary)
                 } else {
@@ -253,8 +256,8 @@ struct DebuggingSettingsView: View {
                     }
                 }
             }
-            .id("problems")
-            Section("Build") {
+            .settingsSearchAnchor(SettingsSearchEntry.Debugging.problems)
+            Section(SettingsSearchEntry.Debugging.build.label) {
                 LabeledContent("Version", value: "\(report.build.version) (\(report.build.build))")
                 LabeledContent("Commit") {
                     Text(report.build.commit).font(.body.monospaced()).textSelection(.enabled)
@@ -264,7 +267,7 @@ struct DebuggingSettingsView: View {
                 }
                 LabeledContent("System", value: report.system)
             }
-            .id("build")
+            .settingsSearchAnchor(SettingsSearchEntry.Debugging.build)
         }
         .formStyle(.grouped)
         .onChange(of: report.date) { copied = false }

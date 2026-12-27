@@ -286,7 +286,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             historySource: { [weak agents] in agents?.defaultThread }, agents: agents, problems: problems,
             signInStatus: { await authenticator?.status() },
             secretStorage: secretStorage.status,
-            summonTrigger: summonTrigger, agentShortcuts: agentShortcuts, mcp: mcp, webSearch: webSearch, updater: updater)
+            summonTrigger: summonTrigger, agentShortcuts: agentShortcuts, mcp: mcp, webSearch: webSearch, updater: updater,
+            localModels: { [localModels] in await localModels.refresh() })
         log.notice("Hotkey \(self.summonTrigger.displayName ?? "none", privacy: .public) registered: \(self.summonTrigger.isRegistered, privacy: .public). Status item button: \(self.statusItem.button != nil, privacy: .public)")
 
         Task { await account.start() }

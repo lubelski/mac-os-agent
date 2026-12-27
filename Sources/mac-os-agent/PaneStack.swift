@@ -111,6 +111,16 @@ struct PaneStackView<Pane: View>: View {
     /// The path a change asked for by a pane leads to, such as Settings as one stack keeping a
     /// section chosen. By default, the path asked for.
     var resolve: (_ requested: PaneStackPath, _ current: PaneStackPath) -> PaneStackPath = { requested, _ in requested }
+    /// Keeps the base's strip at the width it asks for while the panes above give way, as
+    /// Settings does while its search is in use. See `PaneStackLayout.stripWidths`.
+    var keepsBase = false
+    /// Leaves the base undimmed and taking clicks while it is covered, as Settings does while
+    /// its search shows results where the section list was.
+    var baseIsLive = false
+    /// A view across the top of the base pane, as wide as the base's strip, that is never
+    /// dimmed and always takes clicks, such as Settings' search field. The base's own pane sits
+    /// under it.
+    var baseHeader: ((_ width: CGFloat) -> AnyView)?
     @ViewBuilder let pane: (PaneLevel) -> Pane
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -121,14 +131,14 @@ struct PaneStackView<Pane: View>: View {
         GeometryReader { proxy in
             let widths = PaneStackLayout.stripWidths(
                 preferred: (0..<topDepth).map { stripWidth(PaneStrip(depth: $0, topDepth: topDepth)) },
-                available: proxy.size.width)
+                available: proxy.size.width, keepsBase: keepsBase)
             let edges = PaneStackLayout.leadingEdges(stripWidths: widths)
             let tops = PaneStackLayout.topEdges(stripWidths: widths)
             ZStack(alignment: .topLeading) {
                 // A pane is known by its depth, so a swap keeps its card and changes only what
                 // is on it. Opening a depth adds a pane, and going back takes one away.
                 ForEach(levels, id: \.depth) { level in
-                    paneView(level)
+                    paneView(level, baseWidth: widths.first ?? proxy.size.width)
                         .padding(.leading, edges[level.depth])
                         .padding(.top, tops[level.depth])
                         .transition(level.depth == 0 ? .identity : paneTransition(width: proxy.size.width))
@@ -153,15 +163,16 @@ struct PaneStackView<Pane: View>: View {
         }
     }
 
-    private func paneView(_ level: PaneLevel) -> some View {
+    private func paneView(_ level: PaneLevel, baseWidth: CGFloat) -> some View {
         let depth = level.depth
+        let isCovered = level.isCovered && !(depth == 0 && baseIsLive)
         let context = PaneStackContext(
-            depth: depth, isCovered: level.isCovered, openedID: state.path.opened(from: depth),
+            depth: depth, isCovered: isCovered, openedID: state.path.opened(from: depth),
             scrollKey: level.id, state: state, startsAtEnd: state.topStartsAtEnd && !level.isCovered,
             open: { id in change { $0.open(id, from: depth) } })
         // The content is known by the path up to this pane, so a swap replaces it inside the
         // card, which stays.
-        return ZStack(alignment: .topLeading) {
+        let content = ZStack(alignment: .topLeading) {
             pane(level)
                 .environment(\.paneStack, context)
                 .id(level.path)
@@ -169,8 +180,17 @@ struct PaneStackView<Pane: View>: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .modifier(CoveredPane(
-            isCovered: level.isCovered, backLabel: "Back to \(title(level))", openedID: context.openedID,
+            isCovered: isCovered, backLabel: "Back to \(title(level))", openedID: context.openedID,
             click: { item in change { $0.clickStrip(at: depth, on: item) } }))
+        return VStack(alignment: .leading, spacing: 0) {
+            // The base's header sits outside the covering, so it stays live under any pane.
+            if depth == 0, let baseHeader {
+                baseHeader(baseWidth)
+                    .frame(width: baseWidth, alignment: .leading)
+                    .clipped()
+            }
+            content
+        }
         .modifier(PaneCard(level: depth))
     }
 
