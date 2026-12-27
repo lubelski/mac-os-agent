@@ -38,7 +38,7 @@ final class ChatSurfaceModel {
     @ObservationIgnored var closeAfterOpeningApp: () -> Void = {}
 }
 
-/// The chat surface of the "Chat in a menu bar popover" experiment: one agent's chat at a time,
+/// The chat surface, where every agent's chat shows: one agent's chat at a time,
 /// docked as a popover under the menu bar icon or broken out into an ordinary window. It
 /// carries out what `ChatSurfaceRouting` decides, and keeps its shape and its last agent with
 /// `ChatSurfaceMemory`. See `planning/menu-bar-popover.md`.
@@ -142,8 +142,8 @@ final class ChatSurfaceController: NSObject, NSPopoverDelegate, NSWindowDelegate
         presence.record(.hide)
     }
 
-    /// Closes the popover and orders the window out, keeping the shape, as when the switch is
-    /// turned off.
+    /// Closes the popover and orders the window out, keeping the shape, as when the agent it
+    /// shows is deleted and there is no other.
     func hideEverything() {
         discardPopovers()
         window?.orderOut(nil)

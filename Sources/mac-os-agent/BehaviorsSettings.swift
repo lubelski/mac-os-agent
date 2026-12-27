@@ -48,7 +48,6 @@ struct BehaviorsSettingsView: View {
 /// Features being tried, each a switch, off until the owner turns it on. See `Experiment`.
 /// With none being tried, it says so. A new experiment adds its switch to the list here.
 struct ExperimentsSettingsView: View {
-    @AppStorage(Experiment.chatInMenuBarPopover.key) private var chatInMenuBarPopover = false
     @AppStorage(Experiment.openAppsFromChatField.key) private var openAppsFromChatField = false
 
     /// An experiment's key (`Experiment.rawValue`) to scroll to when the section appears, for
@@ -68,14 +67,9 @@ struct ExperimentsSettingsView: View {
     private var form: some View {
         Form {
             Section {
-                Toggle(isOn: $chatInMenuBarPopover) {
-                    Text(Experiment.chatInMenuBarPopover.title)
-                    Text("A click on the menu bar icon opens an agent's chat in a popover under the icon, on whichever Space is in front, drawn in the system's own style instead of the theme. A button in its header, or dragging it away, breaks it out into a window, and the same button puts it back. Each agent's shortcut, the menu's agents, and requests from the launcher open it too. Takes effect now.")
-                }
-                .id(Experiment.chatInMenuBarPopover.rawValue)
                 Toggle(isOn: $openAppsFromChatField) {
                     Text(Experiment.openAppsFromChatField.title)
-                    Text("In the popover's chat, typing the start of an app's name, such as \"saf\", completes it in gray, and Return opens the app without asking the agent. Only a clear match on a short draft counts, never a sentence. Escape puts the completion away, so Return sends the text. Needs Chat in a menu bar popover. Takes effect now.")
+                    Text("In the popover's chat, typing the start of an app's name, such as \"saf\", completes it in gray, and Return opens the app without asking the agent. Only a clear match on a short draft counts, never a sentence. Escape puts the completion away, so Return sends the text. Takes effect now.")
                 }
                 .id(Experiment.openAppsFromChatField.rawValue)
             } header: {

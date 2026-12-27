@@ -131,8 +131,8 @@ MainActor.assumeIsolated {
     if let index = arguments.firstIndex(of: "--preview-panel"), index + 1 < arguments.count,
        let window = ChatSurfacePreview.window(named: arguments[index + 1])
     {
-        // The chat surface of Chat in a menu bar popover, drawn offscreen or shown without
-        // taking focus: its content at the popover's size, or the window it breaks out into.
+        // The chat surface, drawn offscreen or shown without taking focus: its content at the
+        // popover's size, or the window it breaks out into.
         if let index = arguments.firstIndex(of: "--appearance"), index + 1 < arguments.count {
             app.appearance = NSAppearance(named: arguments[index + 1] == "light" ? .aqua : .darkAqua)
         }
@@ -167,19 +167,6 @@ MainActor.assumeIsolated {
             exit(2)
         }
         let panel = SummonPanel(session: session, role: PanelPreview.role(named: name), remembersFrame: false)
-        panel.placement.barIsHovered = NamedAgentsPreview.barIsHovered(named: name)
-        // The chats' drawer, drawn beside the panel where it would ride along.
-        if let drawer = NamedAgentsPreview.drawer(named: name) {
-            panel.renderAlongside = { [weak panel] in
-                guard let glass = panel?.placedFrame else { return [] }
-                // A render draws this window over the panel, where the app puts it under the
-                // chat's edge, so here it sits flush beside the chat instead.
-                drawer.setFrame(
-                    ChatDrawerWindow.frame(beside: glass).offsetBy(dx: -ChatDrawerWindow.underChat, dy: 0), display: true)
-                drawer.contentView?.layoutSubtreeIfNeeded()
-                return [drawer]
-            }
-        }
         // `incognito-beside` shows the main panel as well, with the incognito window placed
         // beside it the way it opens.
         var mainPanel: SummonPanel?

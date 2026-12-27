@@ -2,8 +2,8 @@ import AppKit
 import MacOSAgentCore
 import SwiftUI
 
-// The thread as the chat surface of the "Chat in a menu bar popover" experiment draws it: the
-// same `Transcript` rows the panel draws, in the system's own styling. Nothing here reads the
+// The thread as the chat surface draws it: the
+// same `Transcript` rows the incognito window draws, in the system's own styling. Nothing here reads the
 // theme system (`ThemeModel`, `PanelTheme`, `panelPalette`, "Use glass", or the message
 // layout). Fonts are the system's text styles, colors are its semantic ones, and controls are
 // its own. See `planning/menu-bar-popover.md`, "What is in it" and "The styling".
@@ -27,9 +27,9 @@ enum NativeThreadMetrics {
     /// The working row's height, kept whether Stop shows or not.
     static let workingRowHeight: CGFloat = 22
 
-    /// The room above a row, by the kind of break. As the chat window's, except around an
+    /// The room above a row, by the kind of break. As the themed panel's, except around an
     /// episode's date line: a little more than above a new exchange, so it still reads as a
-    /// break, and not the chat window's wide gap.
+    /// break, and not the themed panel's wide gap.
     static func spacing(_ gap: TranscriptRow.Gap) -> CGFloat {
         switch gap {
         case .episode: 32

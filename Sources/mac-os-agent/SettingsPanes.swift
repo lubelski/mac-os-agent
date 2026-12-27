@@ -83,7 +83,7 @@ struct GeneralSettingsView: View {
                             .foregroundStyle(status.kind == .problem ? AnyShapeStyle(.red) : AnyShapeStyle(.primary))
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    Text("Click the shortcut and press a new one. Escape cancels and Delete removes it. Clicking the menu bar icon shows or hides the default agent's chat.")
+                    Text("Click the shortcut and press a new one. Escape cancels and Delete removes it. Clicking the menu bar icon shows or hides the chat in a popover under it, on the agent it showed last.")
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }

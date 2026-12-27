@@ -92,14 +92,14 @@ final class AgentSession {
     /// a chat, which matches none.
     private var instantActionDraft: String { attachments.isEmpty && matchesInstantActions ? draft : "" }
 
-    /// Who a chat window of its own is with, for its title bar: the named agents experiment.
+    /// Who an agent's chat is with, for the chat surface's header.
     struct ChatTitle: Equatable {
         var name: String
         var subtitle: String
     }
 
-    /// Set when this session is an agent's chat window of its own. Nil for the main panel and
-    /// the incognito window. A chat is only a chat: Return never takes an instant action, and
+    /// Set when this session is an agent's chat. Nil for the incognito window and the themed
+    /// panel's previews. A chat is only a chat: Return never takes an instant action, and
     /// apps opened and quick actions run show nothing in it. Set before `start()`.
     var chatTitle: ChatTitle?
     var isChat: Bool { chatTitle != nil }
@@ -108,11 +108,6 @@ final class AgentSession {
     var matchesInstantActions: Bool { !isChat }
     /// Opens the agent's About window, from ⓘ in a chat's title bar. Set by the app.
     @ObservationIgnored var showAbout: (() -> Void)?
-    /// With chats in one window with a drawer: whether the drawer is open, for the title bar's
-    /// button. Nil with a window each, which has no drawer and no button.
-    var drawerIsOpen: Bool?
-    /// Opens or closes the drawer. Set by the app.
-    @ObservationIgnored var toggleDrawer: (() -> Void)?
     /// The agent's replies that arrived while its window was hidden or not in focus.
     private(set) var unreadReplies = UnreadReplies()
     /// Whether the owner has the window in front: shown and with keyboard focus. Set by the

@@ -23,7 +23,7 @@ public enum StatusMarkDrawing {
     public enum State: String, CaseIterable, Sendable {
         /// The one triangle.
         case idle
-        /// Three smaller triangles in a row, the themed chat window's working marks, while a
+        /// Three smaller triangles in a row, the themed panel's working marks, while a
         /// task runs.
         case working
     }

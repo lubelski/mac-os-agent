@@ -156,36 +156,15 @@ import Testing
     }
 }
 
-/// The agents the app gives the launcher, from its chat windows and the roster.
+/// The agents the app gives the launcher, from its chats and the roster.
 @MainActor
 @Suite(.serialized) struct AgentChatsLauncherTests {
     init() { _ = NSApplication.shared }
 
-    private let data = FileManager.default.temporaryDirectory
-        .appending(path: "mac-os-agent-launcher-agents-\(UUID().uuidString)", directoryHint: .isDirectory)
-
     @Test func theLauncherListsTheAgentsInTheRostersOrder() throws {
-        defer { try? FileManager.default.removeItem(at: data) }
-        let mac = AgentEntry(.first, model: "gpt-6-luna")
-        let bob = AgentEntry(id: "bob", name: "Bob", subtitle: "Files and folders", model: "gpt-6.2-sol")
-        let roster = AgentRoster.inMemory([mac, bob], defaultAgentID: "bob")
-        let factory = AgentFactory(
-            providerAccess: .gateway(URL(string: "http://127.0.0.1:9")!), installationID: UUID(), dataFolder: data,
-            skills: SkillLibrary(folder: data.appending(path: "skills"), settingsFile: data.appending(path: "skill-settings.json")),
-            usageLog: nil, images: ImageFolder(folder: data.appending(path: "images", directoryHint: .isDirectory)),
-            runScriptHelper: nil)
-        let shared = AgentSession.Shared(toolSources: [:], instantActions: InstantActions(), skillCommands: nil)
-        let chats = AgentChats(roster: roster, usageLog: nil) { session, keys in
-            let panel = SummonPanel(session: session, remembersFrame: false, placementKeys: keys)
-            panel.orderIn = { _, _ in }
-            panel.orderAway = { _ in }
-            return panel
-        }
-        for entry in roster.agents {
-            chats.add(AgentRuntime(
-                entry, factory: factory, roster: roster, account: ModelAccount(signedIn: true), problems: ProblemLog(),
-                mcpSettings: nil, shared: shared))
-        }
+        let harness = AgentChatsHarness(defaultAgentID: "bob")
+        defer { harness.tearDown() }
+        let chats = harness.chats
         let agents = chats.launcherAgents()
         #expect(agents.map(\.id) == ["first", "bob"])
         #expect(agents.map(\.name) == ["Mac", "Bob"])
@@ -195,6 +174,5 @@ import Testing
         chats.openSettingsAt = { asked.append($0) }
         chats.openSettings(agentID: "bob")
         #expect(asked == ["bob"])
-        for id in chats.order { chats.remove(agentID: id) }
     }
 }

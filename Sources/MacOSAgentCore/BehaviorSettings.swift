@@ -43,19 +43,13 @@ public enum HarnessBehavior: String, CaseIterable, Sendable, Identifiable {
 /// A feature being tried, behind a switch in Settings, Experiments. Every experiment is off
 /// until the owner turns it on, and may change or go. Kept in the app's preferences.
 public enum Experiment: String, CaseIterable, Hashable, Sendable, Identifiable {
-    /// A click on the menu bar icon opens an agent's chat in a popover under the icon, on the
-    /// Space in front, drawn with system styling and not the theme. It breaks out into an
-    /// ordinary window and docks back. Everything that showed an agent's chat window shows it
-    /// instead. Read at each click, shortcut, and send, so it takes effect now. See
-    /// `ChatSurfaceRouting` and `planning/menu-bar-popover.md`.
-    //
-    // The raw value is the key's name. The keys of earlier experiments,
-    // `ExperimentLauncherWithStackedPanels` and `ExperimentNamedAgents`, graduated on
-    // 2026-12-08, are left in the owner's preferences and never read.
-    case chatInMenuBarPopover
     /// The chat surface's field completes an app's name as it is typed, and Return opens the
-    /// app without asking the agent. Only on the chat surface, so only with
-    /// `chatInMenuBarPopover` on too. See `ChatFieldAppCompletion`.
+    /// app without asking the agent. See `ChatFieldAppCompletion`.
+    //
+    // The raw value is the key's name. The keys of earlier experiments are left in the owner's
+    // preferences and never read: `ExperimentLauncherWithStackedPanels` and
+    // `ExperimentNamedAgents`, graduated on 2026-12-08, and `ExperimentChatInMenuBarPopover`,
+    // graduated on 2026-12-27.
     case openAppsFromChatField
 
     public var id: String { rawValue }
@@ -63,7 +57,6 @@ public enum Experiment: String, CaseIterable, Hashable, Sendable, Identifiable {
     /// The switch's title in Settings, Experiments.
     public var title: String {
         switch self {
-        case .chatInMenuBarPopover: "Chat in a menu bar popover"
         case .openAppsFromChatField: "Open apps from the chat's field"
         }
     }
@@ -73,7 +66,6 @@ public enum Experiment: String, CaseIterable, Hashable, Sendable, Identifiable {
     /// and would say so here.
     public var whenAChangeTakesEffect: String {
         switch self {
-        case .chatInMenuBarPopover: "Now."
         case .openAppsFromChatField: "Now."
         }
     }
@@ -83,7 +75,6 @@ public enum Experiment: String, CaseIterable, Hashable, Sendable, Identifiable {
 
     public var key: String {
         switch self {
-        case .chatInMenuBarPopover: "ExperimentChatInMenuBarPopover"
         case .openAppsFromChatField: "ExperimentOpenAppsFromChatField"
         }
     }

@@ -1,6 +1,6 @@
 import Foundation
 
-// The chat surface of the "Chat in a menu bar popover" experiment: one surface that shows one
+// The chat surface, where every agent's chat shows: one surface that shows one
 // agent's chat at a time, in one of two shapes. See `planning/menu-bar-popover.md`.
 
 /// The two shapes of the chat surface.

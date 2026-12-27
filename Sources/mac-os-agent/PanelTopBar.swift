@@ -15,9 +15,6 @@ final class PanelPlacement {
     /// hides, as Escape does, and its task keeps going. The incognito window closes and
     /// discards its conversation, after asking when a task runs.
     var close: () -> Void = {}
-    /// The minimize control and Command-M: a chat goes to the Dock. Nil in the incognito
-    /// window, which never minimizes.
-    var minimize: (() -> Void)?
     /// The pointer is over the top bar, anywhere on it, so the close button shows. The bar's
     /// drag area tracks it, since it lies under the whole bar.
     var barIsHovered = false
@@ -26,9 +23,6 @@ final class PanelPlacement {
     var resetToDefault: () -> Void = {}
     /// False for the incognito window, which has no layouts.
     var offersLayouts = true
-    /// Why slide over cannot be chosen now, as beside the chats' drawer, which keeps its chat
-    /// Centered. Nil when it can. The panel menu greys its slide over layouts and says why.
-    var slideOverUnavailable: String?
     /// Keep on Top is on: the panel stays above other apps' windows without focus.
     var keepsOnTop = false
     /// Turns Keep on Top on or off. Nil in the incognito window, which shows the setting but
@@ -80,8 +74,7 @@ final class PanelPlacement {
 ///   no name of its own. It is centered on the whole bar, not on the room between the other two
 ///   areas, and it is cut short before it would reach them. In the incognito window the
 ///   incognito label follows it. Its font and weight never change.
-/// - `leading`: the close button, then, in a chat, the minimize control beside it, which
-///   shows and hides with it. Then, in the incognito window, the Clear control, then the
+/// - `leading`: the close button. Then, in the incognito window, the Clear control, then the
 ///   model's name as a plain label, not a control. The close
 ///   button is hidden at rest and fades in while the pointer is anywhere over the bar. Its
 ///   room is kept while it is hidden, so the bar never shifts, and it is a button there
@@ -94,17 +87,6 @@ final class PanelPlacement {
 /// A label takes `.allowsHitTesting(false)`, so dragging it still moves the panel and a double
 /// click on it still resets the frame. A control does not.
 struct PanelTopBar: View {
-    /// What an agent's chat window shows in place of the app's title and the model: the
-    /// agent's name over its subtitle in the middle, and ⓘ at the right for its About window.
-    struct Chat {
-        var name: String
-        var subtitle: String
-        var showAbout: () -> Void
-        /// With chats in one window with a drawer: whether it is open, and the button's action.
-        var drawerIsOpen: Bool?
-        var toggleDrawer: () -> Void = {}
-    }
-
     /// What the incognito window's bar adds.
     struct Incognito {
         /// False while there is nothing to clear.
@@ -125,8 +107,6 @@ struct PanelTopBar: View {
     /// The model the window's next reply goes to: its agent's, or for the incognito window the
     /// default agent's.
     var modelID: String = OpenAIModel.defaultID
-    /// Set for an agent's chat window, with the named agents experiment on.
-    var chat: Chat?
     @Environment(PanelPlacement.self) private var placement: PanelPlacement?
 
     /// The title in the middle of the bar.
@@ -167,45 +147,8 @@ struct PanelTopBar: View {
         .background(PanelBarFill())
     }
 
-    /// The button that opens and closes the chats' drawer.
-    static let drawerSymbol = "sidebar.left"
-
-    /// The name and the subtitle under it in a chat's bar, in the bar's height.
-    static let chatNameFont = Font.system(size: 11, weight: .semibold)
-    static let chatSubtitleFont = Font.system(size: 9)
-
-    /// "MacOS Agent", and in the incognito window the incognito label after it. In an agent's
-    /// chat, its name over its subtitle.
-    @ViewBuilder
+    /// "MacOS Agent", and in the incognito window the incognito label after it.
     private var title: some View {
-        if let chat {
-            chatTitle(chat)
-        } else {
-            appTitle
-        }
-    }
-
-    private func chatTitle(_ chat: Chat) -> some View {
-        VStack(spacing: 0) {
-            Text(chat.name)
-                .font(Self.chatNameFont)
-                .foregroundStyle(.primary)
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .accessibilityAddTraits(.isHeader)
-            if !chat.subtitle.isEmpty {
-                Text(chat.subtitle)
-                    .font(Self.chatSubtitleFont)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-            }
-        }
-        .allowsHitTesting(false)
-        .accessibilityElement(children: .combine)
-    }
-
-    private var appTitle: some View {
         HStack(spacing: 6) {
             Text(verbatim: Self.appTitle)
                 .font(Self.titledFont)
@@ -227,15 +170,6 @@ struct PanelTopBar: View {
         if let placement {
             HStack(spacing: 8) {
                 CloseButton(placement: placement, incognito: incognito != nil)
-                if let minimize = placement.minimize {
-                    MinimizeButton(placement: placement, action: minimize)
-                }
-                if let chat, let isOpen = chat.drawerIsOpen {
-                    TopBarButton(
-                        symbol: Self.drawerSymbol, label: isOpen ? "Hide the Agents" : "Show the Agents",
-                        help: isOpen ? "Hide the drawer of agents" : "Show the drawer of agents",
-                        isOn: isOpen, action: chat.toggleDrawer)
-                }
                 if let incognito {
                     TopBarTextButton(
                         title: "Clear",
@@ -243,8 +177,7 @@ struct PanelTopBar: View {
                         isEnabled: incognito.canClear,
                         action: incognito.clear)
                 }
-                // A chat names its agent instead. Its model is in the About window.
-                if chat == nil { modelName }
+                modelName
             }
         }
     }
@@ -270,20 +203,9 @@ struct PanelTopBar: View {
                     KeepOnTopMark(turnOff: placement.setKeepsOnTop.map { set in { set(false) } })
                 }
                 PanelMenuButton(placement: placement)
-                if let chat {
-                    TopBarButton(
-                        symbol: AboutButton.symbol, label: "About \(chat.name)",
-                        help: "What \(chat.name) is doing, its model, tools, and memory, and this chat in figures",
-                        action: chat.showAbout)
-                }
             }
         }
     }
-}
-
-/// ⓘ at the right end of an agent's chat bar, which opens the agent's About window.
-enum AboutButton {
-    static let symbol = "info.circle"
 }
 
 /// The close button at the left end of the bar. It shows only while the pointer is over the
@@ -310,24 +232,6 @@ struct CloseButton: View {
             drawnOpacity: Self.opacity(barIsHovered: placement.barIsHovered),
             action: placement.close)
             .animation(.easeOut(duration: Self.fade), value: placement.barIsHovered)
-    }
-}
-
-/// The minimize control beside the close button, where a window's yellow button would be. It
-/// shows with the close button while the pointer is over the bar, and otherwise keeps its room.
-struct MinimizeButton: View {
-    static let symbol = "minus"
-    static let label = "Minimize"
-    static let help = "Minimize this chat to the Dock, as Command-M does. A running task keeps going."
-    let placement: PanelPlacement
-    let action: () -> Void
-
-    var body: some View {
-        TopBarButton(
-            symbol: Self.symbol, label: Self.label, help: Self.help,
-            drawnOpacity: CloseButton.opacity(barIsHovered: placement.barIsHovered),
-            action: action)
-            .animation(.easeOut(duration: CloseButton.fade), value: placement.barIsHovered)
     }
 }
 
@@ -462,7 +366,6 @@ struct PanelMenuButton: View {
             action: {
                 anchor.popUp(PanelMenu(
                     current: placement.offersLayouts ? placement.preset : nil, choose: placement.choose,
-                    slideOverUnavailable: placement.slideOverUnavailable,
                     keepsOnTop: placement.keepsOnTop, setKeepsOnTop: placement.setKeepsOnTop,
                     updateCheck: placement.updateCheck, close: placement.close))
             })
@@ -499,11 +402,8 @@ final class PanelMenu: NSObject {
     static let closeAndDiscardTitle = "Close and Discard"
 
     /// - Parameter current: the current preset, or nil for a window with no layouts.
-    /// - Parameter slideOverUnavailable: Why slide over cannot be chosen now. Its layouts are
-    ///   greyed, with the reason under them.
     init(
         current: PanelPreset?, choose: @escaping (PanelPreset) -> Void = { _ in },
-        slideOverUnavailable: String? = nil,
         keepsOnTop: Bool = false, setKeepsOnTop: ((Bool) -> Void)? = nil,
         updateCheck: PanelPlacement.UpdateCheck? = nil,
         close: @escaping () -> Void = {}
@@ -522,16 +422,7 @@ final class PanelMenu: NSObject {
                 item.representedObject = preset.rawValue
                 item.state = preset == current ? .on : .off
                 item.image = NSImage(systemSymbolName: preset.symbol, accessibilityDescription: nil)
-                if preset.slideOverEdge != nil, let slideOverUnavailable {
-                    item.isEnabled = false
-                    item.toolTip = slideOverUnavailable
-                }
                 menu.addItem(item)
-            }
-            if let slideOverUnavailable {
-                let note = NSMenuItem(title: slideOverUnavailable, action: nil, keyEquivalent: "")
-                note.isEnabled = false
-                menu.addItem(note)
             }
         }
         if setKeepsOnTop != nil {

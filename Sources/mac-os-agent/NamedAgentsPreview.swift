@@ -1,58 +1,13 @@
 import AppKit
 import MacOSAgentCore
 
-/// Stand-in states for the named agents experiment: an agent's chat window, and its About
-/// window. Placeholder agents and data only.
+/// Stand-in agents and their chats, for the chat surface's previews, an agent's About window,
+/// and the go-ahead's script window. Placeholder agents and data only.
 @MainActor
 enum NamedAgentsPreview {
     static let mac = AgentEntry(.first, model: OpenAIModel.defaultID)
     static let bob = AgentEntry(
         id: "bob", name: "Bob", subtitle: "Files and folders", model: "gpt-6.2-sol", thinking: .medium)
-
-    /// States drawn with the pointer over the top bar, so its hover controls show.
-    static func barIsHovered(named name: String) -> Bool {
-        name == "chat-mac-bar-hovered"
-    }
-
-    static func session(named name: String) -> AgentSession? {
-        switch name {
-        case "chat-mac", "chat-mac-bar-hovered":
-            // Mac's chat, idle, with an app opened in it that a chat does not show. Hovered,
-            // the pointer is over its bar, so the close and minimize controls show.
-            var thread = PanelPreview.StandInThread(now: Date())
-            thread.user("what's eating my disk space", minutesAgo: 110)
-            thread.tool("du -sh ~/Downloads ~/Movies ~/Library/Caches 2>/dev/null | sort -hr",
-                        output: "8.3G\t/Users/owner/Downloads\n2.1G\t/Users/owner/Movies\n1.4G\t/Users/owner/Library/Caches\n[exit status 0]")
-            thread.reply("Mostly Downloads: 8.3 GB, a third of it installers. Want me to clear them out?")
-            var entries = thread.entries
-            entries.append(ThreadEntry(
-                date: Date().addingTimeInterval(-30 * 60), item: .appOpened(ThreadItem.AppOpening(
-                    name: "Calendar", bundleIdentifier: "com.apple.iCal", path: "/System/Applications/Calendar.app",
-                    message: "The owner opened Calendar."))))
-            var later = PanelPreview.StandInThread(now: Date())
-            later.user("hello", minutesAgo: 4)
-            later.reply("Hi! What can I help you with?")
-            entries += later.entries
-            return AgentSession(previewEntries: entries, chatTitle: chatTitle(mac))
-        case "chat-bob-working":
-            return bobWorking()
-        case "chat-bob-long-script":
-            return bobLongScript().session
-        case "chats-drawer":
-            // Bob's chat in the one window, with the drawer open beside it.
-            var thread = PanelPreview.StandInThread(now: Date())
-            thread.user("clear out the installers in Downloads", minutesAgo: 6)
-            thread.tool("find ~/Downloads -maxdepth 1 \\( -name '*.dmg' -o -name '*.pkg' \\) -print", output: "31 files\n[exit status 0]")
-            thread.reply("Done. 30 installers are in the Trash. Zoom's is still in Downloads.")
-            thread.user("also sort the screenshots by month", minutesAgo: 1)
-            let running = thread.tool("mkdir -p ~/Pictures/Screenshots/2026-12 && mv ~/Desktop/Screenshot*.png ~/Pictures/Screenshots/2026-12/", output: nil)
-            let session = AgentSession(previewEntries: thread.entries, isRunning: true, runningCallIDs: [running], chatTitle: chatTitle(bob))
-            session.drawerIsOpen = true
-            return session
-        default:
-            return nil
-        }
-    }
 
     static func chatTitle(_ agent: AgentEntry) -> AgentSession.ChatTitle {
         AgentSession.ChatTitle(name: agent.name, subtitle: agent.subtitle)
@@ -96,19 +51,6 @@ enum NamedAgentsPreview {
         let session = AgentSession(
             previewEntries: thread.entries, pendingConfirmation: request, isRunning: true, chatTitle: chatTitle(bob))
         return (session, request)
-    }
-
-    /// The drawer beside the chat in `chats-drawer`: Mac, Bob at work, and Jane with two unread.
-    static func drawer(named name: String) -> ChatDrawerWindow? {
-        guard name == "chats-drawer" else { return nil }
-        let model = ChatDrawerModel()
-        model.items = [
-            .init(id: mac.id, name: mac.name, subtitle: mac.subtitle),
-            .init(id: bob.id, name: bob.name, subtitle: bob.subtitle, previewWorking: true),
-            .init(id: "jane", name: "Jane", subtitle: "Research and writing", previewUnread: 2),
-        ]
-        model.selectedID = bob.id
-        return ChatDrawerWindow(model: model)
     }
 
     /// The go-ahead's whole script, in its window.
