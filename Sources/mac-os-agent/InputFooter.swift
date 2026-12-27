@@ -3,8 +3,8 @@ import MacOSAgentCore
 import SwiftUI
 import UniformTypeIdentifiers
 
-// The status line under the pill: a quiet line that always says what the keys do now. The
-// match card carries the same line on its own last row while it is open. See `MatchCard`.
+// The line of key hints under the chat surface's field: a quiet line that always says what the
+// keys do now. See `ChatSurfaceView`.
 
 /// One key and what it does, such as "↵ open". The keys are drawn as marks and spoken in words.
 struct FooterHint: Equatable {
@@ -30,11 +30,6 @@ struct InputFooterContent: Equatable {
         case typing
         /// A task is running.
         case running(queuedCount: Int)
-        /// Return would take an app or a quick action. `others` is how many more matches the
-        /// list would show.
-        case suggestion(InstantActionTarget, others: Int)
-        /// The instant action list is open. Nil target is the Ask row.
-        case list(InstantActionTarget?)
         /// The slash command list. `completes` is true when Return completes a partly typed
         /// name rather than running the command.
         case commands(count: Int, completes: Bool)
@@ -45,7 +40,6 @@ struct InputFooterContent: Equatable {
 
     /// The model's name is in the title bar, so the line leaves it out.
     static func make(_ state: State, recallsMessages: Bool) -> InputFooterContent {
-        let ask = FooterHint(keys: Mark.commandReturn, words: "ask the agent", spokenKeys: "Command-Return")
         switch state {
         case .idle:
             var hints: [FooterHint] = []
@@ -64,16 +58,6 @@ struct InputFooterContent: Equatable {
             if queued > 0 { hints.append(FooterHint(keys: Mark.up, words: "edit queued", spokenKeys: "Up Arrow")) }
             return InputFooterContent(
                 leading: hints, trailing: FooterHint(keys: Mark.returnKey, words: "queue", spokenKeys: "Return"))
-        case .suggestion(let target, let others):
-            var hints = [FooterHint(keys: Mark.returnKey, words: verb(target), spokenKeys: "Return")]
-            if others > 0 { hints.append(FooterHint(keys: Mark.down, words: "\(others) more", spokenKeys: "Down Arrow")) }
-            return InputFooterContent(leading: hints, trailing: ask)
-        case .list(let target):
-            return InputFooterContent(leading: [
-                FooterHint(keys: Mark.returnKey, words: target.map(verb) ?? "ask", spokenKeys: "Return"),
-                FooterHint(keys: Mark.up + Mark.down, words: "choose", spokenKeys: "Up and Down Arrow"),
-                FooterHint(keys: "esc", words: "close", spokenKeys: "Escape"),
-            ], trailing: ask)
         case .appCompletion(let name):
             return InputFooterContent(leading: [
                 FooterHint(keys: Mark.returnKey, words: "open \(name)", spokenKeys: "Return"),
@@ -84,14 +68,6 @@ struct InputFooterContent: Equatable {
             if count > 1 { hints.append(FooterHint(keys: Mark.up + Mark.down, words: "choose", spokenKeys: "Up and Down Arrow")) }
             hints.append(FooterHint(keys: "esc", words: "close", spokenKeys: "Escape"))
             return InputFooterContent(leading: hints, trailing: nil)
-        }
-    }
-
-    /// What Return does to a target, in the footer's words.
-    static func verb(_ target: InstantActionTarget) -> String {
-        switch target {
-        case .application: "open"
-        case .quickAction: "run"
         }
     }
 
@@ -114,44 +90,7 @@ extension AgentSession {
             return .commands(count: rows.count, completes: completes)
         }
         if isRunning { return .running(queuedCount: queue.items.count) }
-        if suggestionList.isOpen, !rows.isEmpty { return .list(returnTarget?.target) }
-        if let target = returnTarget {
-            let matches = instantActions.suggestion?.matches.count ?? 1
-            return .suggestion(target.target, others: max(0, matches - 1))
-        }
         return draft.isEmpty ? .idle : .typing
-    }
-}
-
-/// The status line under the pill. It is always there, and says what the keys do now: hints on
-/// the left, and what Return queues or Command-Return does on the right. Its weight never
-/// changes.
-struct InputFooter: View {
-    let content: InputFooterContent
-    /// False for the keys row of the match card, which is on the card's own fill.
-    var drawsFill = true
-
-    static let height: CGFloat = 26
-    static let font = Font.system(size: 11)
-
-    var body: some View {
-        HStack(spacing: 14) {
-            ForEach(Array(content.leading.enumerated()), id: \.offset) { _, hint in
-                Text(verbatim: hint.text).lineLimit(1).fixedSize()
-            }
-            Spacer(minLength: 8)
-            if let trailing = content.trailing {
-                Text(verbatim: trailing.text).lineLimit(1).truncationMode(.tail)
-            }
-        }
-        .font(Self.font)
-        .foregroundStyle(.tertiary)
-        .padding(.horizontal, 16)
-        .frame(height: Self.height)
-        .frame(maxWidth: .infinity)
-        .background { if drawsFill { PanelBarFill() } }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(content.spoken)
     }
 }
 

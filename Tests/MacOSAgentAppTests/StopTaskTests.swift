@@ -27,8 +27,8 @@ private final class GoAheadProvider: ModelProvider, @unchecked Sendable {
     }
 }
 
-/// Stopping a task from the panel: Stop in the main menu with Command-Period, and what a stop
-/// during a go-ahead leaves in the thread and the conversation.
+/// Stopping a task from a chat's window: Stop in the main menu with Command-Period, and what a
+/// stop during a go-ahead leaves in the thread and the conversation.
 @MainActor
 @Suite(.serialized) struct StopTaskTests {
     init() { _ = NSApplication.shared }
@@ -42,19 +42,16 @@ private final class GoAheadProvider: ModelProvider, @unchecked Sendable {
             characters: ".", charactersIgnoringModifiers: ".", isARepeat: false, keyCode: 47))
     }
 
-    private func makePanel() throws -> (SummonPanel, AgentSession, ThreadStore, WindowRecorder) {
+    /// A chat in the window the surface breaks out into, never put on screen.
+    private func makeChat() throws -> (ChatSurfaceWindow, ChatSurfaceHostingController, AgentSession, ThreadStore) {
         let thread = try ThreadStore(fileURL: folder.appending(path: "thread.jsonl"))
         let loop = AgentLoop(provider: GoAheadProvider(), thread: thread, tools: [ShellCommandTool()], episodeTimeout: { 1800 })
         let session = AgentSession(loop: loop, account: ModelAccount(signedIn: true), episodeTimeout: { 1800 })
-        let standIn = StandInScreens()
-        let recorder = WindowRecorder()
-        let panel = SummonPanel(
-            session: session, remembersFrame: false, placementDefaults: nil,
-            screens: { standIn.screens }, mouseLocation: { standIn.mouse })
-        panel.orderIn = { _, makeKey in recorder.orderedIn.append(makeKey) }
-        panel.orderAway = { _ in recorder.orderedAway += 1 }
-        panel.drivesSlidesWithTheDisplay = false
-        return (panel, session, thread, recorder)
+        let model = ChatSurfaceModel()
+        model.session = session
+        let host = ChatSurfaceHostingController(rootView: ChatSurfaceView(model: model, container: .window), model: model)
+        let window = ChatSurfaceWindow(content: host, remembersFrame: false)
+        return (window, host, session, thread)
     }
 
     private func eventually(_ condition: () -> Bool) async -> Bool {
@@ -76,35 +73,32 @@ private final class GoAheadProvider: ModelProvider, @unchecked Sendable {
     }
 
     @Test func stopIsEnabledOnlyWhileTheWindowsTaskRuns() async throws {
-        let (panel, session, _, _) = try makePanel()
+        let (_, host, session, _) = try makeChat()
         let item = NSMenuItem(title: "Stop", action: MainMenu.stopTaskAction, keyEquivalent: ".")
-        #expect(!panel.validateMenuItem(item))
+        #expect(!host.validateMenuItem(item))
         session.draft = "clean up"
         session.submit()
-        #expect(panel.validateMenuItem(item))
+        #expect(host.validateMenuItem(item))
         session.stop()
         await session.waitUntilIdle()
-        #expect(!panel.validateMenuItem(item))
+        #expect(!host.validateMenuItem(item))
     }
 
     /// With no task, Command-Period does nothing: the disabled Stop takes the press, so it never
-    /// reaches the window as Escape and hides the panel.
-    @Test func commandPeriodWithNoTaskLeavesThePanelUp() throws {
-        let (panel, _, _, recorder) = try makePanel()
+    /// reaches the window's views as Escape.
+    @Test func commandPeriodWithNoTaskGoesToTheMenu() throws {
+        let (window, _, _, _) = try makeChat()
         let previous = NSApp.mainMenu
         NSApp.mainMenu = MainMenu.make()
         defer { NSApp.mainMenu = previous }
-        panel.summon()
-        #expect(panel.performKeyEquivalent(with: try commandPeriod()))
-        #expect(recorder.orderedAway == 0)
-        #expect(panel.isPresented)
+        #expect(window.performKeyEquivalent(with: try commandPeriod()))
     }
 
     /// Stop during a go-ahead: the command never runs, the model reads that the task stopped
     /// rather than that the owner declined, and the conversation says Stopped.
     @Test func stoppingDuringAGoAheadReadsAsStopped() async throws {
         defer { try? FileManager.default.removeItem(at: folder) }
-        let (panel, session, thread, _) = try makePanel()
+        let (window, host, session, thread) = try makeChat()
         let previous = NSApp.mainMenu
         NSApp.mainMenu = MainMenu.make()
         defer { NSApp.mainMenu = previous }
@@ -113,10 +107,10 @@ private final class GoAheadProvider: ModelProvider, @unchecked Sendable {
         #expect(await eventually { session.pendingConfirmation != nil })
 
         // Command-Period goes to the main menu first, never to the card's Deny.
-        _ = panel.performKeyEquivalent(with: try commandPeriod())
+        _ = window.performKeyEquivalent(with: try commandPeriod())
         #expect(session.pendingConfirmation != nil, "Command-Period did not answer the go-ahead")
 
-        panel.stopTask(nil)
+        host.stopTask(nil)
         await session.waitUntilIdle()
         #expect(!session.isRunning)
         #expect(session.pendingConfirmation == nil)

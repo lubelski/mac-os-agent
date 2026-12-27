@@ -168,19 +168,17 @@ extension SettingsSearchEntry {
 
     public enum Appearance {
         public static let builtInThemes = SettingsSearchEntry(
-            .appearance, "Built-in Themes", words: ["theme", "colors", "look", "panel"], anchor: "built-in-themes")
+            .appearance, "Built-in Themes", words: ["theme", "colors", "look", "launcher"], anchor: "built-in-themes")
         public static let yourThemes = SettingsSearchEntry(
             .appearance, "Your Themes", words: ["theme", "custom", "json", "file"], anchor: "your-themes")
         public static let showThemesFolder = SettingsSearchEntry(
             .appearance, "Show Themes Folder", words: ["finder", "theme", "duplicate", "delete"], anchor: "theme-actions")
         public static let useGlass = SettingsSearchEntry(
             .appearance, "Use glass", words: ["liquid glass", "transparency", "blur"], anchor: "glass")
-        public static let messageLayout = SettingsSearchEntry(
-            .appearance, "Message layout", words: ["messages", "full width", "left", "right", "alignment"], anchor: "messages")
 
         public static let all: [SettingsSearchEntry] = [
-            .section(.appearance, words: ["theme", "look", "dark", "light"]), builtInThemes, yourThemes, showThemesFolder,
-            useGlass, messageLayout,
+            .section(.appearance, words: ["theme", "look", "dark", "light", "launcher"]), builtInThemes, yourThemes,
+            showThemesFolder, useGlass,
         ]
     }
 

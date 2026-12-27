@@ -1,9 +1,9 @@
 import AppKit
 
 /// The app's main menu. The app has no Dock icon, so the menu bar never shows it, but its key
-/// equivalents still work while one of the app's windows has keyboard focus, the summon panel
-/// included: AppKit sends every Command key press through the main menu even while the app is
-/// not the active app, which it never is while the panel is in front.
+/// equivalents still work while one of the app's windows has keyboard focus, the popover and the
+/// launcher included: AppKit sends every Command key press through the main menu even while the
+/// app is not the active app.
 ///
 /// Text views have no key bindings of their own for Command-A, Command-C, Command-Z, and the
 /// like. Those reach them only as menu items with no target, whose action travels the
@@ -65,7 +65,7 @@ enum MainMenu {
         return menu
     }
 
-    /// Stops the task of the window in front: the main panel's, or the incognito window's own.
+    /// Stops the task of the window in front: an agent's chat, or the incognito window's own.
     /// Each window answers it through the responder chain, and the item is enabled only while
     /// that window's task runs, so with no task, or with Settings in front, it does nothing.
     static let stopTaskAction = Selector(("stopTask:"))

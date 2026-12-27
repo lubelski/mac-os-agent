@@ -67,27 +67,6 @@ import Testing
     }
 }
 
-@Suite struct CascadeTests {
-    let visible = CGRect(x: 0, y: 0, width: 1512, height: 949)
-
-    @Test func aWindowStepsDownAndRightFromTheOneBefore() {
-        let previous = CGRect(x: 300, y: 200, width: 640, height: 560)
-        let next = PanelGeometry.cascadedFrame(size: CGSize(width: 640, height: 560), after: previous, in: visible)
-        #expect(next.minX == previous.minX + PanelGeometry.cascadeStep)
-        #expect(next.maxY == previous.maxY - PanelGeometry.cascadeStep)
-        #expect(next.size == CGSize(width: 640, height: 560))
-    }
-
-    @Test func pastTheRightOrBottomItStartsAgainAtTheMargin() {
-        let corner = CGRect(x: 860, y: 12, width: 640, height: 560)
-        let next = PanelGeometry.cascadedFrame(size: CGSize(width: 640, height: 560), after: corner, in: visible)
-        let room = visible.insetBy(dx: PanelGeometry.screenMargin, dy: PanelGeometry.screenMargin)
-        #expect(room.contains(next))
-        #expect(next.minX == room.minX)
-        #expect(next.maxY == room.maxY)
-    }
-}
-
 @Suite struct AgentAboutFactsTests {
     @Test func whatTheAgentIsDoing() {
         #expect(AgentActivity(isRunning: false, goAheadCommand: nil, runningCommand: nil) == .idle)

@@ -51,6 +51,15 @@ import Testing
         #expect(general == ["General", "mac-os-agent", "Version", "Check for Updates", "Update automatically", "Show or hide the launcher"])
     }
 
+    /// Appearance is about the launcher: the message layout went with the themed panel, and
+    /// "launcher" finds the section and its themes.
+    @Test func appearanceHoldsTheLaunchersLook() {
+        let appearance = SettingsSearchEntry.fixed.filter { $0.section == .appearance }.map(\.label)
+        #expect(appearance == ["Appearance", "Built-in Themes", "Your Themes", "Show Themes Folder", "Use glass"])
+        #expect(search.results(for: "launcher theme").contains { $0.label == "Built-in Themes" })
+        #expect(search.results(for: "message layout").allSatisfy { $0.section != .appearance })
+    }
+
     // MARK: - Matching
 
     @Test func anEmptyQueryFindsNothing() {

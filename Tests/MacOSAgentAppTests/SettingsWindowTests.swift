@@ -159,13 +159,13 @@ struct SettingsWindowRenders {
         #expect(splits.isEmpty)
     }
 
-    /// The owner asked for the two windows to share one minimum width: the Settings window,
-    /// can be made as narrow as the summon panel and no narrower.
-    @Test func settingsHasTheSummonPanelsMinimumWidth() throws {
-        #expect(SettingsWindowController.minimumSize.width == SummonPanel.minimumSize.width)
+    /// The Settings window can be made 440 points wide and no narrower, the width the summon
+    /// panel had when the owner asked for the two to match.
+    @Test func settingsKeepsItsMinimumWidth() throws {
+        #expect(SettingsWindowController.minimumSize.width == 440)
         let harness = try SettingsWindowHarness(section: .general)
         defer { harness.tearDown() }
-        #expect(harness.window.contentMinSize.width == SummonPanel.minimumSize.width)
+        #expect(harness.window.contentMinSize.width == SettingsWindowController.minimumSize.width)
     }
 
     /// A frame remembered narrower than the minimum opens at the minimum, with its top left

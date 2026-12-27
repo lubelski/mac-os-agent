@@ -16,7 +16,7 @@ import Testing
         let (first, second) = (harness.runtimes[0].session, harness.runtimes[1].session)
         #expect(first.chatTitle == .init(name: "Mac", subtitle: "Anything on this Mac"))
         #expect(second.chatTitle == .init(name: "Bob", subtitle: "Files and folders"))
-        #expect(first.isChat && !first.matchesInstantActions)
+        #expect(first.isChat)
         #expect(first.showAbout != nil)
         #expect(harness.surface.session("bob") === second)
         #expect(harness.surface.defaultAgentID() == "first")
@@ -122,16 +122,18 @@ import Testing
         #expect(provider.requests.count == 1)
     }
 
-    @Test func theMainPanelStillTakesIt() async throws {
+    /// No session takes an instant action on Return any more, chat or not: that starts in the
+    /// launcher.
+    @Test func noSessionTakesItOnReturn() async throws {
         defer { try? FileManager.default.removeItem(at: folder) }
         let provider = EchoProvider()
         var opened: [String] = []
         let (session, _) = try makeSession(provider: provider, chat: false) { opened.append($0) }
         session.draft = "xcode"
         session.submit()
-        try await Task.sleep(for: .milliseconds(100))
-        #expect(opened == ["Xcode"])
-        #expect(provider.requests.isEmpty)
+        await session.waitUntilIdle()
+        #expect(opened.isEmpty)
+        #expect(provider.requests.count == 1)
     }
 
     @Test func aChatDrawsNoLineForAnAppOpened() async throws {

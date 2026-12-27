@@ -2,16 +2,16 @@ import AppKit
 import MacOSAgentCore
 import Observation
 
-/// The panel's themes as the app holds them: the list, the active theme, the Use Glass
-/// switch, and the message layout. The panel and Settings both read the one shared model, so a choice in either, or
-/// one the agent makes with its tools, shows everywhere at once.
+/// The launcher's themes as the app holds them: the list, the active theme, and the Use Glass
+/// switch. The launcher and Settings both read the one shared model, so a choice in Settings,
+/// or one the agent makes with its tools, shows in the launcher at once.
 ///
 /// It reads the themes folder again whenever a file in it changes, so a theme the owner or the
 /// agent adds or edits shows without a relaunch.
 @MainActor
 @Observable
 final class ThemeModel {
-    /// The model the panel and Settings share. A preview sets its own before it shows anything.
+    /// The model the launcher and Settings share. A preview sets its own before it shows anything.
     static var shared = ThemeModel()
 
     @ObservationIgnored let library: ThemeLibrary
@@ -23,12 +23,7 @@ final class ThemeModel {
     var usesGlass: Bool { previewUsesGlass ?? storedUsesGlass }
     /// Use Glass for a preview, never saved.
     var previewUsesGlass: Bool?
-    private(set) var storedMessageLayout: MessageLayout
-    /// How the panel lays out messages, or a preview's choice in place of it.
-    var messageLayout: MessageLayout { previewMessageLayout ?? storedMessageLayout }
-    /// The message layout for a preview, never saved.
-    var previewMessageLayout: MessageLayout?
-    /// A part of Settings, Appearance to scroll to when it appears, such as "messages". Used by
+    /// A part of Settings, Appearance to scroll to when it appears, such as "glass". Used by
     /// previews.
     @ObservationIgnored var previewScrollTarget: String?
     var errorMessage: String?
@@ -42,13 +37,12 @@ final class ThemeModel {
         self.preferences = preferences
         activeID = preferences.themeID
         storedUsesGlass = preferences.usesGlass
-        storedMessageLayout = preferences.messageLayout
         reload()
         let center = NotificationCenter.default
         observers.append(center.addObserver(forName: ThemeLibrary.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.reload() }
         })
-        // Any preference change in the app posts this, such as the panel's frame, so it only
+        // Any preference change in the app posts this, such as a window's frame, so it only
         // reads the theme preferences again, not the folder.
         observers.append(center.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.reloadPreferences() }
@@ -56,7 +50,7 @@ final class ThemeModel {
         watchFolder()
     }
 
-    /// The theme the panel draws with. A file that went missing or broke falls back to Glass.
+    /// The theme the launcher draws with. A file that went missing or broke falls back to Glass.
     var activeTheme: Theme {
         if let previewOverride { return previewOverride }
         return entries.first { $0.id == activeID }?.theme ?? BuiltInThemes.glass
@@ -78,8 +72,6 @@ final class ThemeModel {
         if id != activeID { activeID = id }
         let glass = preferences.usesGlass
         if glass != storedUsesGlass { storedUsesGlass = glass }
-        let layout = preferences.messageLayout
-        if layout != storedMessageLayout { storedMessageLayout = layout }
     }
 
     func select(_ id: String) {
@@ -91,11 +83,6 @@ final class ThemeModel {
     func setUsesGlass(_ value: Bool) {
         preferences.setUsesGlass(value)
         reload()
-    }
-
-    func setMessageLayout(_ layout: MessageLayout) {
-        preferences.setMessageLayout(layout)
-        reloadPreferences()
     }
 
     /// Copies a theme into a new file and makes the copy the active theme.
@@ -110,7 +97,7 @@ final class ThemeModel {
         }
     }
 
-    /// Deletes one of the owner's themes. The panel goes back to Glass when it was the active one.
+    /// Deletes one of the owner's themes. The launcher goes back to Glass when it was the active one.
     func delete(_ id: String) {
         do {
             try library.delete(id: id)

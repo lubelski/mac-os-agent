@@ -190,6 +190,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return incognito
         })
         incognito.onChange = { [weak self] in self?.updateStatusIcon() }
+        incognito.openSettings = { [weak self] in self?.settings.show() }
 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         statusMenu.delegate = self

@@ -127,8 +127,8 @@ struct LineView: View {
                 if !line.images.isEmpty {
                     HStack(spacing: 6) {
                         ForEach(line.images, id: \.self) { image in
-                            ImageThumbnail(attachment: image, size: 40)
-                                .accessibilityLabel(ImageThumbnail.spokenText(image))
+                            NativeThumbnail(attachment: image, size: 40)
+                                .accessibilityLabel(ImageThumbnails.spokenText(image))
                         }
                     }
                 }

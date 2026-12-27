@@ -4,13 +4,13 @@ import SwiftUI
 import Testing
 @testable import mac_os_agent
 
-/// Drives the real panel's text field and history through AppKit's own machinery: the main
+/// Drives the chat surface's text field and thread through AppKit's own machinery: the main
 /// menu, the responder chain, the key bindings, and the text editor.
 ///
-/// The panel is never put on screen, so these tests never take keyboard focus from the owner.
+/// The window is never put on screen, so these tests never take keyboard focus from the owner.
 /// That also means it is never the key window, so a menu item cannot find its target the way
 /// it does in the running app. Each test sends the menu item's action up the responder chain
-/// from the panel's focused view instead, which is the route AppKit takes in the app.
+/// from the window's focused view instead, which is the route AppKit takes in the app.
 /// Nothing here touches the general pasteboard.
 @MainActor
 @Suite(.serialized) struct TextInputTests {
@@ -74,7 +74,7 @@ import Testing
 
     /// Without the menu, a text view does nothing with Command-A on its own.
     @Test func aTextViewHasNoBindingOfItsOwnForCommandA() throws {
-        let harness = try PanelHarness(draft: "hello world")
+        let harness = try ChatHarness(draft: "hello world")
         harness.editor.setSelectedRange(NSRange(location: 5, length: 0))
         harness.editor.interpretKeyEvents([Self.key("a", code: 0, [.command])])
         #expect(harness.editor.selectedRange() == NSRange(location: 5, length: 0))
@@ -83,7 +83,7 @@ import Testing
     // MARK: - The text field
 
     @Test func theFieldIsAPlainTextViewWithFocusWhenThePanelOpens() throws {
-        let harness = try PanelHarness(draft: "")
+        let harness = try ChatHarness(draft: "")
         #expect(harness.focusedOnItsOwn)
         #expect(!harness.editor.isFieldEditor)
         #expect(!harness.editor.isRichText)
@@ -98,14 +98,14 @@ import Testing
     }
 
     @Test func selectAllFromTheMenuSelectsTheWholeDraft() throws {
-        let harness = try PanelHarness(draft: "change the wallpaper\nto a sunset")
+        let harness = try ChatHarness(draft: "change the wallpaper\nto a sunset")
         harness.editor.setSelectedRange(NSRange(location: 3, length: 0))
         try harness.perform(menuShortcut: "a", [.command])
         #expect(harness.editor.selectedRange() == NSRange(location: 0, length: harness.editor.string.utf16.count))
     }
 
     @Test func theEditCommandsGoToTheTextFieldAndAreEnabled() throws {
-        let harness = try PanelHarness(draft: "some text")
+        let harness = try ChatHarness(draft: "some text")
         harness.editor.selectAll(nil)
         // Paste is left out: whether it is enabled depends on what is on the owner's clipboard.
         let shortcuts: [(String, NSEvent.ModifierFlags)] = [("c", .command), ("x", .command), ("a", .command), (":", .command), (";", .command)]
@@ -122,7 +122,7 @@ import Testing
     }
 
     @Test func undoAndRedoReachTheTextAndTheDraft() async throws {
-        let harness = try PanelHarness(draft: "")
+        let harness = try ChatHarness(draft: "")
         harness.type("delete zoom")
         await harness.settle()
         #expect(harness.session.draft == "delete zoom")
@@ -139,7 +139,7 @@ import Testing
     }
 
     @Test func clearingTheDraftClearsTheFieldAndItsUndo() async throws {
-        let harness = try PanelHarness(draft: "")
+        let harness = try ChatHarness(draft: "")
         harness.type("delete zoom")
         await harness.settle()
         harness.session.draft = ""
@@ -149,7 +149,7 @@ import Testing
     }
 
     @Test func pastingSeveralLinesKeepsTheLineBreaks() async throws {
-        let harness = try PanelHarness(draft: "")
+        let harness = try ChatHarness(draft: "")
         // A private pasteboard, through the same reading path Paste uses.
         let pasteboard = NSPasteboard(name: NSPasteboard.Name("mac-os-agent-tests-\(UUID().uuidString)"))
         defer { pasteboard.releaseGlobally() }
@@ -161,7 +161,7 @@ import Testing
     }
 
     @Test func theKeyBindingsMoveAndEditAsInAnyTextView() async throws {
-        let harness = try PanelHarness(draft: "")
+        let harness = try ChatHarness(draft: "")
         harness.type("one two three")
 
         harness.press("a", code: 0, [.control]) // beginning of the line
@@ -185,7 +185,7 @@ import Testing
     // MARK: - Return, Shift-Return, and Option-Return
 
     @Test func returnSendsAndAddsNoLine() async throws {
-        let harness = try PanelHarness(draft: "", fieldOnly: true)
+        let harness = try ChatHarness(draft: "", fieldOnly: true)
         harness.type("first")
         harness.press("\r", code: 36, [])
         await harness.settle()
@@ -195,7 +195,7 @@ import Testing
 
     @Test(arguments: [NSEvent.ModifierFlags.shift, .option, .control])
     func aModifiedReturnAddsALineAndDoesNotSend(_ modifier: NSEvent.ModifierFlags) async throws {
-        let harness = try PanelHarness(draft: "", fieldOnly: true)
+        let harness = try ChatHarness(draft: "", fieldOnly: true)
         harness.type("first")
         harness.press("\r", code: 36, [modifier])
         harness.type("second")
@@ -205,7 +205,7 @@ import Testing
     }
 
     @Test func escapeHidesThePanel() async throws {
-        let harness = try PanelHarness(draft: "", fieldOnly: true)
+        let harness = try ChatHarness(draft: "", fieldOnly: true)
         harness.type("half a thought")
         harness.press("\u{1B}", code: 53, [])
         #expect(harness.cancels == 1)
@@ -220,7 +220,7 @@ import Testing
     }
 
     @Test func returnWhileComposingIsNotASend() async throws {
-        let harness = try PanelHarness(draft: "", fieldOnly: true)
+        let harness = try ChatHarness(draft: "", fieldOnly: true)
         harness.editor.setMarkedText("にほ", selectedRange: NSRange(location: 2, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0))
         #expect(harness.editor.hasMarkedText())
         // What the text view asks its delegate when a Return reaches it during composition.
@@ -240,7 +240,7 @@ import Testing
     // MARK: - Growing with the text
 
     @Test func theFieldGrowsWithItsLinesUpToTheLimitAndShrinksWhenCleared() async throws {
-        let harness = try PanelHarness(draft: "one line")
+        let harness = try ChatHarness(draft: "one line", fieldOnly: true)
         let oneLine = await harness.fieldHeight()
         #expect(oneLine == InputField.rowHeight)
 
@@ -270,7 +270,7 @@ import Testing
     }
 
     @Test func theHistoryGivesUpTheSpaceTheFieldTakes() async throws {
-        let harness = try PanelHarness(draft: "one line")
+        let harness = try ChatHarness(draft: "one line")
         let historyBefore = await harness.historyHeight()
         let fieldBefore = await harness.fieldHeight()
         harness.session.draft = "one\ntwo\nthree\nfour"
@@ -283,7 +283,7 @@ import Testing
     // MARK: - Selectable text in the history
 
     @Test func selectedTextInTheHistoryTakesCopyAndSelectAll() async throws {
-        let harness = try PanelHarness(draft: "", preview: "finished")
+        let harness = try ChatHarness(draft: "", finished: true)
         let texts = harness.views(named: "AppKitTextInteractionView")
         #expect(texts.count >= 2, "the owner's message and the reply are selectable")
         for text in texts {
@@ -334,10 +334,10 @@ import Testing
     }
 }
 
-/// The real panel and its SwiftUI content, laid out but never shown, with the text field's
-/// editor as the first responder.
+/// The chat surface's content in an ordinary window, laid out but never shown, with the text
+/// field's editor as the first responder.
 @MainActor
-struct PanelHarness {
+struct ChatHarness {
     let session: AgentSession
     let panel: NSWindow
     let editor: InputTextView
@@ -349,17 +349,23 @@ struct PanelHarness {
     var cancels: Int { cancelRecorder.count }
 
     /// - Parameter fieldOnly: hosts the text field on its own, with its send and hide actions
-    ///   counted, instead of the whole panel.
-    init(draft: String, preview: String = "empty", fieldOnly: Bool = false) throws {
-        try self.init(session: try #require(PanelPreview.session(named: preview)), draft: draft, fieldOnly: fieldOnly)
+    ///   counted, instead of the whole chat.
+    /// - Parameter finished: a finished exchange in the thread, where it is otherwise empty.
+    init(draft: String, finished: Bool = false, fieldOnly: Bool = false) throws {
+        var thread = StandInConversations.StandInThread(now: Date())
+        if finished {
+            thread.user("turn on dark mode", minutesAgo: 1)
+            thread.reply("Dark mode is on.")
+        }
+        try self.init(session: AgentSession(previewEntries: thread.entries), draft: draft, fieldOnly: fieldOnly)
     }
 
-    /// The panel over a session of the test's own.
+    /// The chat over a session of the test's own.
     init(session: AgentSession, draft: String = "", fieldOnly: Bool = false) throws {
         self.session = session
         // The previews' preferences are the owner's to change from a preview. A test reads a
         // suite nothing has written, so the switches are at their defaults, unless it set its own.
-        if session.preferences === SummonPanel.previewPreferences || session.preferences === UserDefaults.standard {
+        if session.preferences === AgentSession.previewPreferences || session.preferences === UserDefaults.standard {
             session.preferences = UserDefaults(suiteName: "mac-os-agent-panel-harness-unwritten")!
         }
         session.draft = draft
@@ -371,7 +377,14 @@ struct PanelHarness {
                 onSubmit: { recorder.record(nil) }, onCancel: { cancelRecorder.record(nil) }))
             panel = window
         } else {
-            panel = SummonPanel(session: session, remembersFrame: false)
+            let model = ChatSurfaceModel()
+            model.session = session
+            let window = NSWindow(
+                contentRect: NSRect(origin: .zero, size: ChatSurfaceView.popoverSize), styleMask: [.titled, .resizable],
+                backing: .buffered, defer: true)
+            window.isReleasedWhenClosed = false
+            window.contentView = NSHostingView(rootView: ChatSurfaceView(model: model, container: .window))
+            panel = window
         }
         panel.contentView?.layoutSubtreeIfNeeded()
         Self.turnTheRunLoop()

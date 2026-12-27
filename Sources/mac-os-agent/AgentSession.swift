@@ -46,26 +46,21 @@ final class AgentSession {
     /// Changes every time the window is shown, so the text field takes focus again.
     private(set) var focusRequest = 0
     /// Changes each time an incognito conversation is discarded and started over, so the
-    /// history and the inspector let go of the old one.
+    /// thread lets go of the old one.
     private(set) var conversation = 0
     /// A close or clear asked for while a task runs, waiting for the owner to confirm it.
     private(set) var pendingDiscard: Discard?
     var draft = "" {
         didSet {
-            instantActions.draftChanged(instantActionDraft)
             if draft != oldValue { draftChangedForHint() }
-            suggestionListFollowsDraft()
         }
     }
     /// The images attached to the next message, reduced and encoded already, in the order they
-    /// were attached. They show as thumbnails above the text field. See `AttachmentRow`.
+    /// were attached. They show as thumbnails above the text field. See `NativeAttachmentRow`.
     private(set) var attachments: [PreparedImage] = [] {
         didSet {
             guard attachments != oldValue else { return }
             attachmentNotice = nil
-            // With an image attached, Return sends to the agent, so no instant action is offered.
-            instantActions.draftChanged(instantActionDraft)
-            suggestionListFollowsDraft()
         }
     }
     /// A line in the row of attached images: why an image was not attached, or that the
@@ -75,7 +70,7 @@ final class AgentSession {
     /// Unset, as in previews and tests, it reads the `model` preference the app kept before
     /// agents.
     @ObservationIgnored var currentModel: (() -> String)?
-    /// The model the next reply goes to. The top bar shows it.
+    /// The model the next reply goes to. The incognito window's header shows it.
     var modelID: String { currentModel?() ?? ModelSetting.current(preferences) }
     /// Said when a message is sent with no agent to take it, as when the roster is empty. Nil
     /// says nothing, as before agents.
@@ -88,24 +83,21 @@ final class AgentSession {
     /// For previews: where the conversation's images are read when there is no loop.
     @ObservationIgnored var previewImages: (any ImageStorage)?
 
-    /// What the instant actions match: the draft, or nothing while an image is attached, or in
-    /// a chat, which matches none.
-    private var instantActionDraft: String { attachments.isEmpty && matchesInstantActions ? draft : "" }
-
     /// Who an agent's chat is with, for the chat surface's header.
     struct ChatTitle: Equatable {
         var name: String
         var subtitle: String
     }
 
-    /// Set when this session is an agent's chat. Nil for the incognito window and the themed
-    /// panel's previews. A chat is only a chat: Return never takes an instant action, and
-    /// apps opened and quick actions run show nothing in it. Set before `start()`.
+    /// Set when this session is an agent's chat. Nil for the incognito window and for previews
+    /// that stand in no agent. Apps opened and quick actions run show nothing in a chat. Set
+    /// before `start()`.
+    ///
+    /// No session matches its draft against apps and quick actions any more: that starts in the
+    /// launcher, and the chat surface and the incognito window complete an app's name in their
+    /// field instead (`ChatFieldAppOpening.swift`). Return sends the text.
     var chatTitle: ChatTitle?
     var isChat: Bool { chatTitle != nil }
-    /// Whether the draft is matched against apps and quick actions. Not in a chat, where that
-    /// starts in the launcher.
-    var matchesInstantActions: Bool { !isChat }
     /// Opens the agent's About window, from ⓘ in a chat's title bar. Set by the app.
     @ObservationIgnored var showAbout: (() -> Void)?
     /// The agent's replies that arrived while its window was hidden or not in focus.
@@ -172,7 +164,7 @@ final class AgentSession {
     /// For a preview: draws queued messages as if the pointer were over them.
     @ObservationIgnored var previewHoversQueuedMessage = false
     /// The task links the row above the pill shows: the ones `set_links` kept for the current
-    /// episode. See `TaskLinksRow`.
+    /// episode.
     var taskLinks: [TaskLink] = []
     /// Where `set_links` keeps them. Nil in the incognito window, which has no `set_links`.
     @ObservationIgnored var taskLinkStore: TaskLinkStore?
@@ -192,8 +184,6 @@ final class AgentSession {
     /// Messages sent while a task ran, waiting for their turn. Held in memory only, one per
     /// window.
     private(set) var queue = MessageQueue()
-    /// The match card's list. See `SuggestionListState`.
-    @ObservationIgnored let suggestionList = SuggestionListState()
     /// True while Up and Down Arrow are moving through the owner's earlier messages.
     var isRecallingMessage: Bool { recall.isRecalling }
     /// What a preview's tool rows say, from its stand-in tools.
@@ -284,8 +274,12 @@ final class AgentSession {
         self.streamingText = streamingText
         self.pendingConfirmation = pendingConfirmation
         self.isRunning = isRunning
-        preferences = SummonPanel.previewPreferences
+        preferences = Self.previewPreferences
     }
+
+    /// Where a preview's session reads the switches in Settings: a suite of its own, never the
+    /// owner's preferences.
+    static let previewPreferences = UserDefaults(suiteName: "dev.lubelski.mac-os-agent.preview") ?? .standard
 
     /// For previews: sets a tool row's status.
     func previewSetStatus(_ callID: String, _ status: TranscriptRow.ToolStatus) {
@@ -443,25 +437,11 @@ final class AgentSession {
     }
 
     /// Escape while commands are listed: hides the list for this draft and returns true, or
-    /// returns false when none is listed, so Escape goes on to the inspector or the panel.
+    /// returns false when none is listed, so Escape goes on to what the window does with it.
     func dismissHint() -> Bool {
         guard !commandSuggestions.isEmpty else { return false }
         dismissedHintDraft = draft
         return true
-    }
-
-    /// Escape's first step: the match card when it is open, then an instant
-    /// action suggestion or the command list, whichever is showing. A slash rules out a
-    /// suggestion, so at most one of them is.
-    func dismissSuggestionOrHint() -> Bool {
-        // The match card opens by itself, so closing it alone would bring it straight back.
-        // Escape dismisses the suggestion too, which keeps it away while the owner types on.
-        if suggestionList.isOpen {
-            closeSuggestionList()
-            _ = instantActions.dismiss()
-            return true
-        }
-        return instantActions.dismiss() || dismissHint()
     }
 
     private func beginFreshEpisode() {
@@ -496,7 +476,7 @@ final class AgentSession {
 
     // MARK: - Discarding an incognito conversation
 
-    /// The close button and Close and Discard in the incognito window's top bar, Command-W, and
+    /// The close button and Close and Discard in the incognito window's menu, Command-W, and
     /// Clear. With no task running it happens at once. With one running, the window asks first,
     /// since the task stops and the conversation is gone.
     func requestDiscard(_ discard: Discard) {
@@ -568,24 +548,11 @@ final class AgentSession {
 
     // MARK: - Running instructions
 
-    /// Return. Takes the instant action the row offers when there is one, and otherwise sends
-    /// the text to the agent.
+    /// Return. Runs or completes a slash command, and otherwise sends the text to the agent.
     func submit() {
-        // With an image attached, Return sends to the agent and takes no instant action.
+        // With an image attached, Return sends to the agent.
         if !attachments.isEmpty {
             submitToAgent()
-            return
-        }
-        // With the list under the field open, Return acts on its highlighted row.
-        if submitFromSuggestionList() { return }
-        // While a task runs, what the app does itself, an instant action or one of its own
-        // commands, is not queued: it stays in the field until the task ends.
-        if matchesInstantActions, isRunning, let candidate = instantActions.offered(for: draft) {
-            transcript.appendNotice("\(candidate.title) can be run when the task ends. Command-Return queues the text as a message instead.")
-            return
-        }
-        if matchesInstantActions, let candidate = instantActions.take(for: draft) {
-            perform(candidate)
             return
         }
         // A partly typed command, such as `/ren`, completes to the chosen one first. A command
@@ -598,39 +565,7 @@ final class AgentSession {
         submitToAgent()
     }
 
-    /// An instant action, such as opening an app. Nothing is sent to the model, so the episode's
-    /// request, and its prompt cache, stay as they were. The main panel logs the opening in the
-    /// thread, where it shows as a line and joins the next request of its episode. The main
-    /// panel hides the normal way. The incognito window stays, since hiding it is closing it. If the action fails, the window comes back with the text and a line saying
-    /// why, which is shown only and never kept.
-    func perform(_ candidate: InstantActionCandidate) {
-        if case .quickAction(let id) = candidate.target {
-            runQuickAction(id: id, title: candidate.title)
-            return
-        }
-        let text = draft
-        let conversation = conversation
-        draft = ""
-        recall.reset()
-        if kind == .kept { hidePanel?() }
-        Task {
-            do {
-                try await instantActions.perform(candidate)
-                if case .application(let application) = candidate.target {
-                    await logOpening(application, in: conversation)
-                }
-            } catch {
-                let message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
-                problems.record("Instant action", "Could not open \(candidate.title): \(message)")
-                guard conversation == self.conversation else { return }
-                if draft.isEmpty { draft = text }
-                transcript.appendNotice("Could not open \(candidate.title). \(message)")
-                showPanel?()
-            }
-        }
-    }
-
-    /// Logs an app the owner opened, in the main panel only: the incognito window writes nothing. Nothing is sent to the model. An opening that
+    /// Logs an app the owner opened, in a kept thread only: the incognito window writes nothing. Nothing is sent to the model. An opening that
     /// lands while a task runs is not logged, since it could fall between a call and its result.
     private func logOpening(_ application: InstalledApplication, in conversation: Int) async {
         guard kind == .kept, let loop, !isRunning, conversation == self.conversation else { return }

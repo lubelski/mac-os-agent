@@ -14,7 +14,7 @@ import Testing
     static let interval: TimeInterval = 0.5
 
     private struct Setup {
-        let harness: PanelHarness
+        let harness: ChatHarness
         let preferences: StandInPreferences
         let provider: GateProvider
         var session: AgentSession { harness.session }
@@ -32,13 +32,13 @@ import Testing
         session.draft = "first"
         session.submit()
         await session.waitUntilIdle()
-        let harness = try PanelHarness(session: session)
+        let harness = try ChatHarness(session: session)
         harness.editor.doubleDeleteInterval = { Self.interval }
         await harness.settle()
         return Setup(harness: harness, preferences: preferences, provider: provider)
     }
 
-    private func delete(_ harness: PanelHarness, at time: TimeInterval, repeating: Bool = false) {
+    private func delete(_ harness: ChatHarness, at time: TimeInterval, repeating: Bool = false) {
         harness.panel.sendEvent(NSEvent.keyEvent(
             with: .keyDown, location: .zero, modifierFlags: [], timestamp: time,
             windowNumber: harness.panel.windowNumber, context: nil, characters: "\u{7F}",
@@ -183,7 +183,7 @@ import Testing
             loop: AgentLoop(provider: provider, thread: InMemoryThreadStore(), tools: [], episodeTimeout: { 1800 }),
             account: ModelAccount(signedIn: true), episodeTimeout: { 1800 })
         session.preferences = setup.preferences.defaults
-        let harness = try PanelHarness(session: session)
+        let harness = try ChatHarness(session: session)
         harness.editor.doubleDeleteInterval = { Self.interval }
         session.draft = "go"
         session.submit()
@@ -215,13 +215,13 @@ import Testing
 
     // MARK: - The incognito window
 
-    private func incognito(provider: GateProvider) throws -> (PanelHarness, StandInPreferences) {
+    private func incognito(provider: GateProvider) throws -> (ChatHarness, StandInPreferences) {
         let preferences = StandInPreferences()
         let session = AgentSession(
             incognito: { AgentLoop(provider: provider, thread: InMemoryThreadStore(), tools: [], episodeTimeout: { .infinity }) },
             account: ModelAccount(signedIn: true))
         session.preferences = preferences.defaults
-        let harness = try PanelHarness(session: session)
+        let harness = try ChatHarness(session: session)
         harness.editor.doubleDeleteInterval = { Self.interval }
         return (harness, preferences)
     }

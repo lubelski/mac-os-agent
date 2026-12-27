@@ -1,7 +1,8 @@
 import SwiftUI
 
 extension View {
-    /// The panel's Liquid Glass button: `.glass`, or `.glassProminent` for the default choice.
+    /// A Liquid Glass button: `.glass`, or `.glassProminent` for the default choice. The go-ahead's
+    /// script window draws its answers with it.
     ///
     /// An offscreen render cannot draw either one. The glass and the vibrant label need the
     /// window server, so `PreviewRender` gets no capsule and a black label, even in dark mode.

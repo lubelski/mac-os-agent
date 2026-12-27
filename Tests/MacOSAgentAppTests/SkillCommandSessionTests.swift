@@ -150,9 +150,9 @@ private final class SkillWritingProvider: ModelProvider, @unchecked Sendable {
 
         // Escape hides the list for this draft and the next Escape goes on.
         session.draft = "/re"
-        #expect(session.dismissSuggestionOrHint())
+        #expect(session.dismissHint())
         #expect(session.commandSuggestions.isEmpty)
-        #expect(!session.dismissSuggestionOrHint())
+        #expect(!session.dismissHint())
         session.draft = "/res"
         #expect(session.commandSuggestions.isEmpty)
         session.draft = ""

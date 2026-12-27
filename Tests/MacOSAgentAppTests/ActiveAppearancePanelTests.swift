@@ -4,7 +4,7 @@ import SwiftUI
 import Testing
 @testable import mac_os_agent
 
-/// The panel looks the same when it loses focus (MAC-88). These never order a window in: the
+/// The launcher looks the same when it loses focus (MAC-88). These never order a window in: the
 /// windows are built offscreen and never take focus.
 @MainActor
 struct ActiveAppearancePanelTests {
@@ -14,18 +14,17 @@ struct ActiveAppearancePanelTests {
         #expect(NSWindow.instancesRespond(to: NSSelectorFromString(ActiveAppearancePanel.activeAppearanceSelector)))
     }
 
-    @Test func thePanelAndTheInspectorHoldTheActiveLookButNotFocus() {
+    @Test func theLauncherHoldsTheActiveLookButNotFocus() {
         let panel = ActiveAppearancePanel(contentRect: NSRect(x: 0, y: 0, width: 200, height: 120), styleMask: [.borderless], backing: .buffered, defer: false)
         let answer = panel.perform(NSSelectorFromString(ActiveAppearancePanel.activeAppearanceSelector))
         #expect(answer != nil)
         #expect(!panel.isKeyWindow)
-        #expect((SummonPanel.self as AnyClass).isSubclass(of: ActiveAppearancePanel.self))
-        #expect((ToolInspectorWindow.self as AnyClass).isSubclass(of: ActiveAppearancePanel.self))
+        #expect((LauncherPanel.self as AnyClass).isSubclass(of: ActiveAppearancePanel.self))
     }
 
     /// Tinted glass, as Ember's is, in a window without focus: in an ordinary panel the glass
-    /// draws its inactive look, with the tint gone gray. In the panel it draws as it does with
-    /// focus. Without the panel's answer the two would be the same.
+    /// draws its inactive look, with the tint gone gray. In the launcher's kind of panel it draws
+    /// as it does with focus. Without its answer the two would be the same.
     @Test func tintedGlassKeepsItsActiveLookWithoutFocus() {
         let ordinary = glassFilterInputs(in: NSPanel.self)
         let panel = glassFilterInputs(in: ActiveAppearancePanel.self)
