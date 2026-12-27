@@ -28,7 +28,7 @@ From the top: a header, a dividing line, the thread, the go-ahead card when one 
 - **Your messages:** across the full width, text at the left, in a box with a faint tint of the accent color.
 - **The agent's replies:** plain text with no box, starting at the same left edge as the text in your messages. Only your words are boxed, so a turn reads as a prompt and what came of it.
 - **Tool calls:** one line each, as today: the tool's name, then the short description of the call, cut at the end of the line. They are set smaller and in the secondary color, with a mark at the left that turns while the call runs and says so if it failed. Calls made one after another sit close together. A click on a line opens its input and output in place, under the line. There is no inspector window beside a popover.
-- **Episodes:** a date between hairlines, as today.
+- **Episodes:** a date between hairlines, as today. A new episode is the next thing in the thread, with a little more room around its date line than above a new exchange. The chat window's fresh page, an empty page as tall as the view with the earlier episodes held above it, is not used here (owner, 2026-12-27: "it should just be a more normal chronology"). A thread with nothing in it shows one quiet line.
 - **Working:** a small system progress mark, "Working…", and Stop, last in the thread.
 - **The go-ahead card:** the question, the command in a monospaced box that keeps to three lines, then Deny and Allow Once as system buttons, with Allow Once the default.
 - **The text field:** under a dividing line that runs the full width, so where the thread stops scrolling is never in doubt. It holds one icon at its left and the text, as the repo's rule says. Slash commands list in the surface, directly above the field, not in a window of their own. Attached images show as thumbnails above the field.
@@ -53,7 +53,8 @@ Built as above, with these choices where the shape was silent or came out otherw
 - **The go-ahead card** also has Always Deny and Always Allow where the chat window's card offers them. A command longer than three lines says how many more there are, with Show All, which opens the window the chat window uses for a long script.
 - **The agents menu:** beside the chevron, the count of unread replies in the other agents' chats, so a reply elsewhere shows without opening the menu.
 - **Turning the switch on** hides any chat window that is showing. Turning it off closes the surface.
-- **The text field's icon** is the system's sparkle.
+- **Shown or not** is kept by the surface from its own calls and the popover's and the window's, never asked of the popover, and each showing gets a new popover. Asking the popover left a press of an agent's shortcut doing nothing after it closed the popover, and the popover unable to open again after it was dragged out and docked (owner's first use, 2026-12-27). Only the menu bar icon's own click counts a popover its press just closed as still open. The rule is `ChatSurfacePresence` in the core library.
+- **The text field's icon** is the app's triangle mark, as in the chat window's field, in the system's accent color. It was the system's sparkle until the owner's first use.
 
 ## Open, for use to settle
 
