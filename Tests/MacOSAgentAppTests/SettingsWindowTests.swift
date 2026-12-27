@@ -73,7 +73,7 @@ struct SettingsWindowHarness {
 @MainActor
 @Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["MAC_OS_AGENT_RENDER_SETTINGS"] != nil))
 struct SettingsWindowRenders {
-    @Test(arguments: [SettingsSection.general, .agents, .skills, .behaviors, .experiments])
+    @Test(arguments: [SettingsSection.general, .agents, .skillsAndQuickActions, .behaviors, .experiments])
     func rendersTheWindow(section: SettingsSection) throws {
         let out = URL(filePath: ProcessInfo.processInfo.environment["MAC_OS_AGENT_RENDER_SETTINGS"]!, directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
@@ -115,15 +115,15 @@ struct SettingsWindowRenders {
     }
 
     @Test func theTitleIsTheSectionCenteredOnTheWindow() throws {
-        let harness = try SettingsWindowHarness(section: .skills)
+        let harness = try SettingsWindowHarness(section: .skillsAndQuickActions)
         defer { harness.tearDown() }
         harness.layOut()
         let window = harness.window
         #expect(window.titleVisibility == .hidden)
         #expect(window.toolbar?.items.map(\.itemIdentifier) == [SettingsTitleBar.titleItem])
         #expect(window.toolbar?.centeredItemIdentifiers == [SettingsTitleBar.titleItem])
-        #expect(window.title == "Skills")
-        #expect(titleLabel(in: window)?.stringValue == "Skills")
+        #expect(window.title == "Skills & Quick Actions")
+        #expect(titleLabel(in: window)?.stringValue == "Skills & Quick Actions")
 
         for section in SettingsSection.allCases {
             harness.controller.models.navigation.section = section

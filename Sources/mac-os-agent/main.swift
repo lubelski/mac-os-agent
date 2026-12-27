@@ -49,8 +49,11 @@ MainActor.assumeIsolated {
         ThemeModel.shared = model
     }
     if let index = arguments.firstIndex(of: "--preview-settings"), index + 1 < arguments.count,
-       let section = SettingsSection(rawValue: arguments[index + 1])
+       let section = SettingsSection.named(arguments[index + 1])
     {
+        // A former section's name, `skills` or `actions`, opens the section that holds it now,
+        // on its own kind.
+        let formerFilter = SkillsAndQuickActionsFilter(formerSectionName: arguments[index + 1])
         // Shows the Settings window with a stand-in session and nothing else, for pull request
         // screenshots. Pass --data-folder too, so its files are not the real ones.
         if let index = arguments.firstIndex(of: "--appearance"), index + 1 < arguments.count {
@@ -60,7 +63,7 @@ MainActor.assumeIsolated {
         if let index = arguments.firstIndex(of: "--preview-item"), index + 1 < arguments.count {
             item = arguments[index + 1]
         }
-        SettingsPreview.show(section, item: item)
+        SettingsPreview.show(section, item: item, formerFilter: formerFilter)
         app.run()
         return
     }

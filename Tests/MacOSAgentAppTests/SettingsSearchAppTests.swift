@@ -63,10 +63,14 @@ import Testing
         #expect(models.navigation.stack.path.entries == ["agents", AgentDefinition.firstID])
 
         search.query = "battery report"
-        let skill = try #require(search.results.first { $0.section == .skills })
+        let skill = try #require(search.results.first { $0.section == .skillsAndQuickActions && $0.item != nil })
+        models.skillsAndQuickActions.filter = .quickActions
         search.open(skill)
         harness.layOut()
-        #expect(models.navigation.section == .skills)
+        #expect(models.navigation.section == .skillsAndQuickActions)
+        // A kind filter that hides the result's kind widens to All.
+        #expect(models.skillsAndQuickActions.filter == .all)
+        #expect(models.skillsAndQuickActions.selection == "skill:battery-report")
         #expect(models.skills.selection == "battery-report")
 
         search.query = "instructions"

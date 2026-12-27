@@ -106,7 +106,7 @@ extension SettingsSearchEntry {
     /// Every fixed entry, section by section in the list's order. The named things (agents,
     /// skills, quick actions, tools, MCP servers) are added by the app.
     public static var fixed: [SettingsSearchEntry] {
-        General.all + Inference.all + CoreTools.all + Appearance.all + Agents.all + Skills.all + QuickActions.all
+        General.all + Inference.all + CoreTools.all + Appearance.all + Agents.all + SkillsAndQuickActions.all
             + Tools.all + MCPServers.all + History.all + Behaviors.all + experiments + Debugging.all
     }
 
@@ -208,15 +208,12 @@ extension SettingsSearchEntry {
         ]
     }
 
-    public enum Skills {
-        public static let newSkill = SettingsSearchEntry(.skills, "New Skill…", words: ["create", "add", "skill.md"])
+    public enum SkillsAndQuickActions {
+        public static let newSkill = SettingsSearchEntry(.skillsAndQuickActions, "New Skill…", words: ["create", "add", "skill.md"])
 
-        public static let all: [SettingsSearchEntry] = [.section(.skills, words: ["skill", "skill.md"]), newSkill]
-    }
-
-    public enum QuickActions {
         public static let all: [SettingsSearchEntry] = [
-            .section(.quickActions, words: ["instant", "quick action", "actions", "steps"]),
+            .section(.skillsAndQuickActions, words: ["skill", "skill.md", "instant", "quick action", "actions", "steps"]),
+            newSkill,
         ]
     }
 

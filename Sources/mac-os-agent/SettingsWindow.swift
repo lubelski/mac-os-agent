@@ -39,10 +39,11 @@ final class SettingsNavigation {
     /// The sections the list shows, in order.
     var sections: [SettingsSection] { SettingsSection.allCases }
 
-    /// The section a remembered name opens at: Instructions and Memory, which became part of
-    /// each agent's pane, at Agents, and any other name the list does not have at General.
+    /// The section a remembered name opens at: Skills & Quick Actions, which became one
+    /// section, at it, Instructions and Memory, which became part of each agent's pane, at
+    /// Agents, and any other name the list does not have at General.
     static func section(remembered name: String?) -> SettingsSection {
-        if let name, let section = SettingsSection(rawValue: name) { return section }
+        if let name, let section = SettingsSection.named(name) { return section }
         return ["instructions", "memory"].contains(name) ? .agents : .general
     }
 }
@@ -60,6 +61,8 @@ struct SettingsModels {
     let instructions: InstructionsSettingsModel
     let skills: SkillsSettingsModel
     let quickActions: QuickActionsSettingsModel
+    /// The one list over both, which Settings shows.
+    let skillsAndQuickActions: SkillsAndQuickActionsModel
     let tools: ToolsSettingsModel
     let mcpServers: MCPServersSettingsModel
     let history: HistorySettingsModel
@@ -93,10 +96,8 @@ struct SettingsSectionContent: View {
             CoreToolsSettingsView(webSearch: models.webSearch, tools: models.tools)
         case .appearance:
             AppearanceSettingsView(model: ThemeModel.shared)
-        case .skills:
-            SkillsSettingsView(model: models.skills)
-        case .quickActions:
-            QuickActionsSettingsView(model: models.quickActions)
+        case .skillsAndQuickActions:
+            SkillsAndQuickActionsView(model: models.skillsAndQuickActions)
         case .tools, .history, .agents:
             EmptyView()
         case .mcpServers:
@@ -150,14 +151,17 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         localModels: @escaping @Sendable () async -> [String] = { [] }
     ) {
         let navigation = SettingsNavigation(defaults: defaults)
+        let skills = SkillsSettingsModel(library: prompt.skills)
+        let quickActionsModel = QuickActionsSettingsModel(library: quickActions, tools: tools.definitions, summaries: tools.summaries)
         models = SettingsModels(
             account: account,
             roster: roster,
             shortcut: ShortcutRecorderModel(controller: summonTrigger),
             navigation: navigation,
             instructions: InstructionsSettingsModel(prompt: prompt),
-            skills: SkillsSettingsModel(library: prompt.skills),
-            quickActions: QuickActionsSettingsModel(library: quickActions, tools: tools.definitions, summaries: tools.summaries),
+            skills: skills,
+            quickActions: quickActionsModel,
+            skillsAndQuickActions: SkillsAndQuickActionsModel(skills: skills, quickActions: quickActionsModel),
             tools: ToolsSettingsModel(registry: tools, access: privacyAccess, mcpSettings: mcp.settings),
             mcpServers: MCPServersSettingsModel(pool: mcp),
             history: HistorySettingsModel(
@@ -272,6 +276,8 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     func show(_ section: SettingsSection? = nil, takeFocus: Bool = true) {
         if let section { models.navigation.section = section }
         guard let window else { return }
+        // The list of skills and quick actions shows both kinds each time the window opens.
+        if !window.isVisible { models.skillsAndQuickActions.showAll() }
         if !hasBeenShown {
             window.center()
             hasBeenShown = true
@@ -290,8 +296,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     func windowDidBecomeKey(_ notification: Notification) {
         // The agent can write skills and the person can edit files in Finder while the window
         // is closed, so read them again whenever it comes forward.
-        models.skills.reload()
-        models.quickActions.reload()
+        models.skillsAndQuickActions.reload()
         models.instructions.reloadIfUnchanged()
         models.debugging.reload()
         models.history.reload()
@@ -354,7 +359,9 @@ final class SettingsTitleBar: NSObject, NSToolbarDelegate {
 enum SettingsPreview {
     private static var controller: SettingsWindowController?
 
-    static func show(_ section: SettingsSection, item: String?) {
+    /// - Parameter formerFilter: The kind filter a former section's name stands for, such as
+    ///   Quick Actions for `--preview-settings actions`.
+    static func show(_ section: SettingsSection, item: String?, formerFilter: SkillsAndQuickActionsFilter? = nil) {
         // The names General took before the sign-in and web search moved out of it still show
         // them, in the section that holds them now.
         var section = section
@@ -393,11 +400,14 @@ enum SettingsPreview {
         let agentsFolder = FileManager.default.temporaryDirectory
             .appending(path: "mac-os-agent-preview-agents-\(UUID().uuidString)", directoryHint: .isDirectory)
         writeStandInAgentFiles(roster, in: agentsFolder)
-        // Skills shows stand-in skill folders in a temporary folder, never the real ones, beside
-        // the skills that are part of the app.
-        let prompt = section == .skills
+        // Skills & Quick Actions shows stand-in skill folders and quick action files in
+        // temporary folders, never the real ones, beside the skills that are part of the app.
+        // `empty` leaves the quick actions out.
+        let listWords = section == .skillsAndQuickActions ? SkillsAndQuickActionsPreview.words(item) : nil
+        let prompt = section == .skillsAndQuickActions
             ? AgentPrompt(skills: standInSkills(), memories: MemoryLibrary())
             : AgentPrompt(memories: MemoryLibrary())
+        let quickActions = listWords.map { SkillsAndQuickActionsPreview.standInQuickActions(empty: $0.empty) } ?? QuickActionLibrary()
         let problems = ProblemLog()
         problems.record(
             "Request", "OpenAI API error (429): The usage limit for this plan was reached. Try again in 12 minutes.",
@@ -440,7 +450,7 @@ enum SettingsPreview {
                 roster: roster, launcher: summonTrigger,
                 taken: agentWords.contains("taken") ? Set(AgentShortcuts.defaultChords) : []),
             defaults: defaults, remembersFrame: false,
-            privacyAccess: StandInPrivacyAccess(), mcp: mcp,
+            privacyAccess: StandInPrivacyAccess(), quickActions: quickActions, mcp: mcp,
             webSearch: webSearch,
             localModels: { ["inkling-2-mini:latest", "sample-coder:7b"] })
         self.controller = controller
@@ -449,6 +459,9 @@ enum SettingsPreview {
            let entry = SettingsSearchEntry.fixed.first(where: { $0.section == section && $0.anchor == revealAnchor })
         {
             controller.models.search.showPreviewReveal(entry)
+        }
+        if let listWords {
+            listWords.show(in: controller.models.skillsAndQuickActions, formerFilter: formerFilter)
         }
         if section == .general, let item {
             showShortcut(item, in: controller.models.shortcut)
@@ -470,8 +483,6 @@ enum SettingsPreview {
                     recorder.record(chord)
                 }
             }
-            controller.models.skills.selection = item
-            if section == .quickActions { controller.models.quickActions.selection = item }
             if section == .tools { showPaneStack(item, in: controller) }
             if section == .mcpServers {
                 // `example.tools.narrow` selects example, shows its Tools tab, and shrinks the
