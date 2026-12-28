@@ -40,7 +40,7 @@
 #
 # Environment, all optional:
 #   MAC_OS_AGENT_RELEASE_REPO     The GitHub repository that hosts releases. Defaults to
-#                                 lubelski/mac-os-agent. Installed copies download the feed
+#                                 structuralists/mac-os-agent. Installed copies download the feed
 #                                 and the zip without signing in, so it must be public.
 #   NOTARY_KEY_FILE               The API key's .p8 file, its key ID, and its issuer ID.
 #   NOTARY_KEY_ID                 Used only when all three are set, ahead of the conf file.
@@ -71,7 +71,7 @@ else
   [[ "$VERSION" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] || usage
 fi
 
-REPO="${MAC_OS_AGENT_RELEASE_REPO:-lubelski/mac-os-agent}"
+REPO="${MAC_OS_AGENT_RELEASE_REPO:-structuralists/mac-os-agent}"
 NOTARY_PROFILE="${MAC_OS_AGENT_NOTARY_PROFILE:-AIMeter}"
 TAG="v$VERSION"
 SPARKLE_BIN=.build/artifacts/sparkle/Sparkle/bin
