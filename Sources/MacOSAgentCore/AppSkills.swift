@@ -28,7 +28,7 @@ public enum AppSkills {
         ---
 
         Use this when the person wants to report a bug in this app or ask for a change to it. \
-        Issues go to the public repository lubelski/mac-os-agent on GitHub. You do not file the \
+        Issues go to the public repository structuralists/mac-os-agent on GitHub. You do not file the \
         issue. You open GitHub's new issue page with it filled in, and the person reads it and \
         presses Submit.
 
@@ -69,7 +69,7 @@ public enum AppSkills {
 
         ## The link
 
-        https://github.com/lubelski/mac-os-agent/issues/new?title=TITLE&body=BODY
+        https://github.com/structuralists/mac-os-agent/issues/new?title=TITLE&body=BODY
 
         - Percent-encode the title and the body. Leave letters, digits, and - . _ ~ as they are, \
         and encode every other character as its UTF-8 bytes, such as %20 for a space, %0A for a \

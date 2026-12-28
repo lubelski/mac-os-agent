@@ -46,7 +46,7 @@ import Testing
         #expect(text.hasSuffix("Skills you have:\n- apple: First.\n" + expectedLine + "\n- rename-photos: Renames photos."))
         #expect(text.contains("A skill marked part of the app comes with the app. It is not in that folder, it cannot be changed, and a folder with the same name is not used."))
         // Only the name and description. The body is read with load_skill.
-        #expect(!text.contains("lubelski/mac-os-agent"))
+        #expect(!text.contains("structuralists/mac-os-agent"))
     }
 
     @Test func theListIsTheSameBytesWhateverTheVersionsAndFromLaunchToLaunch() {
@@ -79,7 +79,7 @@ import Testing
         #expect(output.hasPrefix(
             "Skill file-issue-about-this-app, part of the app. It is not in the skills folder, and it cannot be changed.\n\n"
                 + "Use this when the person wants to report a bug in this app"))
-        #expect(output.contains("https://github.com/lubelski/mac-os-agent/issues/new?title=TITLE&body=BODY"))
+        #expect(output.contains("https://github.com/structuralists/mac-os-agent/issues/new?title=TITLE&body=BODY"))
         #expect(output.contains("open it with open_item"))
         #expect(output.contains("Keep the body to 1,500 characters before encoding"))
         #expect(output.contains("Never file the issue yourself"))
