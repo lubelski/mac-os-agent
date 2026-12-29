@@ -3,10 +3,12 @@ import MacOSAgentCore
 
 MainActor.assumeIsolated {
     let app = NSApplication.shared
-    // A render never shows anything: no Dock icon, no menu bar, no activation.
-    app.setActivationPolicy(PreviewRender.isRendering ? .prohibited : .accessory)
+    // A render never shows anything: no Dock icon, no menu bar, no activation. A development
+    // build is in the Dock, and the release and every preview are not.
+    let showsInDock = AppBuild.forThisRun().showsInDock(arguments: CommandLine.arguments)
+    app.setActivationPolicy(PreviewRender.isRendering ? .prohibited : showsInDock ? .regular : .accessory)
 
-    MainMenu.install()
+    MainMenu.install(showsMenuBar: showsInDock)
     let arguments = CommandLine.arguments
     if arguments.contains(MCPServerCheck.argument) {
         // Starts the MCP servers in the data folder, reports to standard output and to

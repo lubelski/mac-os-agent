@@ -101,6 +101,7 @@ private struct LauncherBar: View {
     private var secondRow: some View {
         let navigation = model.navigation!
         return HStack(spacing: 16) {
+            DevelopmentMark()
             if navigation.depth > 0 {
                 LauncherBreadcrumbs(path: navigation.breadcrumbs)
                     .layoutPriority(1)

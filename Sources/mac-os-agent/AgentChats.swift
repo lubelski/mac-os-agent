@@ -97,6 +97,15 @@ final class AgentChats {
         surface.handle(.menuBarIcon, agents: surfaceAgents)
     }
 
+    /// Shows the chat the menu bar icon would, and never hides it, for a click on the Dock icon.
+    /// False when there is no agent to show.
+    func show() -> Bool {
+        guard let id = ChatSurfaceRouting.agentForMenuBarIcon(
+            lastShown: surface.model.agentID, agents: surfaceAgents, defaultAgentID: roster.defaultAgent?.id)
+        else { return false }
+        return showChat(agentID: id)
+    }
+
     /// Sends the text to the agent as if typed in its chat, and shows the chat, since sending
     /// always does. While its task runs, the text waits in its queue. False when there is no
     /// such agent.

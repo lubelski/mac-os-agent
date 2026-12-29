@@ -16,7 +16,7 @@ final class DebuggingSettingsModel {
     @ObservationIgnored let signInStatus: @Sendable () async -> SignInStatus?
     /// Where this run keeps the sign-in. Decided once at launch.
     @ObservationIgnored let secretStorage: SecretStorage.Status?
-    /// `.gateway` in a development build, which has no sign-in. Decided once at launch.
+    /// `.gateway` in a run with `--inference-gateway`, which has no sign-in. Decided once at launch.
     @ObservationIgnored let modelAccess: ModelAccess
     /// The web search this run launched with, and the Brave key's store. Only whether a key
     /// is set is shown, never the key.
@@ -193,7 +193,7 @@ struct DebuggingSettingsView: View {
                 } header: {
                     Text("Models").settingsSearchMark(SettingsSearchEntry.Debugging.signIn)
                 } footer: {
-                    Text("This is a development build. It has no sign-in of its own and sends every model request, to OpenAI and to Ollama, through inference-gateway, which adds the sign-in. Other secrets, such as a Brave Search key, stay in this build's store.")
+                    Text("This run was launched with \(ModelAccess.gatewayArgument). It has no sign-in of its own and sends every model request, to OpenAI and to Ollama, through inference-gateway, which adds the sign-in. Other secrets, such as a Brave Search key, stay in this build's store.")
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }

@@ -73,6 +73,23 @@ private let signIn = [
         #expect(choice.1 == .developmentBuild)
     }
 
+    /// A development build signs in beside the release. Its sign-in is in a file in its own data
+    /// folder, so it cannot read, move, replace, or remove the release's.
+    @Test func aDevelopmentBuildsSignInIsApartFromTheReleases() throws {
+        // The tests run as a development build.
+        #expect(AgentPaths.secretsFile.path.hasSuffix("/Application Support/mac-os-agent-dev/secrets.json"))
+        let releases = MemoryKeychain(signIn)
+        let file = FileSecrets(fileURL: temporarySecretsFile())
+        defer { try? FileManager.default.removeItem(at: file.fileURL.deletingLastPathComponent()) }
+        let (store, _) = SecretStorage.resolve(
+            hasFeed: false, usesAnotherDataFolder: false, file: file, keychain: { KeychainSecrets(items: releases) })
+        #expect(store.read("chatgpt-refresh-token") == nil)
+        try store.write("development-secret", for: "chatgpt-refresh-token")
+        store.delete("chatgpt-client-id")
+        #expect(file.all() == ["chatgpt-refresh-token": "development-secret"])
+        #expect(releases.contents == signIn)
+    }
+
     @Test func anotherDataFolderUsesItsFileInAnyBuild() {
         for hasFeed in [true, false] {
             let choice = SecretStorage.location(hasFeed: hasFeed, usesAnotherDataFolder: true)

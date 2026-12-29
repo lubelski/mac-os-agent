@@ -6,7 +6,7 @@ import Observation
 /// session reads it, and so do the incognito window, Settings, and the menu bar menu, so a
 /// sign-in or a sign-out reaches all of them at once.
 ///
-/// A development build reaches its models through inference-gateway (`access` is `.gateway`).
+/// A run with `--inference-gateway` reaches its models through it (`access` is `.gateway`).
 /// It has no authenticator, starts signed in, and shows no sign-in controls.
 @MainActor
 @Observable
@@ -26,7 +26,7 @@ public final class ModelAccount {
     /// and when reading it failed. The pickers fall back to `OpenAIModel.all`.
     public private(set) var accountModels: [OpenAIModel]?
 
-    /// Nil in a development build and in tests.
+    /// Nil in a run with `--inference-gateway` and in tests.
     @ObservationIgnored public let authenticator: ChatGPTAuthenticator?
     /// Reads the account's model list. Nil without an authenticator, which then offers
     /// `OpenAIModel.all`.
@@ -137,7 +137,7 @@ public final class ModelAccount {
             let result = await authenticator.signOut()
             hasRegistration = await authenticator.registration() != nil
             if result == .notConfirmed {
-                let message = "You are signed out on this Mac, but OpenAI did not confirm that it ended the session. To be sure, disconnect mac-os-agent in ChatGPT Settings."
+                let message = "You are signed out on this Mac, but OpenAI did not confirm that it ended the session. To be sure, disconnect \(ChatGPTSignIn.agentNameHint) in ChatGPT Settings."
                 problems.record("Sign-out", message)
                 showAlert("Signed out on this Mac only", message)
             }

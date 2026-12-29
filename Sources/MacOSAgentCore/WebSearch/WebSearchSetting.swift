@@ -47,7 +47,7 @@ public enum WebSearchSetting: String, CaseIterable, Sendable, Identifiable {
     }
 
     /// The line Settings shows when the stored choice differs from what this run launched with.
-    public static let nextLaunchNote = "Takes effect the next time mac-os-agent launches."
+    public static let nextLaunchNote = "Takes effect the next time \(AppBuild.displayName()) launches."
 
     /// Whether the request asks for the provider's hosted web search.
     public var usesHostedSearch: Bool { self == .openAI }

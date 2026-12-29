@@ -1,5 +1,13 @@
 #!/usr/bin/env bash
-# Builds mac-os-agent.app into ./build. Pass --install to move it to ~/Applications and launch it.
+# Builds the app into ./build. Pass --install to move it to ~/Applications and launch it.
+#
+# There are two kinds of build, and a Mac can have both installed and running:
+#   - A release build, with the update feed below, is "mac-os-agent". scripts/release.sh makes it.
+#   - A development build, without it, is "mac-os-agent dev". Its identifier, process name, icon,
+#     data folder, and shortcuts are its own, and it is in the Dock. Installing one stops and
+#     replaces only an earlier development build, never the release.
+# --print-identity prints the names this build would have, and builds nothing. They are the ones
+# in Sources/MacOSAgentCore/AppBuild.swift, and AppBuildTests checks that the two agree.
 #
 # Environment, all optional:
 #   MAC_OS_AGENT_VERSION           The version to show, such as 1.2.0. Defaults to the latest
@@ -11,6 +19,38 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# The feed makes a release build, the rule `AppUpdates.hasFeed` reads back from Info.plist.
+UPDATER_KEYS=""
+if [[ -n "${MAC_OS_AGENT_FEED_URL:-}" && -n "${MAC_OS_AGENT_PUBLIC_KEY:-}" ]]; then
+  UPDATER_KEYS="<key>SUFeedURL</key><string>$MAC_OS_AGENT_FEED_URL</string>
+  <key>SUPublicEDKey</key><string>$MAC_OS_AGENT_PUBLIC_KEY</string>
+  <key>SUEnableAutomaticChecks</key><true/>
+  <key>SUAutomaticallyUpdate</key><true/>"
+  APP_NAME="mac-os-agent"
+  EXECUTABLE="mac-os-agent"
+  BUNDLE_ID="dev.lubelski.mac-os-agent"
+  ICON="AppIcon"
+  # Menu bar only, with no Dock icon.
+  DOCK_KEYS="<key>LSUIElement</key><true/>"
+else
+  APP_NAME="mac-os-agent dev"
+  # The process's name. macOS keeps 16 characters of it, which this is, so pkill -x below
+  # matches it whole and never matches the release.
+  EXECUTABLE="mac-os-agent-dev"
+  BUNDLE_ID="dev.lubelski.mac-os-agent-dev"
+  ICON="AppIconDevelopment"
+  DOCK_KEYS="<key>LSUIElement</key><false/>"
+fi
+RUNNER_ID="$BUNDLE_ID.script-runner"
+APP="build/$APP_NAME.app"
+DEST=~/Applications/"$APP_NAME.app"
+
+if [[ "${1:-}" == "--print-identity" ]]; then
+  printf '%s\n' "name=$APP_NAME" "executable=$EXECUTABLE" "identifier=$BUNDLE_ID" \
+    "script-runner=$RUNNER_ID" "icon=$ICON" "app=$APP" "install=$DEST"
+  exit 0
+fi
+
 # Use full Xcode for SwiftUI without changing the global xcode-select setting.
 if [[ -z "${DEVELOPER_DIR:-}" && -d /Applications/Xcode.app ]]; then
   export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
@@ -19,10 +59,9 @@ fi
 swift build -c release --arch arm64
 BIN="$(swift build -c release --arch arm64 --show-bin-path)/mac-os-agent"
 
-APP="build/mac-os-agent.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Frameworks"
-cp "$BIN" "$APP/Contents/MacOS/mac-os-agent"
+cp "$BIN" "$APP/Contents/MacOS/$EXECUTABLE"
 # The helper that runs run_script's scripts, beside the app's executable, where
 # `ScriptRunner.bundledHelper` looks for it. It is signed below with its own entitlements.
 RUNNER="$APP/Contents/MacOS/mac-os-agent-script-runner"
@@ -31,7 +70,7 @@ cp "$(dirname "$BIN")/mac-os-agent-script-runner" "$RUNNER"
 # Sparkle, the updater. SwiftPM builds it next to the binary but does not know about app
 # bundles, so copy it in and tell the binary where to find it.
 ditto "$(dirname "$BIN")/Sparkle.framework" "$APP/Contents/Frameworks/Sparkle.framework"
-install_name_tool -add_rpath @executable_path/../Frameworks "$APP/Contents/MacOS/mac-os-agent"
+install_name_tool -add_rpath @executable_path/../Frameworks "$APP/Contents/MacOS/$EXECUTABLE"
 
 # SwiftPM writes the deployment target into the binary's SDK field. macOS reads that field
 # to decide whether to run the app in a compatibility mode for older apps, so stamp the
@@ -39,16 +78,16 @@ install_name_tool -add_rpath @executable_path/../Frameworks "$APP/Contents/MacOS
 MIN_OS=27.0
 SDK_VERSION="$(xcrun --sdk macosx --show-sdk-version)"
 xcrun vtool -set-build-version macos "$MIN_OS" "$SDK_VERSION" -replace \
-  -output "$APP/Contents/MacOS/mac-os-agent" "$APP/Contents/MacOS/mac-os-agent"
+  -output "$APP/Contents/MacOS/$EXECUTABLE" "$APP/Contents/MacOS/$EXECUTABLE"
 xcrun vtool -set-build-version macos "$MIN_OS" "$SDK_VERSION" -replace -output "$RUNNER" "$RUNNER"
-STAMPED="$(xcrun vtool -show-build "$APP/Contents/MacOS/mac-os-agent" | awk '$1 == "sdk" { print $2 }')"
+STAMPED="$(xcrun vtool -show-build "$APP/Contents/MacOS/$EXECUTABLE" | awk '$1 == "sdk" { print $2 }')"
 if [[ "$STAMPED" != "$SDK_VERSION" ]]; then
   echo "error: the binary is stamped with SDK '$STAMPED', expected '$SDK_VERSION'" >&2
   exit 1
 fi
 
 # The app icon. actool compiles the Icon Composer file into Assets.car, which macOS draws
-# with the system's glass, and AppIcon.icns, a flat copy for places that read only that.
+# with the system's glass, and an .icns file, a flat copy for places that read only that.
 # Info.plist names both below. This runs before signing, so the signature covers the icon.
 # scripts/render-icon.sh redraws the icon's artwork.
 #
@@ -59,18 +98,18 @@ fi
 mkdir -p "$APP/Contents/Resources"
 ICON_PLIST_DIR="$(mktemp -d)"
 ICON_LOG="$ICON_PLIST_DIR/actool.log"
-if ! xcrun actool "$PWD/Resources/AppIcon.icon" --compile "$PWD/$APP/Contents/Resources" \
-  --platform macosx --minimum-deployment-target "$MIN_OS" --app-icon AppIcon \
+if ! xcrun actool "$PWD/Resources/$ICON.icon" --compile "$PWD/$APP/Contents/Resources" \
+  --platform macosx --minimum-deployment-target "$MIN_OS" --app-icon "$ICON" \
   --output-partial-info-plist "$ICON_PLIST_DIR/icon.plist" --errors --warnings \
   --output-format human-readable-text >"$ICON_LOG" 2>&1; then
   cat "$ICON_LOG" >&2
-  echo "error: actool failed to compile Resources/AppIcon.icon" >&2
+  echo "error: actool failed to compile Resources/$ICON.icon" >&2
   exit 1
 fi
 rm -rf "$ICON_PLIST_DIR"
-for f in Assets.car AppIcon.icns; do
+for f in Assets.car "$ICON.icns"; do
   if [[ ! -f "$APP/Contents/Resources/$f" ]]; then
-    echo "error: actool did not produce $f from Resources/AppIcon.icon" >&2
+    echo "error: actool did not produce $f from Resources/$ICON.icon" >&2
     exit 1
   fi
 done
@@ -86,35 +125,27 @@ VERSION="${MAC_OS_AGENT_VERSION:-${LATEST_TAG#v}}"
 VERSION="${VERSION:-0.1}"
 BUILD_NUMBER="$(git rev-list --count HEAD 2>/dev/null || echo 1)"
 
-UPDATER_KEYS=""
-if [[ -n "${MAC_OS_AGENT_FEED_URL:-}" && -n "${MAC_OS_AGENT_PUBLIC_KEY:-}" ]]; then
-  UPDATER_KEYS="<key>SUFeedURL</key><string>$MAC_OS_AGENT_FEED_URL</string>
-  <key>SUPublicEDKey</key><string>$MAC_OS_AGENT_PUBLIC_KEY</string>
-  <key>SUEnableAutomaticChecks</key><true/>
-  <key>SUAutomaticallyUpdate</key><true/>"
-fi
-
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>CFBundleName</key><string>mac-os-agent</string>
-  <key>CFBundleDisplayName</key><string>mac-os-agent</string>
-  <key>CFBundleIdentifier</key><string>dev.lubelski.mac-os-agent</string>
-  <key>CFBundleExecutable</key><string>mac-os-agent</string>
+  <key>CFBundleName</key><string>$APP_NAME</string>
+  <key>CFBundleDisplayName</key><string>$APP_NAME</string>
+  <key>CFBundleIdentifier</key><string>$BUNDLE_ID</string>
+  <key>CFBundleExecutable</key><string>$EXECUTABLE</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleIconFile</key><string>AppIcon</string>
-  <key>CFBundleIconName</key><string>AppIcon</string>
+  <key>CFBundleIconFile</key><string>$ICON</string>
+  <key>CFBundleIconName</key><string>$ICON</string>
   <key>CFBundleShortVersionString</key><string>$VERSION</string>
   <key>CFBundleVersion</key><string>$BUILD_NUMBER</string>
   <key>MacOSAgentGitCommit</key><string>$GIT_COMMIT</string>
   <key>LSMinimumSystemVersion</key><string>$MIN_OS</string>
-  <key>LSUIElement</key><true/>
+  $DOCK_KEYS
   <key>NSHighResolutionCapable</key><true/>
-  <key>NSAppleEventsUsageDescription</key><string>mac-os-agent controls other apps to carry out what you ask it to do, such as opening a Google Chrome window or running an AppleScript.</string>
-  <key>NSRemindersFullAccessUsageDescription</key><string>mac-os-agent reads and changes your reminders when you ask it to, such as adding one or marking one done. It asks before deleting any.</string>
-  <key>NSCalendarsFullAccessUsageDescription</key><string>mac-os-agent reads and changes your calendar events when you ask it to, such as finding what is on today or adding an event. It asks before deleting any.</string>
+  <key>NSAppleEventsUsageDescription</key><string>$APP_NAME controls other apps to carry out what you ask it to do, such as opening a Google Chrome window or running an AppleScript.</string>
+  <key>NSRemindersFullAccessUsageDescription</key><string>$APP_NAME reads and changes your reminders when you ask it to, such as adding one or marking one done. It asks before deleting any.</string>
+  <key>NSCalendarsFullAccessUsageDescription</key><string>$APP_NAME reads and changes your calendar events when you ask it to, such as finding what is on today or adding an event. It asks before deleting any.</string>
   $UPDATER_KEYS
 </dict>
 </plist>
@@ -153,7 +184,7 @@ SPARKLE="$APP/Contents/Frameworks/Sparkle.framework"
 "${SIGN[@]}" "$SPARKLE"
 # The script runner is sandboxed, with no other entitlement. A sandboxed tool needs an
 # identifier of its own, which names its container.
-"${SIGN[@]}" --identifier dev.lubelski.mac-os-agent.script-runner \
+"${SIGN[@]}" --identifier "$RUNNER_ID" \
   --entitlements Resources/mac-os-agent-script-runner.entitlements "$RUNNER"
 # The entitlements let the hardened runtime allow Apple events, Calendar, and Reminders.
 # Without the hardened runtime they change nothing.
@@ -167,17 +198,16 @@ fi
 echo "Built $APP, version $VERSION ($BUILD_NUMBER), commit $GIT_COMMIT"
 
 if [[ "${1:-}" == "--install" ]]; then
-  DEST=~/Applications/mac-os-agent.app
   LSREGISTER=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
 
-  # Stop the running copy and wait until it has exited, so the old process does not still
+  # Stop the running copy of this kind of build, never the other, and wait until it has exited, so the old process does not still
   # hold the menu bar item or the hotkey when the new one starts.
-  if pkill -x mac-os-agent; then
+  if pkill -x "$EXECUTABLE"; then
     for _ in {1..50}; do
-      pgrep -x mac-os-agent >/dev/null || break
+      pgrep -x "$EXECUTABLE" >/dev/null || break
       sleep 0.1
     done
-    pkill -9 -x mac-os-agent || true
+    pkill -9 -x "$EXECUTABLE" || true
   fi
 
   mkdir -p ~/Applications

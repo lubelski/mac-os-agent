@@ -131,7 +131,7 @@ extension SettingsSearchEntry {
 
     public enum Inference {
         public static let chatGPT = SettingsSearchEntry(
-            .inference, "ChatGPT", words: ["openai", "gateway", "inference-gateway", "proxy", "development build"],
+            .inference, "ChatGPT", words: ["openai", "gateway", "inference-gateway", "proxy"],
             anchor: "account")
         public static let account = SettingsSearchEntry(
             .inference, "Account",

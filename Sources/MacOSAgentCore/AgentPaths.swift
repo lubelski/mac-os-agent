@@ -1,17 +1,21 @@
 import Foundation
 
-/// Where the app keeps what it owns: `~/Library/Application Support/mac-os-agent/`. Each
+/// Where the app keeps what it owns: `~/Library/Application Support/mac-os-agent/`, or
+/// `mac-os-agent-dev/` beside it for a development build, which never opens the release's. Each
 /// agent's own files are in its `AgentFolder` inside it.
 public enum AgentPaths {
-    public static let folderName = "mac-os-agent"
 
     /// The launch argument that points the app at another folder, for checking a build by hand
     /// without touching the real thread: `--data-folder /tmp/somewhere`.
     public static let dataFolderArgument = "--data-folder"
 
     public static var applicationSupport: URL {
-        if let folder = dataFolder(from: CommandLine.arguments) { return folder }
-        return URL.applicationSupportDirectory.appending(path: folderName, directoryHint: .isDirectory)
+        applicationSupport(arguments: CommandLine.arguments, build: .forThisRun())
+    }
+
+    static func applicationSupport(arguments: [String], build: AppBuild) -> URL {
+        if let folder = dataFolder(from: arguments) { return folder }
+        return URL.applicationSupportDirectory.appending(path: build.dataFolderName, directoryHint: .isDirectory)
     }
 
     static func dataFolder(from arguments: [String]) -> URL? {

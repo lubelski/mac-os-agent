@@ -34,9 +34,9 @@ public enum NewWindowFailure: Error, Equatable {
     public func message(for application: String) -> String {
         let whatToDo = switch self {
         case .notAllowed:
-            "Allow mac-os-agent to control \(application) in System Settings, Privacy & Security, Automation."
+            "Allow \(AppBuild.displayName()) to control \(application) in System Settings, Privacy & Security, Automation."
         case .stillWaiting:
-            "An earlier new window is not done. If macOS is asking whether mac-os-agent can control \(application), choose Allow."
+            "An earlier new window is not done. If macOS is asking whether \(AppBuild.displayName()) can control \(application), choose Allow."
         case .noAnswer:
             "\(application) did not answer. Try again, or quit and reopen it."
         case .failed(let code):

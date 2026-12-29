@@ -2,20 +2,20 @@ import Foundation
 import Testing
 @testable import MacOSAgentCore
 
-/// A development build reaches its models through inference-gateway, with no sign-in of its
-/// own. A release build signs in and calls OpenAI and Ollama directly, as before.
+/// Every build signs in and calls OpenAI and Ollama directly. A development build launched with
+/// `--inference-gateway` goes through inference-gateway instead, with no sign-in of its own.
 @Suite struct InferenceGatewayTests {
     private static let local = "ollama/inkling-2-mini"
 
-    @Test func aBuildWithAFeedSignsInAndOneWithoutUsesTheGateway() {
-        #expect(ModelAccess.forBuild(hasFeed: true) == .signIn)
-        #expect(ModelAccess.forBuild(hasFeed: false) == .gateway)
-        // The same signal as the update feed. A release build's Info.plist has both keys.
-        let release: [String: Any] = ["SUFeedURL": "https://example.com/appcast.xml", "SUPublicEDKey": "a-public-key"]
-        #expect(ModelAccess.forBuild(hasFeed: AppUpdates.hasFeed(release)) == .signIn)
-        #expect(ModelAccess.forBuild(hasFeed: AppUpdates.hasFeed([:])) == .gateway)
-        // The test runner's bundle has no feed, like a development build.
-        #expect(ModelAccess.forThisRun() == .gateway)
+    @Test func everyBuildSignsInUnlessADevelopmentBuildAsksForTheGateway() {
+        #expect(ModelAccess.forBuild(.release, arguments: ["app"]) == .signIn)
+        #expect(ModelAccess.forBuild(.development, arguments: ["app"]) == .signIn)
+        #expect(ModelAccess.forBuild(.development, arguments: ["app", "--data-folder", "/tmp/elsewhere"]) == .signIn)
+        #expect(ModelAccess.forBuild(.development, arguments: ["app", "--inference-gateway"]) == .gateway)
+        // The release never uses it, even when asked.
+        #expect(ModelAccess.forBuild(.release, arguments: ["app", "--inference-gateway"]) == .signIn)
+        // The tests run as a development build with no argument.
+        #expect(ModelAccess.forThisRun() == .signIn)
     }
 
     @Test func anOpenAIRequestGoesToTheGatewayWithNoSignIn() async throws {
@@ -104,7 +104,7 @@ import Testing
             ).plainText()
         }
         let gateway = report(.gateway)
-        #expect(gateway.contains("Models\n- Through inference-gateway at http://127.0.0.1:47811. This build has no sign-in of its own."))
+        #expect(gateway.contains("Models\n- Through inference-gateway at http://127.0.0.1:47811. Launched with --inference-gateway, so it has no sign-in of its own."))
         #expect(gateway.contains("- Other secrets, such as a Brave Search key, kept in: secrets.json in the data folder"))
         #expect(!gateway.contains("Sign-in\n"))
         let signIn = report(.signIn)

@@ -26,7 +26,7 @@ struct InferenceSettingsView: View {
                 Text(Entry.chatGPT.label)
             } footer: {
                 if account.access == .gateway {
-                    Text("This development build has no sign-in of its own. It sends every model request through inference-gateway at \(InferenceGateway.address()).")
+                    Text("\(AppName.display()) was launched with \(ModelAccess.gatewayArgument), so it has no sign-in of its own. It sends every model request through inference-gateway at \(InferenceGateway.address()).")
                         .foregroundStyle(.secondary)
                 }
             }
@@ -89,7 +89,7 @@ struct InferenceSettingsView: View {
     }
 }
 
-/// The ChatGPT sign-in: signed in or not, Sign In and Sign Out, or in a development build, the
+/// The ChatGPT sign-in: signed in or not, Sign In and Sign Out, or with `--inference-gateway`, the
 /// gateway it goes through instead.
 struct ChatGPTAccountRow: View {
     let account: ModelAccount

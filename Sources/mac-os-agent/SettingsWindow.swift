@@ -270,7 +270,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         titleBar.title = section.title
     }
 
-    /// Shows the window in front of everything and gives it focus. The app has no Dock icon,
+    /// Shows the window in front of everything and gives it focus. The release has no Dock icon,
     /// so it has to activate itself first or the window would open behind the frontmost app.
     /// A preview passes `takeFocus: false`, so it never takes the keyboard from the owner.
     func show(_ section: SettingsSection? = nil, takeFocus: Bool = true) {
@@ -313,10 +313,12 @@ private final class SheetHolder {
 }
 
 /// The Settings window's title bar: a compact toolbar with nothing in it but the title, centered
-/// on the whole window. The window's own title stays set, for the Window menu and VoiceOver.
+/// on the whole window, and at the right a development build's mark. The window's
+/// own title stays set, for the Window menu and VoiceOver.
 @MainActor
 final class SettingsTitleBar: NSObject, NSToolbarDelegate {
     static let titleItem = NSToolbarItem.Identifier("SettingsTitle")
+    static let developmentItem = NSToolbarItem.Identifier("SettingsDevelopmentMark")
 
     let toolbar = NSToolbar(identifier: "Settings")
     let label = NSTextField(labelWithString: "")
@@ -338,15 +340,19 @@ final class SettingsTitleBar: NSObject, NSToolbarDelegate {
         toolbar.centeredItemIdentifiers = [Self.titleItem]
     }
 
-    func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] { [Self.titleItem] }
-    func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] { [Self.titleItem] }
+    private var items: [NSToolbarItem.Identifier] {
+        AppBuild.shown == .development ? [Self.titleItem, .flexibleSpace, Self.developmentItem] : [Self.titleItem]
+    }
+
+    func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] { items }
+    func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] { items }
 
     func toolbar(
         _ toolbar: NSToolbar, itemForItemIdentifier identifier: NSToolbarItem.Identifier,
         willBeInsertedIntoToolbar flag: Bool
     ) -> NSToolbarItem? {
         let item = NSToolbarItem(itemIdentifier: identifier)
-        item.view = label
+        item.view = identifier == Self.developmentItem ? NSHostingView(rootView: DevelopmentMark().padding(.trailing, 8)) : label
         item.isBordered = false
         item.visibilityPriority = .high
         return item
@@ -380,8 +386,8 @@ enum SettingsPreview {
             revealAnchor = String(word.dropFirst(revealPrefix.count))
             item = nil
         }
-        // `--preview-item gateway` in Inference or Debugging shows a development build, which
-        // reaches its models through inference-gateway and has no sign-in.
+        // `--preview-item gateway` in Inference or Debugging shows a run with
+        // `--inference-gateway`, which reaches its models through it and has no sign-in.
         let modelAccess: ModelAccess = item == "gateway" && [.inference, .debugging].contains(section) ? .gateway : .signIn
         let account = ModelAccount(access: modelAccess, signedIn: true)
         // Preferences of their own, so the model picker never reads or writes the real setting.

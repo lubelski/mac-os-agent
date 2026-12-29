@@ -2,28 +2,31 @@ import Foundation
 
 /// How a run reaches its models.
 ///
-/// - A release build, the one with the update feed, signs in with ChatGPT itself and calls
-///   api.openai.com and Ollama directly. That is unchanged by `--data-folder`.
-/// - A development build has no sign-in of its own. It sends every model request through
-///   inference-gateway on this Mac, which holds the sign-in for all the owner's apps. That
-///   includes a run with `--data-folder`.
+/// - Every build signs in with ChatGPT itself and calls api.openai.com and Ollama directly.
+///   Each keeps its own sign-in. See `SecretStorage`.
+/// - A development build launched with `--inference-gateway` has no sign-in of its own. It
+///   sends every model request through inference-gateway on this Mac, which holds the sign-in
+///   for all the owner's apps. A release build ignores the argument.
 ///
-/// It is the same signal `SecretStorage` uses to tell the two builds apart.
+/// `--data-folder` changes neither.
 public enum ModelAccess: Equatable, Sendable {
     case signIn
     case gateway
 
-    public static func forBuild(hasFeed: Bool) -> ModelAccess {
-        hasFeed ? .signIn : .gateway
+    /// The launch argument that sends a development build's requests through the gateway.
+    public static let gatewayArgument = "--inference-gateway"
+
+    public static func forBuild(_ build: AppBuild, arguments: [String]) -> ModelAccess {
+        build == .development && arguments.contains(gatewayArgument) ? .gateway : .signIn
     }
 
-    /// The access for this run of the app, from its Info.plist.
+    /// The access for this run of the app, from its Info.plist and its launch arguments.
     public static func forThisRun(bundle: Bundle = .main) -> ModelAccess {
-        forBuild(hasFeed: AppUpdates.hasFeed(bundle.infoDictionary))
+        forBuild(.forThisRun(bundle: bundle), arguments: CommandLine.arguments)
     }
 }
 
-/// inference-gateway, the local server a development build sends its model requests to. It
+/// inference-gateway, the local server a run with `--inference-gateway` sends its model requests to. It
 /// adds the sign-in itself, so a request carries no credentials. Its code is in
 /// `~/dev/inference-gateway`.
 public enum InferenceGateway {

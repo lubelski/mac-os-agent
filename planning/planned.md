@@ -37,6 +37,7 @@ What is not built yet: proposals waiting for agreement, open questions, and work
 
 ## Open
 
+- How inference-gateway should be configured. Being a development build used to select it, at a fixed address, and that is now only the launch argument `--inference-gateway`. Undecided: whether the choice belongs to a build, a run, or a setting, whether a release can use it, where its address comes from, and what the app does when it is not running.
 - What OpenAI's terms say about this app using the sign-in. The app is on OpenAI's documented path for open-source and locally hosted apps. That path registers its own client at sign-in, with no requested client ID, client secret, or partner API key, and OpenAI's interest form is only for paid or remotely hosted apps. The docs name ChatGPT Plus and Pro as the eligible plans, and the models now come from the account's own list. Still unread are the specific OpenAI policy documents behind https://openai.com/policies, and the docs do not say whether a prebuilt download of an open-source app is covered.
 - Whether the ChatGPT sign-in token covers OpenAI's hosted web search. It is built but has not been tried with a real sign-in. Also unchecked: whether a kept `web_search_call` is accepted when the request no longer offers the tool, such as after a relaunch with web search turned off partway through an episode.
 - Whether a new episode should start with a short summary of the recent ones, and whether the agent should name episodes by topic. For now it starts with nothing from before and searches when it needs to.

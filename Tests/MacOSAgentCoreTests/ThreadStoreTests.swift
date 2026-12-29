@@ -76,8 +76,9 @@ import Testing
         #expect(await store.unansweredToolCalls().map(\.callID) == ["b"])
     }
 
+    /// The tests have no feed, so their default folder is a development build's.
     @Test func theThreadLivesInApplicationSupport() {
-        #expect(AgentPaths.threadFile.path.hasSuffix("Library/Application Support/mac-os-agent/thread.jsonl"))
+        #expect(AgentPaths.threadFile.path.hasSuffix("Library/Application Support/mac-os-agent-dev/thread.jsonl"))
     }
 
     @Test func theInstallationIDIsKept() throws {

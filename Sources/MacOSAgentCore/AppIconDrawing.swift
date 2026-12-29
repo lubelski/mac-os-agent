@@ -5,7 +5,8 @@ import Foundation
 /// the Icon Composer file. `scripts/render-icon.sh` turns them into `Resources/AppIcon.icon`,
 /// and the system adds the background, the rounded shape, and the glass.
 ///
-/// There are four designs, kept from when the icon was chosen. `shipped` is the one in the app.
+/// There are four designs, kept from when the icon was chosen. `shipped` is the one in the
+/// release. A fifth, `development`, is a development build's, in `Resources/AppIconDevelopment.icon`.
 public enum AppIconDrawing {
     /// The side of the square canvas, in pixels. Icon Composer's canvas for a Mac icon.
     public static let canvas: CGFloat = 1024
@@ -24,6 +25,10 @@ public enum AppIconDrawing {
         case pointerBurst = 3
         /// Three keys of a shortcut, with a spark where a fourth would be.
         case keyChord = 4
+        /// A development build's: the shipped design's bar on orange, taller, with DEV in
+        /// it in place of the cursor. It has no spark, so it is told from the shipped one by its
+        /// color and by its shape, at any size.
+        case development = 5
 
         public var title: String {
             switch self {
@@ -31,6 +36,7 @@ public enum AppIconDrawing {
             case .summonBar: "Summoned bar"
             case .pointerBurst: "Pointer that acts"
             case .keyChord: "Key chord"
+            case .development: "Development build"
             }
         }
 
@@ -40,6 +46,7 @@ public enum AppIconDrawing {
             case .promptSpark, .summonBar: ([0.12, 0.64, 0.68], [0.03, 0.30, 0.38])
             case .pointerBurst: ([0.93, 0.33, 0.48], [0.55, 0.08, 0.27])
             case .keyChord: ([0.30, 0.72, 0.45], [0.07, 0.36, 0.24])
+            case .development: ([1.00, 0.62, 0.10], [0.86, 0.30, 0.02])
             }
         }
 
@@ -58,6 +65,8 @@ public enum AppIconDrawing {
             case .keyChord:
                 [Layer(name: "spark", draw: { AppIconDrawing.spark(in: $0, center: CGPoint(x: 722, y: 638), radius: 128) }),
                  Layer(name: "keys", draw: AppIconDrawing.keys)]
+            case .development:
+                [Layer(name: "bar", draw: AppIconDrawing.developmentBar)]
             }
         }
     }
@@ -125,6 +134,39 @@ public enum AppIconDrawing {
         let caret = CGRect(x: 280, y: 236, width: 80, height: 156)
         context.addPath(CGPath(roundedRect: caret, cornerWidth: 20, cornerHeight: 20, transform: nil))
         context.fillPath()
+        context.setBlendMode(.normal)
+    }
+
+    /// The bar with DEV cut out of it. The letters are strokes, so no font decides how they look.
+    @Sendable static func developmentBar(_ context: CGContext) {
+        let bar = CGRect(x: 172, y: 322, width: 680, height: 380)
+        context.setFillColor(white)
+        context.addPath(CGPath(roundedRect: bar, cornerWidth: 92, cornerHeight: 92, transform: nil))
+        context.fillPath()
+        context.setBlendMode(.clear)
+        let bottom: CGFloat = 412, top: CGFloat = 612, middle: CGFloat = 512
+        context.setLineWidth(54)
+        context.setLineCap(.round)
+        context.setLineJoin(.round)
+        // D
+        context.move(to: CGPoint(x: 262, y: bottom))
+        context.addLine(to: CGPoint(x: 262, y: top))
+        context.addLine(to: CGPoint(x: 294, y: top))
+        context.addArc(center: CGPoint(x: 294, y: middle), radius: 100, startAngle: .pi / 2, endAngle: -.pi / 2, clockwise: true)
+        context.closePath()
+        context.strokePath()
+        // E
+        context.addLines(between: [
+            CGPoint(x: 580, y: top), CGPoint(x: 478, y: top), CGPoint(x: 478, y: bottom), CGPoint(x: 580, y: bottom),
+        ])
+        context.strokePath()
+        context.addLines(between: [CGPoint(x: 478, y: middle), CGPoint(x: 562, y: middle)])
+        context.strokePath()
+        // V
+        context.addLines(between: [
+            CGPoint(x: 644, y: top), CGPoint(x: 704, y: bottom), CGPoint(x: 764, y: top),
+        ])
+        context.strokePath()
         context.setBlendMode(.normal)
     }
 

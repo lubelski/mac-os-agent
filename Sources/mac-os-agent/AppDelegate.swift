@@ -2,7 +2,7 @@ import AppKit
 import MacOSAgentCore
 import os
 
-let log = Logger(subsystem: "dev.lubelski.mac-os-agent", category: "app")
+let log = Logger(subsystem: AppBuild.forThisRun().bundleIdentifier, category: "app")
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
@@ -46,10 +46,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let installationID = AgentPaths.installationID()
         Task { [localModels] in await localModels.refresh() }
         // A release build moves the sign-in from secrets.json to the Keychain here, once. A
-        // development build still keeps other secrets, such as a Brave Search key, in the file.
+        // development build keeps its own, and its other secrets, in the file.
         let secretStorage = SecretStorage.forThisRun()
-        // A development build reaches its models through inference-gateway and has no sign-in,
-        // so it never creates an authenticator or reads the sign-in.
+        // A run with --inference-gateway reaches its models through it and has no sign-in, so it never creates an authenticator or reads the sign-in.
         let modelAccess = ModelAccess.forThisRun()
         let authenticator: ChatGPTAuthenticator? = modelAccess == .signIn
             ? ChatGPTAuthenticator(secrets: secretStorage.store, installationID: installationID)
@@ -232,7 +231,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             problems.record("Quick actions", problem)
         }
         if modelAccess == .gateway {
-            log.notice("Models through inference-gateway at \(InferenceGateway.address(), privacy: .public). No sign-in in this build.")
+            log.notice("Models through inference-gateway at \(InferenceGateway.address(), privacy: .public). No sign-in in this run.")
         } else {
             log.notice("Sign-in kept in \(secretStorage.status.place, privacy: .public). \(secretStorage.status.explanation, privacy: .public)")
         }
@@ -269,12 +268,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         for (runtime, error) in unopenedThreads {
             let alert = NSAlert()
             alert.messageText = runtimes.count == 1
-                ? "mac-os-agent could not open its thread"
-                : "mac-os-agent could not open \(runtime.definition.name)'s thread"
+                ? "\(AppName.display()) could not open its thread"
+                : "\(AppName.display()) could not open \(runtime.definition.name)'s thread"
             alert.informativeText = "\(runtime.folder.threadFile.path)\n\(error.localizedDescription)"
             NSApp.activate()
             alert.runModal()
         }
+    }
+
+    /// A click on a development build's Dock icon. With a window of its own open or minimized,
+    /// the app comes forward with it, as any app does. Otherwise it shows the chat, on the agent
+    /// it showed last. It never hides the chat, which the menu bar icon's second click does.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        // Counted here, since the menu bar icon and an open popover are windows too.
+        if sender.windows.contains(where: { $0.styleMask.contains(.titled) && ($0.isVisible || $0.isMiniaturized) }) { return true }
+        if !chats.show() { launcherPanel().show() }
+        return false
     }
 
     func applicationWillTerminate(_ notification: Notification) {

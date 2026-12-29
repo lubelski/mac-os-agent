@@ -120,7 +120,9 @@ struct SettingsWindowRenders {
         harness.layOut()
         let window = harness.window
         #expect(window.titleVisibility == .hidden)
-        #expect(window.toolbar?.items.map(\.itemIdentifier) == [SettingsTitleBar.titleItem])
+        // The tests run as a development build, whose mark is at the right.
+        #expect(window.toolbar?.items.map(\.itemIdentifier)
+            == [SettingsTitleBar.titleItem, .flexibleSpace, SettingsTitleBar.developmentItem])
         #expect(window.toolbar?.centeredItemIdentifiers == [SettingsTitleBar.titleItem])
         #expect(window.title == "Skills & Quick Actions")
         #expect(titleLabel(in: window)?.stringValue == "Skills & Quick Actions")

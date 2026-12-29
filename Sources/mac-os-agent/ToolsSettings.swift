@@ -664,7 +664,7 @@ struct PrivacyAccessView: View {
         case .notDetermined:
             "macOS asks the first time the agent uses one of these tools. You can also ask now."
         case .denied:
-            "The agent cannot use these tools until you allow mac-os-agent in Privacy & Security, under \(kind.title)."
+            "The agent cannot use these tools until you allow \(AppName.display()) in Privacy & Security, under \(kind.title)."
         case .writeOnly:
             "The agent can add items but not read them. Allow full access in Privacy & Security, under \(kind.title)."
         case .restricted:
