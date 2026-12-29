@@ -872,7 +872,7 @@ final class AgentSession {
             return false
         }
         guard signInState == .signedIn else {
-            transcript.appendError("Sign in with ChatGPT first, from the mac-os-agent menu in the menu bar.")
+            transcript.appendError("Sign in with ChatGPT first, from the \(AppName.display()) menu in the menu bar.")
             return false
         }
         let startsNew = startsNewEpisode

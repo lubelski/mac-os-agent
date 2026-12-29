@@ -71,13 +71,13 @@ extension PrivacyAccessGate {
         case .fullAccess:
             return nil
         case .notDetermined:
-            return "Error: mac-os-agent asked for access to \(kind.title) and got no answer. Nothing was read or changed. Ask the owner to try again, or to allow it in \(kind.systemSettingsPath)."
+            return "Error: \(AppBuild.displayName()) asked for access to \(kind.title) and got no answer. Nothing was read or changed. Ask the owner to try again, or to allow it in \(kind.systemSettingsPath)."
         case .denied:
-            return "Error: mac-os-agent is not allowed to use \(kind.title). Nothing was read or changed. The owner can allow it in \(kind.systemSettingsPath), then ask again."
+            return "Error: \(AppBuild.displayName()) is not allowed to use \(kind.title). Nothing was read or changed. The owner can allow it in \(kind.systemSettingsPath), then ask again."
         case .writeOnly:
-            return "Error: mac-os-agent can add to \(kind.title) but not read it. Nothing was read or changed. The owner can give it full access in \(kind.systemSettingsPath)."
+            return "Error: \(AppBuild.displayName()) can add to \(kind.title) but not read it. Nothing was read or changed. The owner can give it full access in \(kind.systemSettingsPath)."
         case .restricted:
-            return "Error: access to \(kind.title) is restricted on this Mac, for example by a management profile, so mac-os-agent cannot use it. Nothing was read or changed."
+            return "Error: access to \(kind.title) is restricted on this Mac, for example by a management profile, so \(AppBuild.displayName()) cannot use it. Nothing was read or changed."
         }
     }
 }

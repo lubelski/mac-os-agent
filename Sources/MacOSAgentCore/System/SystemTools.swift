@@ -410,7 +410,7 @@ public struct QuitOrHideApplicationTool: AgentTool {
             return await system.hide(app) ? "Hid \(label)." : "Error: \(label) did not hide."
         }
         if let own = ownBundleIdentifier, app.bundleIdentifier == own {
-            return "Error: mac-os-agent does not quit itself. The owner can quit it from its menu bar menu."
+            return "Error: \(AppBuild.displayName()) does not quit itself. The owner can quit it from its menu bar menu."
         }
         let approved = await context.confirm(ConfirmationRequest(
             callID: context.callID, kind: .quitApplication, body: .item(name: app.name, detail: app.bundleIdentifier),

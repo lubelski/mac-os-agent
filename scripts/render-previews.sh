@@ -21,6 +21,8 @@
 #   --experiment <key>      Settings with that experiment on, by its `Experiment` raw value.
 #                           May be given more than once. Every other experiment is off in a
 #                           Settings render, such as openAppsFromChatField
+#   --build development     as a development build looks, with its mark, and `-development` in
+#                           the file's name. The release's look by default
 #   --glass on              keep glass on. Off by default: offscreen, glass and the vibrant
 #                           colors drawn on it come out missing, most of all in light mode, while
 #                           the theme's opaque fallback draws every box, line, and mark
@@ -45,6 +47,8 @@ THEME=()
 GLASS=(--preview-glass off)
 SETTINGS_WIDTH=()
 EXPERIMENTS=()
+BUILD=()
+SUFFIX=""
 PR=""
 TITLE="Renders"
 STATES=()
@@ -56,6 +60,7 @@ while [[ $# -gt 0 ]]; do
     --glass) [[ "$2" == "on" ]] && GLASS=(); shift 2 ;;
     --settings-width) SETTINGS_WIDTH=(--preview-settings-width "$2"); shift 2 ;;
     --experiment) EXPERIMENTS+=(--preview-experiment "$2"); shift 2 ;;
+    --build) BUILD=(--preview-build "$2"); [[ "$2" == "release" ]] || SUFFIX="-$2"; shift 2 ;;
     --pr) PR="$2"; shift 2 ;;
     --title) TITLE="$2"; shift 2 ;;
     --list)
@@ -104,19 +109,19 @@ for state in "${STATES[@]}"; do
   for appearance in "${APPEARANCES[@]}"; do
     case "$kind" in
       panel)
-        file="$OUT/panel-$name-$appearance.png"
+        file="$OUT/panel-$name$SUFFIX-$appearance.png"
         args=(--preview-panel "$name" ${THEME[@]+"${THEME[@]}"} ${GLASS[@]+"${GLASS[@]}"}) ;;
       menubar)
-        file="$OUT/menubar-$name-$appearance.png"
+        file="$OUT/menubar-$name$SUFFIX-$appearance.png"
         args=(--preview-status-icon "$name") ;;
       settings)
-        file="$OUT/settings-$name${item:+-$item}-$appearance.png"
+        file="$OUT/settings-$name${item:+-$item}$SUFFIX-$appearance.png"
         args=(--preview-settings "$name" ${SETTINGS_WIDTH[@]+"${SETTINGS_WIDTH[@]}"} ${EXPERIMENTS[@]+"${EXPERIMENTS[@]}"})
         [[ -n "$item" ]] && args+=(--preview-item "$item") ;;
       *) echo "unknown state $state: use panel:<name>, settings:<section>[:<item>], or menubar:states" >&2; exit 2 ;;
     esac
     # A render quits on its own. The timeout is only a guard against a state that never draws.
-    if ! timeout 20 "$BIN" --data-folder "$DATA" "${args[@]}" --appearance "$appearance" --render-to "$file"; then
+    if ! timeout 20 "$BIN" --data-folder "$DATA" "${args[@]}" ${BUILD[@]+"${BUILD[@]}"} --appearance "$appearance" --render-to "$file"; then
       echo "failed to render $state in $appearance" >&2
       exit 1
     fi

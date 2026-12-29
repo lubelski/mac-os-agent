@@ -136,7 +136,7 @@ public struct AppSkillContext: Sendable, Equatable {
     }
 
     var section: String {
-        let app = appVersion.map { "mac-os-agent \($0)" } ?? "mac-os-agent, a development build with no version number"
+        let app = appVersion.map { "\(AppBuild.displayName()) \($0)" } ?? "mac-os-agent, a development build with no version number"
         return """
             ## This Mac
 

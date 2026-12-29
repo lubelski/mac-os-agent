@@ -782,6 +782,13 @@ struct AgentShortcutSection: View {
     let agentName: String
     @Bindable var recorder: ShortcutRecorderModel
 
+    /// "⌥⇧1 for the first agent, ⌥⇧2 for the second, ⌥⇧3 for the third"
+    private static let defaultsText: String = zip(0..., ["the first agent", "the second", "the third"])
+        .compactMap { index, place in
+            AgentShortcuts.defaultChord(at: index).map { "\($0.displayName(keys: USKeyboardLayout())) for \(place)" }
+        }
+        .joined(separator: ", ")
+
     var body: some View {
         Section {
             LabeledContent("Show or hide \(agentName)'s chat") {
@@ -800,7 +807,7 @@ struct AgentShortcutSection: View {
                         .foregroundStyle(status.kind == .problem ? AnyShapeStyle(.red) : AnyShapeStyle(.primary))
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                Text("Works from any app. Its default follows \(agentName)'s place in the list: ⌥⇧1 for the first agent, ⌥⇧2 for the second, ⌥⇧3 for the third.")
+                Text("Works from any app. Its default follows \(agentName)'s place in the list: \(Self.defaultsText).")
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }

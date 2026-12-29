@@ -23,7 +23,7 @@ struct GeneralSettingsView: View {
         Form {
             Section {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(Entry.about.label)
+                    Text(AppName.display())
                         .font(.title3.weight(.semibold))
                     Text(Self.description)
                         .foregroundStyle(.secondary)

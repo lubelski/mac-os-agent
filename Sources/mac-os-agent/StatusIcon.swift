@@ -3,16 +3,9 @@ import MacOSAgentCore
 
 /// The app's name as macOS shows it, from the bundle: its display name, else its name. The
 /// menu bar menu names the app by it. A run with no bundle, such as the tests, has neither and
-/// reads "mac-os-agent", which is what the bundle holds.
+/// reads "mac-os-agent", which is what the release's bundle holds. See `AppBuild.displayName`.
 enum AppName {
-    static let fallback = "mac-os-agent"
-
-    static func display(_ bundle: Bundle = .main) -> String {
-        let info = bundle.infoDictionary ?? [:]
-        let name = (info["CFBundleDisplayName"] as? String) ?? (info["CFBundleName"] as? String)
-        guard let name, !name.isEmpty, name != "xctest", !name.hasSuffix("PackageTests") else { return fallback }
-        return name
-    }
+    static func display(_ bundle: Bundle = .main) -> String { AppBuild.displayName(bundle) }
 }
 
 /// The menu bar icon: the app's own mark for what the app is doing, the triangle of the chat's
@@ -32,13 +25,27 @@ enum StatusIcon {
         case waitingForGoAhead
     }
 
-    static func image(_ state: State, description: String, unread: Bool) -> NSImage {
+    /// How round a development build's tile is.
+    static let tileRadius: CGFloat = 4
+
+    /// In a development build the same mark is cut out of a filled tile the size of the canvas,
+    /// so beside the release's icon it reads as its negative.
+    static func image(_ state: State, description: String, unread: Bool, build: AppBuild = .shown) -> NSImage {
         let hand = state == .waitingForGoAhead
             ? NSImage(systemSymbolName: "hand.raised.fill", accessibilityDescription: nil)?
                 .withSymbolConfiguration(.init(pointSize: 13, weight: .regular))
             : nil
         let image = NSImage(size: canvas, flipped: false) { rect in
             guard let context = NSGraphicsContext.current?.cgContext else { return false }
+            if build == .development {
+                NSColor.black.setFill()
+                NSBezierPath(roundedRect: rect, xRadius: tileRadius, yRadius: tileRadius).fill()
+                // The mark drawn as one layer that takes away from the tile.
+                context.saveGState()
+                context.setBlendMode(.destinationOut)
+                context.beginTransparencyLayer(auxiliaryInfo: nil)
+                context.setBlendMode(.normal)
+            }
             switch state {
             case .idle, .working:
                 StatusMarkDrawing.draw(state == .idle ? .idle : .working, in: context)
@@ -49,6 +56,10 @@ enum StatusIcon {
                         x: ((rect.width - size.width) / 2).rounded(), y: ((rect.height - size.height) / 2).rounded(),
                         width: size.width, height: size.height))
                 }
+            }
+            if build == .development {
+                context.endTransparencyLayer()
+                context.restoreGState()
             }
             if unread {
                 let dot = CGRect(x: rect.maxX - dotSize, y: rect.maxY - dotSize, width: dotSize, height: dotSize)

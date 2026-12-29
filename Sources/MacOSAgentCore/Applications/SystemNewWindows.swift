@@ -5,7 +5,7 @@ import os
 /// owner to allow that the first time.
 @MainActor
 public final class SystemNewWindows: NewWindowSystem {
-    private let log = Logger(subsystem: "dev.lubelski.mac-os-agent", category: "new-window")
+    private let log = Logger(subsystem: AppBuild.forThisRun().bundleIdentifier, category: "new-window")
     /// True while a window is being made, which can wait on macOS asking the owner.
     private var isOpeningWindow = false
 

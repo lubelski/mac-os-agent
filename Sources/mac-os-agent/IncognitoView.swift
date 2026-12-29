@@ -74,6 +74,8 @@ private struct IncognitoHeader: View {
             .accessibilityElement(children: .combine)
             .layoutPriority(1)
             Spacer(minLength: 8)
+            DevelopmentMark()
+                .padding(.trailing, 4)
             moreMenu
         }
         .padding(.leading, NativeThreadMetrics.threadMargin + 2)

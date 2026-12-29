@@ -77,14 +77,15 @@ extension AgentShortcut: Codable {
 public enum AgentShortcuts {
     /// The default for a place in the list, from 0: ⌥⇧1, ⌥⇧2, ⌥⇧3. Nil past the third. The
     /// owner's choice, since ⌘1 to ⌘3 would take tab switching from browsers and other apps.
-    public static func defaultChord(at index: Int) -> KeyChord? {
+    /// A development build's add Control, as its launcher's does.
+    public static func defaultChord(at index: Int, build: AppBuild = .shown) -> KeyChord? {
         let keys = [kVK_ANSI_1, kVK_ANSI_2, kVK_ANSI_3]
         guard keys.indices.contains(index) else { return nil }
-        return KeyChord(keyCode: UInt16(keys[index]), modifiers: [.option, .shift])
+        return KeyChord(keyCode: UInt16(keys[index]), modifiers: build.shortcutModifiers)
     }
 
     /// Every default there is, for allowing them in the recorder.
-    public static let defaultChords: Set<KeyChord> = Set((0..<AgentRoster.limit).compactMap(defaultChord(at:)))
+    public static let defaultChords: Set<KeyChord> = Set((0..<AgentRoster.limit).compactMap { defaultChord(at: $0) })
 
     /// What holds a chord, as a refusal names it.
     public enum Holder: Equatable, Sendable {

@@ -259,6 +259,8 @@ struct ChatSurfaceHeader: View {
             agentMenu
                 .layoutPriority(1)
             Spacer(minLength: 8)
+            DevelopmentMark()
+                .padding(.trailing, 4)
             shapeButton
             moreMenu
         }

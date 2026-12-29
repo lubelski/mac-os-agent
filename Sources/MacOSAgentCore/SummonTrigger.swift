@@ -10,7 +10,13 @@ public enum SummonTrigger: Hashable, Sendable {
 
     /// Option-Shift-Space, because Option-Space belongs to Alfred and the ChatGPT app on the
     /// owner's Mac, Command-Space to Spotlight, and Control-Space to switching input sources.
-    public static let `default` = SummonTrigger.keyChord(KeyChord(keyCode: UInt16(kVK_Space), modifiers: [.option, .shift]))
+    /// A development build's is Control-Option-Shift-Space, so both builds can hold their own.
+    public static func defaultTrigger(for build: AppBuild) -> SummonTrigger {
+        .keyChord(KeyChord(keyCode: UInt16(kVK_Space), modifiers: build.shortcutModifiers))
+    }
+
+    /// This run's default.
+    public static let `default` = defaultTrigger(for: .shown)
 
     public var keyChord: KeyChord? {
         switch self {

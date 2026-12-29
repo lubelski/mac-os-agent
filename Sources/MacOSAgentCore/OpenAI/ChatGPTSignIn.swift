@@ -14,7 +14,9 @@ public enum ChatGPTSignIn {
     /// The entry point for a first registration only. OpenAI returns the issued client id in the
     /// callback, and that is the id to keep and use from then on.
     public static let dynamicClientID = "dynamic_agent_client"
-    public static let agentNameHint = "mac-os-agent"
+    /// What ChatGPT's settings list this installation as. A development build has a name of its
+    /// own there, so the owner can tell its session from the release's.
+    public static let agentNameHint = AppBuild.displayName().replacingOccurrences(of: " ", with: "-")
     public static let authorizeURL = URL(string: "https://auth.openai.com/api/accounts/authorize")!
     public static let tokenURL = URL(string: "https://auth.openai.com/api/accounts/oauth/token")!
     public static let issuer = "https://auth.openai.com"

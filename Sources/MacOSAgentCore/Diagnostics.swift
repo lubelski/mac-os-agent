@@ -289,7 +289,7 @@ public struct DiagnosticsReport: Sendable, Equatable {
         }
         func percent(_ share: Double) -> String { "\(Int((share * 100).rounded()))%" }
         var lines: [String] = []
-        lines.append("mac-os-agent diagnostics, \(time(date))")
+        lines.append("\(AppBuild.displayName()) diagnostics, \(time(date))")
         lines.append("")
         lines.append("Build")
         lines.append("- Version: \(build.version) (\(build.build)), commit \(build.commit)")

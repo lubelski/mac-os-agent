@@ -137,7 +137,7 @@ public final class ModelAccount {
             let result = await authenticator.signOut()
             hasRegistration = await authenticator.registration() != nil
             if result == .notConfirmed {
-                let message = "You are signed out on this Mac, but OpenAI did not confirm that it ended the session. To be sure, disconnect mac-os-agent in ChatGPT Settings."
+                let message = "You are signed out on this Mac, but OpenAI did not confirm that it ended the session. To be sure, disconnect \(ChatGPTSignIn.agentNameHint) in ChatGPT Settings."
                 problems.record("Sign-out", message)
                 showAlert("Signed out on this Mac only", message)
             }

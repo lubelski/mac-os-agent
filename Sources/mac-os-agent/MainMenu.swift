@@ -1,6 +1,7 @@
 import AppKit
 
-/// The app's main menu. The app has no Dock icon, so the menu bar never shows it, but its key
+/// The app's main menu. A development build is in the Dock, so the menu bar shows it while the
+/// app is active. The release has no Dock icon, so the menu bar never shows it, but its key
 /// equivalents still work while one of the app's windows has keyboard focus, the popover and the
 /// launcher included: AppKit sends every Command key press through the main menu even while the
 /// app is not the active app.
@@ -11,8 +12,12 @@ import AppKit
 /// field in Settings. So the Edit menu here is the standard one, with the standard actions.
 @MainActor
 enum MainMenu {
-    static func install() {
-        NSApp.mainMenu = make()
+    /// - Parameter showsMenuBar: Whether the menu bar shows the menu, as in a development build.
+    ///   Then the Window menu lists the open windows too, which the system does for it.
+    static func install(showsMenuBar: Bool) {
+        let main = make()
+        NSApp.mainMenu = main
+        if showsMenuBar { NSApp.windowsMenu = main.item(withTitle: "Window")?.submenu }
     }
 
     static func make() -> NSMenu {
@@ -25,19 +30,22 @@ enum MainMenu {
     }
 
     static func appMenu() -> NSMenu {
-        let menu = NSMenu(title: "mac-os-agent")
+        let name = AppName.display()
+        let menu = NSMenu(title: name)
+        menu.addItem(withTitle: "About \(name)", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        menu.addItem(.separator())
         menu.addItem(withTitle: "Settings…", action: Selector(("openSettings:")), keyEquivalent: ",")
         menu.addItem(.separator())
         let services = NSMenu(title: "Services")
         NSApplication.shared.servicesMenu = services
         menu.addItem(submenu: services)
         menu.addItem(.separator())
-        menu.addItem(withTitle: "Hide mac-os-agent", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        menu.addItem(withTitle: "Hide \(name)", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
         menu.addItem(withTitle: "Hide Others", action: #selector(NSApplication.hideOtherApplications(_:)), keyEquivalent: "h")
             .keyEquivalentModifierMask = [.command, .option]
         menu.addItem(withTitle: "Show All", action: #selector(NSApplication.unhideAllApplications(_:)), keyEquivalent: "")
         menu.addItem(.separator())
-        menu.addItem(withTitle: "Quit mac-os-agent", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        menu.addItem(withTitle: "Quit \(name)", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         return menu
     }
 
