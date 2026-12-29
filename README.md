@@ -10,9 +10,10 @@ The agent has no name of its own. The app, the repo, the bundle, and its folders
 
 ## Running it
 
-- `scripts/bundle.sh --install` builds the app, moves it to `~/Applications`, and launches it.
+- Download the latest [release](https://github.com/structuralists/mac-os-agent/releases/latest), which updates itself, or build it.
+- `scripts/bundle.sh --install` makes a development build, `mac-os-agent dev`, moves it to `~/Applications`, and launches it. It runs beside a release and shares nothing with it. It has an orange icon in the Dock, an orange Dev mark in its windows, and a filled tile in the menu bar.
 - Choose "Sign in with ChatGPT" in the menu bar menu or in Settings. A development build has no sign-in. It reaches its models through [inference-gateway](https://github.com/lubelski/inference-gateway) on this Mac, which has to be running and signed in.
-- Press the summon shortcut, Option-Shift-Space unless you change it in Settings, General, to show the launcher, and type what you want done. Click the menu bar icon to show or hide the default agent's chat. Right-click or Control-click the icon for its menu, which lists the agents.
+- Press the summon shortcut, Option-Shift-Space (Control-Option-Shift-Space in a development build) unless you change it in Settings, General, to show the launcher, and type what you want done. Click the menu bar icon to show or hide the default agent's chat. Right-click or Control-click the icon for its menu, which lists the agents.
 - In the launcher, typing an app's name, or part of it, and pressing Return opens the app at once, without the model. Google Chrome, when it is running, opens a new window on the Space you are on, once you allow it the first time macOS asks. Typing an agent's name finds it like a contact. A request that matches nothing goes to the default agent's chat.
 - Typing a quick action's name in the launcher and pressing Return runs it at once, without the model. A quick action is a fixed tool call, or a few, kept in `quick-actions/`. Ask the agent to "make that instant" to save one. Settings, Skills & Quick Actions lists them with your skills. [docs/quick-action-recipes.md](docs/quick-action-recipes.md) has files to copy, such as one that opens a Slack channel.
 - The app ships with one agent, Mac, and you can add two more in Settings, Agents. Each has its own chat, model, instructions, memory, and tool bundles.
@@ -25,13 +26,13 @@ The agent has no name of its own. The app, the repo, the bundle, and its folders
 
 MCP servers go in `mcp-servers.json` in `~/Library/Application Support/mac-os-agent/`, in the `mcpServers` shape other apps use. Settings > MCP Servers shows them, and a new server's tools join at the next launch. You can ask the agent to add, remove, or turn off a server, or to turn an experiment in Settings > Experiments on or off when one is being tried. It asks before every change and never sees a server's secret values.
 
-Settings > Appearance picks the launcher's theme. Agents' chats and the incognito window use the system's own look. Everything the agents keep (the agents in `agents.json`, each one's thread, memory, and instructions, the images you attach, skills, quick actions, themes, usage log) is in `~/Library/Application Support/mac-os-agent/`.
+Settings > Appearance picks the launcher's theme. Agents' chats and the incognito window use the system's own look. Everything the agents keep (the agents in `agents.json`, each one's thread, memory, and instructions, the images you attach, skills, quick actions, themes, usage log) is in `~/Library/Application Support/mac-os-agent/`. A development build keeps its own in `mac-os-agent-dev/` beside it.
 
 ## Working on it
 
 - `swift build` and `swift test` build the code and run the tests.
-- Run only the bundle, not `swift run`. The bundle has the `Info.plist` that keeps the app out of the Dock.
-- The app icon is `Resources/AppIcon.icon`, an Icon Composer file that `bundle.sh` compiles, which needs full Xcode. Its artwork is drawn by `AppIconDrawing.swift`, which has four designs. After changing the drawing, redraw the artwork and `docs/icon.png`. A number picks another design.
+- Run only the bundle, not `swift run`. The bundle has the `Info.plist` with the app's name, identifier, and icon.
+- The app icon is `Resources/AppIcon.icon`, and a development build's `Resources/AppIconDevelopment.icon`, Icon Composer files that `bundle.sh` compiles, which needs full Xcode. Its artwork is drawn by `AppIconDrawing.swift`, which has four designs and the development build's. After changing the drawing, redraw the artwork and the pictures in `docs`. A number picks another design.
 
   ```sh
   scripts/render-icon.sh      # the shipped design

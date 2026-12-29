@@ -351,7 +351,7 @@ final class SettingsTitleBar: NSObject, NSToolbarDelegate {
         willBeInsertedIntoToolbar flag: Bool
     ) -> NSToolbarItem? {
         let item = NSToolbarItem(itemIdentifier: identifier)
-        item.view = identifier == Self.developmentItem ? NSHostingView(rootView: DevelopmentMark()) : label
+        item.view = identifier == Self.developmentItem ? NSHostingView(rootView: DevelopmentMark().padding(.trailing, 8)) : label
         item.isBordered = false
         item.visibilityPriority = .high
         return item

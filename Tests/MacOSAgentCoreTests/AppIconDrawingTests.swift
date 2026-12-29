@@ -40,15 +40,16 @@ import Testing
         }
     }
 
-    /// The Icon Composer file in the repo is the shipped design, so changing `shipped`
-    /// without running scripts/render-icon.sh fails here.
-    @Test func theIconInTheRepoIsTheShippedDesign() throws {
+    /// The Icon Composer files in the repo are the shipped design and the development build's,
+    /// so changing either without running scripts/render-icon.sh fails here.
+    @Test(arguments: [("AppIcon", AppIconDrawing.shipped), ("AppIconDevelopment", .development)])
+    func theIconsInTheRepoAreTheDrawings(name: String, design: AppIconDrawing.Design) throws {
         let icon = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Resources/AppIcon.icon")
+            .appendingPathComponent("Resources/\(name).icon")
         let json = try String(contentsOf: icon.appendingPathComponent("icon.json"), encoding: .utf8)
-        #expect(json == AppIconDrawing.iconJSON(for: AppIconDrawing.shipped))
+        #expect(json == AppIconDrawing.iconJSON(for: design))
         let images = try FileManager.default.contentsOfDirectory(atPath: icon.appendingPathComponent("Assets").path)
-        #expect(Set(images) == Set(AppIconDrawing.shipped.layers.map { "\($0.name).png" }))
+        #expect(Set(images) == Set(design.layers.map { "\($0.name).png" }))
     }
 }

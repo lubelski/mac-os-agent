@@ -11,10 +11,10 @@ import Testing
 @Suite(.serialized) struct AgentShortcutsAppTests {
     init() { _ = NSApplication.shared }
 
-    private static let optionShift1 = KeyChord(keyCode: UInt16(kVK_ANSI_1), modifiers: [.option, .shift])
-    private static let optionShift2 = KeyChord(keyCode: UInt16(kVK_ANSI_2), modifiers: [.option, .shift])
+    private static let defaultChord1 = KeyChord(keyCode: UInt16(kVK_ANSI_1), modifiers: AppBuild.shown.shortcutModifiers)
+    private static let defaultChord2 = KeyChord(keyCode: UInt16(kVK_ANSI_2), modifiers: AppBuild.shown.shortcutModifiers)
     private static let controlOptionK = KeyChord(keyCode: UInt16(kVK_ANSI_K), modifiers: [.control, .option])
-    private static let launcherChord = KeyChord(keyCode: UInt16(kVK_Space), modifiers: [.option, .shift])
+    private static let launcherChord = KeyChord(keyCode: UInt16(kVK_Space), modifiers: AppBuild.shown.shortcutModifiers)
 
     private let mac = AgentEntry(.first, model: "m")
     private let bob = AgentEntry(id: "bob", name: "Bob", subtitle: "", model: "m")
@@ -68,9 +68,9 @@ import Testing
         var pressed: [String] = []
         harness.shortcuts.pressed = { pressed.append($0) }
         #expect(harness.shortcuts.start().isEmpty)
-        #expect(harness.hotkeys.held == [Self.optionShift1, Self.optionShift2])
-        #expect(harness.shortcuts.chord(for: "first") == Self.optionShift1)
-        #expect(harness.shortcuts.displayName(for: "bob") == "⌥⇧2")
+        #expect(harness.hotkeys.held == [Self.defaultChord1, Self.defaultChord2])
+        #expect(harness.shortcuts.chord(for: "first") == Self.defaultChord1)
+        #expect(harness.shortcuts.displayName(for: "bob") == "⌃⌥⇧2")
         // Each hotkey calls for its own agent.
         for made in harness.hotkeys.made { made.press() }
         #expect(pressed == ["first", "bob"])
@@ -83,14 +83,14 @@ import Testing
         harness.shortcuts.start()
         harness.roster.add(AgentEntry(id: "jane", name: "Jane", subtitle: "", model: "m"))
         await settle()
-        #expect(harness.shortcuts.chord(for: "jane") == KeyChord(keyCode: UInt16(kVK_ANSI_3), modifiers: [.option, .shift]))
+        #expect(harness.shortcuts.chord(for: "jane") == AgentShortcuts.defaultChord(at: 2))
         #expect(harness.hotkeys.held.count == 3)
         harness.roster.remove("first")
         await settle()
         #expect(harness.shortcuts.chord(for: "first") == nil)
-        #expect(harness.shortcuts.chord(for: "bob") == Self.optionShift1)
-        #expect(harness.shortcuts.chord(for: "jane") == Self.optionShift2)
-        #expect(harness.hotkeys.held == [Self.optionShift1, Self.optionShift2])
+        #expect(harness.shortcuts.chord(for: "bob") == Self.defaultChord1)
+        #expect(harness.shortcuts.chord(for: "jane") == Self.defaultChord2)
+        #expect(harness.hotkeys.held == [Self.defaultChord1, Self.defaultChord2])
     }
 
     @Test func aRecordedChordNoneAndTheDefault() throws {
@@ -100,15 +100,15 @@ import Testing
         #expect(target.isDefault)
         #expect(target.set(Self.controlOptionK) == .applied(warning: nil))
         #expect(harness.roster.agent("bob")?.shortcut == .chord(Self.controlOptionK))
-        #expect(harness.hotkeys.held == [Self.optionShift1, Self.controlOptionK])
+        #expect(harness.hotkeys.held == [Self.defaultChord1, Self.controlOptionK])
         #expect(!target.isDefault)
         target.clear()
         #expect(harness.roster.agent("bob")?.shortcut == AgentShortcut.none)
         #expect(target.chord == nil)
-        #expect(harness.hotkeys.held == [Self.optionShift1])
+        #expect(harness.hotkeys.held == [Self.defaultChord1])
         #expect(target.restoreDefault() == .applied(warning: nil))
-        #expect(target.chord == Self.optionShift2)
-        #expect(harness.hotkeys.held == [Self.optionShift1, Self.optionShift2])
+        #expect(target.chord == Self.defaultChord2)
+        #expect(harness.hotkeys.held == [Self.defaultChord1, Self.defaultChord2])
     }
 
     /// The recorder refuses a chord another agent or the launcher holds, naming which, and the
@@ -117,9 +117,9 @@ import Testing
         let harness = Harness([mac, bob])
         harness.shortcuts.start()
         let bob = harness.shortcuts.target(for: "bob")
-        #expect(bob.rejection(for: Self.optionShift1) == "⌥⇧1 shows or hides Mac's chat. Choose another.")
-        #expect(bob.set(Self.optionShift1) == .rejected("⌥⇧1 shows or hides Mac's chat. Choose another."))
-        #expect(bob.rejection(for: Self.launcherChord) == "⌥⇧Space shows the launcher. Choose another.")
+        #expect(bob.rejection(for: Self.defaultChord1) == "⌃⌥⇧1 shows or hides Mac's chat. Choose another.")
+        #expect(bob.set(Self.defaultChord1) == .rejected("⌃⌥⇧1 shows or hides Mac's chat. Choose another."))
+        #expect(bob.rejection(for: Self.launcherChord) == "⌃⌥⇧Space shows the launcher. Choose another.")
         // The launcher's own rules refuse ⌥⇧ with a digit already, so give Bob another chord to test.
         #expect(bob.set(Self.controlOptionK) == .applied(warning: nil))
         #expect(harness.launcher.rejection(for: Self.controlOptionK) == "⌃⌥K shows or hides Bob's chat. Choose another.")
@@ -128,9 +128,9 @@ import Testing
         // The recorder stays recording with the reason, so another chord can be tried.
         let recorder = ShortcutRecorderModel(controller: bob)
         recorder.startRecording()
-        recorder.record(Self.optionShift1)
+        recorder.record(Self.defaultChord1)
         #expect(recorder.isRecording)
-        #expect(recorder.status?.text == "⌥⇧1 shows or hides Mac's chat. Choose another.")
+        #expect(recorder.status?.text == "⌃⌥⇧1 shows or hides Mac's chat. Choose another.")
         recorder.cancel()
     }
 
@@ -138,21 +138,21 @@ import Testing
     /// one that fails keeps the one that worked.
     @Test func aChordAnotherAppHoldsIsReported() throws {
         let harness = Harness([mac, bob])
-        harness.hotkeys.taken = [Self.optionShift2]
+        harness.hotkeys.taken = [Self.defaultChord2]
         let problems = harness.shortcuts.start()
         #expect(problems.count == 1)
         let bob = harness.shortcuts.target(for: "bob")
-        #expect(bob.problem?.hasPrefix("⌥⇧2 did not register") == true)
+        #expect(bob.problem?.hasPrefix("⌃⌥⇧2 did not register") == true)
         #expect(bob.set(Self.controlOptionK) == .applied(warning: nil))
         #expect(bob.problem == nil)
-        // Bob moved off ⌥⇧2, but another app still holds it, so Mac keeps ⌥⇧1.
+        // Bob moved off ⌃⌥⇧2, but another app still holds it, so Mac keeps ⌃⌥⇧1.
         let mac = harness.shortcuts.target(for: "first")
-        if case .failed(let reason) = mac.set(Self.optionShift2) {
-            #expect(reason.hasSuffix("⌥⇧1 still works."))
+        if case .failed(let reason) = mac.set(Self.defaultChord2) {
+            #expect(reason.hasSuffix("⌃⌥⇧1 still works."))
         } else {
-            Issue.record("⌥⇧2 should fail to register")
+            Issue.record("⌃⌥⇧2 should fail to register")
         }
-        #expect(mac.chord == Self.optionShift1)
+        #expect(mac.chord == Self.defaultChord1)
         #expect(harness.roster.agent("first")?.shortcut == .standard)
     }
 
@@ -165,7 +165,7 @@ import Testing
         #expect(harness.hotkeys.held.isEmpty)
         #expect(harness.launcherHotKey.registered == nil)
         recorder.cancel()
-        #expect(harness.hotkeys.held == [Self.optionShift1, Self.optionShift2])
+        #expect(harness.hotkeys.held == [Self.defaultChord1, Self.defaultChord2])
         #expect(harness.launcherHotKey.registered == Self.launcherChord)
         // The launcher's recorder too.
         let launcherRecorder = ShortcutRecorderModel(controller: harness.launcher)
@@ -177,12 +177,12 @@ import Testing
 
     /// A default whose chord the launcher holds is set aside, and the pane says why.
     @Test func aDefaultTheLauncherHoldsIsSetAside() throws {
-        let harness = Harness([mac, bob], launcherChord: Self.optionShift1)
+        let harness = Harness([mac, bob], launcherChord: Self.defaultChord1)
         harness.shortcuts.start()
         let mac = harness.shortcuts.target(for: "first")
         #expect(mac.chord == nil)
-        #expect(mac.problem == "⌥⇧1 is the launcher's shortcut, so Mac has none. Record another.")
-        #expect(harness.hotkeys.held == [Self.optionShift2])
+        #expect(mac.problem == "⌃⌥⇧1 is the launcher's shortcut, so Mac has none. Record another.")
+        #expect(harness.hotkeys.held == [Self.defaultChord2])
         // Recording another gives Mac one.
         #expect(mac.set(Self.controlOptionK) == .applied(warning: nil))
         #expect(mac.problem == nil)

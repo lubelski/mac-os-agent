@@ -39,11 +39,14 @@ private func freshDefaults() -> UserDefaults {
 }
 
 @Suite struct SummonTriggerStorageTests {
-    @Test func aFreshInstallUsesOptionShiftSpace() {
+    @Test func aFreshInstallUsesTheBuildsDefault() {
         let defaults = freshDefaults()
         #expect(SummonTriggerSetting.load(defaults) == .unset)
-        #expect(SummonTriggerSetting.load(defaults).trigger == .keyChord(chord(kVK_Space, [.option, .shift])))
-        #expect(SummonTrigger.default.keyChord?.displayName(keys: us) == "⌥⇧Space")
+        #expect(SummonTriggerSetting.load(defaults).trigger == .default)
+        #expect(SummonTrigger.defaultTrigger(for: .release).keyChord?.displayName(keys: us) == "⌥⇧Space")
+        #expect(SummonTrigger.defaultTrigger(for: .development).keyChord?.displayName(keys: us) == "⌃⌥⇧Space")
+        // The tests run with no feed, as a development build does.
+        #expect(SummonTrigger.default == .defaultTrigger(for: .development))
     }
 
     @Test func aChordIsStoredAsAKeyCodeAndModifierFlags() {

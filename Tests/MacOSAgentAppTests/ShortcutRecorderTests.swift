@@ -30,7 +30,7 @@ import Testing
         }
     }
 
-    private static let optionShiftSpace = KeyChord(keyCode: UInt16(kVK_Space), modifiers: [.option, .shift])
+    private static let defaultChord = KeyChord(keyCode: UInt16(kVK_Space), modifiers: AppBuild.shown.shortcutModifiers)
     private static let commandSpace = KeyChord(keyCode: UInt16(kVK_Space), modifiers: .command)
 
     static func key(_ code: Int, _ characters: String, _ modifiers: NSEvent.ModifierFlags, type: NSEvent.EventType = .keyDown, repeating: Bool = false) -> NSEvent {
@@ -49,12 +49,12 @@ import Testing
 
     // MARK: - Launch
 
-    @Test func aFreshInstallRegistersOptionShiftSpace() {
+    @Test func aFreshInstallRegistersTheDefault() {
         let harness = Harness()
-        #expect(harness.hotKey.registered == Self.optionShiftSpace)
-        #expect(harness.controller.displayName == "⌥⇧Space")
-        #expect(harness.controller.spokenName == "Option-Shift-Space")
-        #expect(harness.recorder.label == "⌥⇧Space")
+        #expect(harness.hotKey.registered == Self.defaultChord)
+        #expect(harness.controller.displayName == "⌃⌥⇧Space")
+        #expect(harness.controller.spokenName == "Control-Option-Shift-Space")
+        #expect(harness.recorder.label == "⌃⌥⇧Space")
         #expect(harness.recorder.status == nil)
     }
 
@@ -83,7 +83,7 @@ import Testing
         #expect(harness.recorder.label == "Type a shortcut")
         #expect(harness.recorder.handle(Self.key(kVK_Escape, "\u{1b}", [])) == nil)
         #expect(!harness.recorder.isRecording)
-        #expect(harness.hotKey.registered == Self.optionShiftSpace)
+        #expect(harness.hotKey.registered == Self.defaultChord)
         #expect(harness.controller.trigger == .default)
     }
 
@@ -92,9 +92,9 @@ import Testing
         harness.recorder.startRecording()
         // The hotkey is unregistered, so the press arrives as an ordinary key event.
         #expect(harness.hotKey.registered == nil)
-        #expect(harness.recorder.handle(Self.key(kVK_Space, " ", [.option, .shift])) == nil)
+        #expect(harness.recorder.handle(Self.key(kVK_Space, " ", [.control, .option, .shift])) == nil)
         #expect(!harness.recorder.isRecording)
-        #expect(harness.hotKey.registered == Self.optionShiftSpace)
+        #expect(harness.hotKey.registered == Self.defaultChord)
     }
 
     @Test func commandSpaceBecomesTheShortcutAtOnce() {
@@ -148,11 +148,11 @@ import Testing
         harness.recorder.startRecording()
         _ = harness.recorder.handle(Self.key(kVK_ANSI_K, "k", [.control, .option]))
         #expect(!harness.recorder.isRecording)
-        #expect(harness.hotKey.registered == Self.optionShiftSpace)
+        #expect(harness.hotKey.registered == Self.defaultChord)
         #expect(harness.controller.trigger == .default)
         let message = try #require(harness.recorder.message)
         #expect(message.kind == .problem)
-        #expect(message.text == "⌃⌥K did not register (error \(eventHotKeyExistsErr)). Another app may hold it. ⌥⇧Space still works.")
+        #expect(message.text == "⌃⌥K did not register (error \(eventHotKeyExistsErr)). Another app may hold it. ⌃⌥⇧Space still works.")
         #expect(SummonTriggerSetting.load(harness.defaults) == .unset)
     }
 
@@ -181,7 +181,7 @@ import Testing
 
         harness.recorder.restoreDefault()
         #expect(harness.controller.trigger == .default)
-        #expect(harness.hotKey.registered == Self.optionShiftSpace)
+        #expect(harness.hotKey.registered == Self.defaultChord)
         #expect(SummonTriggerSetting.load(harness.defaults) == .unset)
     }
 

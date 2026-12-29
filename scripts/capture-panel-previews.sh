@@ -48,7 +48,7 @@ while [[ "${1:-}" == --* ]]; do
   esac
 done
 
-BIN="build/mac-os-agent.app/Contents/MacOS/mac-os-agent"
+BIN="build/mac-os-agent dev.app/Contents/MacOS/mac-os-agent-dev"
 OUT="${1:-docs/screenshots}"
 mkdir -p "$OUT"
 
@@ -89,6 +89,6 @@ for appearance in "${APPEARANCES[@]}"; do
 done
 
 # Each preview also quits on its own after a few seconds. Report any that did not.
-if pgrep -fl "mac-os-agent --preview-panel"; then
+if pgrep -fl "mac-os-agent(-dev)? --preview-panel"; then
   echo "warning: preview processes are still running" >&2
 fi
