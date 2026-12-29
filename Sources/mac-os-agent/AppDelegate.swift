@@ -46,10 +46,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let installationID = AgentPaths.installationID()
         Task { [localModels] in await localModels.refresh() }
         // A release build moves the sign-in from secrets.json to the Keychain here, once. A
-        // development build still keeps other secrets, such as a Brave Search key, in the file.
+        // development build keeps its own, and its other secrets, in the file.
         let secretStorage = SecretStorage.forThisRun()
-        // A development build reaches its models through inference-gateway and has no sign-in,
-        // so it never creates an authenticator or reads the sign-in.
+        // A run with --inference-gateway reaches its models through it and has no sign-in, so it never creates an authenticator or reads the sign-in.
         let modelAccess = ModelAccess.forThisRun()
         let authenticator: ChatGPTAuthenticator? = modelAccess == .signIn
             ? ChatGPTAuthenticator(secrets: secretStorage.store, installationID: installationID)
@@ -232,7 +231,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             problems.record("Quick actions", problem)
         }
         if modelAccess == .gateway {
-            log.notice("Models through inference-gateway at \(InferenceGateway.address(), privacy: .public). No sign-in in this build.")
+            log.notice("Models through inference-gateway at \(InferenceGateway.address(), privacy: .public). No sign-in in this run.")
         } else {
             log.notice("Sign-in kept in \(secretStorage.status.place, privacy: .public). \(secretStorage.status.explanation, privacy: .public)")
         }

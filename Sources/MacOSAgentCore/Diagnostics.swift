@@ -245,9 +245,9 @@ public struct DiagnosticsReport: Sendable, Equatable {
 
     public static let recentRequestLimit = 20
 
-    /// How a development build reaches its models, in a sentence.
+    /// How a run with `--inference-gateway` reaches its models, in a sentence.
     public static let gatewayText =
-        "Through inference-gateway at \(InferenceGateway.address()). This build has no sign-in of its own."
+        "Through inference-gateway at \(InferenceGateway.address()). Launched with \(ModelAccess.gatewayArgument), so it has no sign-in of its own."
 
     public init(
         date: Date = Date(), build: BuildInfo, system: String = ProcessInfo.processInfo.operatingSystemVersionString,

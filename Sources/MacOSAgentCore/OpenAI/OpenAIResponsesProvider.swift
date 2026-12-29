@@ -3,8 +3,8 @@ import Synchronization
 
 /// The OpenAI provider: the Responses API at api.openai.com, streamed, authorized with the
 /// access token from Sign in with ChatGPT. A local model goes to Ollama on this Mac instead,
-/// which takes the same requests. See `Ollama`. A development build sends both through
-/// inference-gateway instead, with no sign-in of its own. See `Access`.
+/// which takes the same requests. See `Ollama`. A run with `--inference-gateway` sends both
+/// through inference-gateway instead, with no sign-in of its own. See `Access`.
 public struct OpenAIResponsesProvider: ModelProvider {
     public static let baseURL = URL(string: "https://api.openai.com/v1")!
 

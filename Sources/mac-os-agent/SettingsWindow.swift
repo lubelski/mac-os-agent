@@ -313,7 +313,8 @@ private final class SheetHolder {
 }
 
 /// The Settings window's title bar: a compact toolbar with nothing in it but the title, centered
-/// on the whole window, and at the right a development build's mark. The window's own title stays set, for the Window menu and VoiceOver.
+/// on the whole window, and at the right a development build's mark. The window's
+/// own title stays set, for the Window menu and VoiceOver.
 @MainActor
 final class SettingsTitleBar: NSObject, NSToolbarDelegate {
     static let titleItem = NSToolbarItem.Identifier("SettingsTitle")
@@ -385,8 +386,8 @@ enum SettingsPreview {
             revealAnchor = String(word.dropFirst(revealPrefix.count))
             item = nil
         }
-        // `--preview-item gateway` in Inference or Debugging shows a development build, which
-        // reaches its models through inference-gateway and has no sign-in.
+        // `--preview-item gateway` in Inference or Debugging shows a run with
+        // `--inference-gateway`, which reaches its models through it and has no sign-in.
         let modelAccess: ModelAccess = item == "gateway" && [.inference, .debugging].contains(section) ? .gateway : .signIn
         let account = ModelAccount(access: modelAccess, signedIn: true)
         // Preferences of their own, so the model picker never reads or writes the real setting.
