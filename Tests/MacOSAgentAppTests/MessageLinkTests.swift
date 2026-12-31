@@ -12,48 +12,55 @@ import Testing
 ///
 /// The test waits with `Task.sleep` and never asks `NSApplication` for the next event: doing so
 /// ended the whole test process with status 0, which reads as a pass.
-@Suite(.serialized) @MainActor struct MessageLinkTests {
+@MainActor struct MessageLinkTests {
     init() { _ = NSApplication.shared }
 
-    @Test(arguments: [
-        ("paragraph", "Read [the page](https://example.com/link) before you begin."),
-        ("heading", "## Read [the page](https://example.com/link) before you begin"),
-        ("list", "- Read [the page](https://example.com/link) before you begin."),
-        ("table", "| Page | Use |\n|---|---|\n| [documentation](https://example.com/link) | Before you begin |"),
-        ("wrapped table column", "| Page | Use |\n|---|---|\n| See [the page](https://example.com/link) first, and then read all of the rest of it in order | Before you begin |"),
-    ])
-    func onlyTheLinkOpensAndHasTheHand(name: String, markdown: String) async throws {
-        let size = NSSize(width: 420, height: 160)
-        var opened: [URL] = []
+    /// One reply with a link in each kind of text, drawn once: every window drawn here holds
+    /// up the tests that run beside it.
+    private static let reply = """
+        ## Read [heading](https://example.com/heading) before you begin
+
+        Read [paragraph](https://example.com/paragraph) before you begin.
+
+        - Read [list](https://example.com/list) before you begin.
+
+        | Page | Use |
+        |---|---|
+        | See [wrapped](https://example.com/wrapped) first, and then read all of the rest of it in order | [cell](https://example.com/cell) |
+        """
+
+    @Test func onlyALinkOpensAndHasTheHand() async throws {
+        let size = NSSize(width: 420, height: 260)
+        var opened: [String] = []
         let panel = NSPanel(
             contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered, defer: false)
         panel.isReleasedWhenClosed = false
-        let host = NSHostingView(rootView: NativeReply(text: markdown)
+        let host = NSHostingView(rootView: NativeReply(text: Self.reply)
             .frame(width: size.width, height: size.height, alignment: .topLeading)
-            .environment(\.openURL, OpenURLAction { opened.append($0); return .handled }))
+            .environment(\.openURL, OpenURLAction { opened.append($0.lastPathComponent); return .handled }))
         panel.contentView = host
         let right = NSScreen.screens.map(\.frame.maxX).max() ?? 0
         panel.setFrameOrigin(NSPoint(x: right + 200, y: 0))
         panel.orderFrontRegardless()
         defer { panel.orderOut(nil) }
-        for _ in 0..<4 {
-            host.layoutSubtreeIfNeeded()
-            host.displayIfNeeded()
-            try await Task.sleep(for: .milliseconds(30))
+        host.layoutSubtreeIfNeeded()
+        host.displayIfNeeded()
+        try await Task.sleep(for: .milliseconds(100))
+
+        let pointers = Self.pointerViews(in: host)
+        #expect(pointers.count == 5)
+        for pointer in pointers {
+            #expect(pointer.areas.count == 1)
+            #expect(pointer.trackingAreas.map(\.rect) == pointer.areas)
+            let area = try #require(pointer.areas.first)
+            let before = opened.count
+            try await click(pointer.convert(NSPoint(x: area.maxX + 8, y: area.midY), to: nil), in: panel)
+            #expect(opened.count == before, "A click beside a link opened one")
+            try await click(pointer.convert(NSPoint(x: area.midX, y: area.midY), to: nil), in: panel)
+            #expect(opened.count == before + 1, "A click on a link did not open it once")
         }
-
-        let pointer = try #require(Self.pointerViews(in: host).first, "Nothing shows the hand in the \(name)")
-        let area = try #require(pointer.areas.first)
-        #expect(pointer.areas.count == 1)
-        #expect(pointer.trackingAreas.map(\.rect) == pointer.areas)
-        let link = pointer.convert(NSPoint(x: area.midX, y: area.midY), to: nil)
-        let beside = pointer.convert(NSPoint(x: area.maxX + 12, y: area.midY), to: nil)
-
-        try await click(beside, in: panel)
-        #expect(opened.isEmpty, "A click beside the link opened it in the \(name)")
-        try await click(link, in: panel)
-        #expect(opened == [URL(string: "https://example.com/link")!], "A click on the link did not open it once in the \(name)")
+        #expect(Set(opened) == ["heading", "paragraph", "list", "wrapped", "cell"])
     }
 
     private static func pointerViews(in view: NSView) -> [LinkPointerView] {
@@ -66,7 +73,7 @@ import Testing
                 with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
                 windowNumber: panel.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
                 pressure: type == .leftMouseDown ? 1 : 0)!)
-            try await Task.sleep(for: .milliseconds(30))
+            try await Task.sleep(for: .milliseconds(10))
         }
     }
 }
