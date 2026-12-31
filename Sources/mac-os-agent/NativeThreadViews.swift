@@ -617,8 +617,7 @@ private struct NativeMarkdownBlock: View {
     }
 
     private func selectable(_ text: AttributedString) -> some View {
-        Text(text)
-            .textSelection(.enabled)
+        SelectableLinkText(text: text)
             .fixedSize(horizontal: false, vertical: true)
     }
 }
@@ -729,13 +728,11 @@ private struct NativeMarkdownTable: View {
 
     @ViewBuilder private func cell(_ text: AttributedString, column: Int) -> some View {
         if table.wrapsColumn(column) {
-            Text(text)
-                .textSelection(.enabled)
+            SelectableLinkText(text: text)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(width: Self.wrappingWidth, alignment: .leading)
         } else {
-            Text(text)
-                .textSelection(.enabled)
+            SelectableLinkText(text: text)
                 .fixedSize()
         }
     }
