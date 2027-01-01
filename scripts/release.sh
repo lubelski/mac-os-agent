@@ -67,7 +67,12 @@ if [[ "$VERSION" == "--check" ]]; then
   CHECK_ONLY=true
   [[ $# -eq 1 ]] || usage
 else
-  [[ "${2:-}" == "--dry-run" ]] && DRY_RUN=true
+  # Anything else is refused, so that a mistyped --dry-run never publishes.
+  case "$#:${2:-}" in
+    1:) ;;
+    2:--dry-run) DRY_RUN=true ;;
+    *) usage ;;
+  esac
   [[ "$VERSION" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] || usage
 fi
 
